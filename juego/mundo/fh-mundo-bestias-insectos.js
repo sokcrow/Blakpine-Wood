@@ -99,7 +99,102 @@
     }
   };
 
+  /* Monstruo de óxido: cuatro patas, lomo de placas, dos antenas largas y la cola en abanico. */
+  const RUST = {
+    gait: {cycle: .62, duty: .6, lift: .13},
+    coat: {shell: '#c8622a', shine: '#f29a3a', dark: '#6a2a18', belly: '#f0c27a', leg: '#a44a22', eye: '#1a0f0c', white: '#fff4d0', feather: '#ffd24a'},
+    bones(S) {
+      const body = S.bone('cuerpo', [0, .52, -.05]), head = S.bone('cabeza', [0, .56, .42], body), ants = [1, -1].map(m => S.bone(m > 0 ? 'antena_i' : 'antena_d', [m * .12, .72, .62], head)), tail = S.bone('cola', [0, .54, -.58], body), tip = S.bone('abanico', [0, .72, -1.02], tail), legs = [];
+      [[.24, .52, .52], [-.32, -.48, .54]].forEach(([hz, fz, fx], i) => { for (const m of [1, -1]) legs.push(leg(S, body, 'pata_' + (m > 0 ? 'i' : 'd') + (i + 1), m, [m * .26, .44, hz], [m * fx, .02, fz], .40, .46, (i + (m > 0 ? 0 : 1)) % 2 * .5)); });
+      return {body, head, ants, tail, tip, legs};
+    },
+    mesh(M, S, fine) {
+      const C = this.coat, n = fine ? 12 : 7, ln = fine ? 6 : 3;
+      M.loft(S.body, [[0, .50, -.62, .14, .12], [0, .54, -.44, .32, .24], [0, .60, -.12, .40, .33], [0, .60, .20, .36, .30], [0, .56, .44, .22, .20]], n, C.shell, {paint: (p, i) => p[1] < .42 ? C.belly : i === 2 && p[1] > .70 ? C.shine : C.shell});
+      for (const [z, y, h] of [[-.40, .74, .16], [-.14, .90, .20], [.14, .88, .17]]) M.loft(S.body, [[0, y - .03, z, .20, .05], [0, y + h * .45, z - .08, .11, .035], [0, y + h, z - .18, .008, .008]], fine ? 7 : 4, C.dark);
+      M.loft(S.head, [[0, .56, .38, .19, .17], [0, .60, .56, .24, .20], [0, .56, .72, .18, .14], [0, .50, .84, .09, .07]], n, C.shell, {paint: (p, i) => i > 2 ? C.dark : C.shell});
+      for (const m of [1, -1]) { M.ball(S.head, [m * .15, .70, .68], [.085, .095, .075], fine ? 9 : 5, fine ? 5 : 2, C.white, {ink: .7}); M.ball(S.head, [m * .155, .70, .748], [.038, .05, .015], 5, 2, C.eye, {ink: 0}); M.loft(S.head, [[m * .09, .46, .80, .045, .04], [m * .12, .36, .90, .025, .022], [m * .03, .32, .94, .004, .004]], ln, C.belly); }
+      S.ants.forEach((id, k) => { const m = k ? -1 : 1; M.loft(id, [[m * .12, .72, .62, .035, .035], [m * .28, 1.02, .82, .025, .025], [m * .42, 1.08, 1.10, .02, .02], [m * .50, .92, 1.30, .015, .015]], ln, C.dark); for (const [x, y, z] of [[.34, 1.06, .96], [.42, 1.08, 1.10], [.47, 1.01, 1.21], [.50, .92, 1.30]]) M.ball(id, [m * x, y, z], [.075, .075, .05], fine ? 7 : 4, 2, C.feather, {ink: .6}); });
+      M.loft(S.tail, [[0, .54, -.56, .13, .11], [0, .58, -.78, .085, .075], [0, .68, -.96, .055, .05], [0, .72, -1.04, .05, .045]], ln, C.leg);
+      for (const a of [-1.1, -.55, 0, .55, 1.1]) M.loft(S.tip, [[0, .72, -1.02, .05, .02], [Math.sin(a) * .18, .72 + Math.cos(a) * .18, -1.12, .08, .018], [Math.sin(a) * .32, .72 + Math.cos(a) * .32, -1.16, .008, .008]], fine ? 6 : 4, C.feather, {paint: (p, i) => i > 1 ? C.dark : C.shine});
+      for (const L of S.legs) limb(M, L, ln, .095, C.leg, C.dark, C.shine);
+    },
+    pose(ctx, g, t) {
+      const {rot, S, walk} = ctx, dead = clamp(g.limp || 0);
+      rot(S.body, g.pitch || 0, walk * .05 * sin(ctx.ph), (g.roll || 0) + walk * .03 * cos(ctx.ph));
+      rot(S.head, (g.head || 0) + .05 * sin(t * 2) * (1 - dead), .14 * sin(t * .7) * (1 - dead), 0);
+      S.ants.forEach((id, k) => { const m = k ? -1 : 1; rot(id, (g.whip || 0) + .16 * sin(t * 2.7 + k * 2) * (1 - dead) - (g.ears || 0) + dead * .8, m * (.18 * sin(t * 1.9 + k) * (1 - dead) - (g.close || 0) * .35), 0); });
+      rot(S.tail, .10 * sin(t * 1.6) * (1 - dead) + (g.tail || 0), .22 * sin(t * 2.2) * (1 - dead), 0); rot(S.tip, 0, 0, .5 * sin(t * 3) * (1 - dead));
+    }
+  };
+
+  /* Chuul: langosta enorme con dos tenazas y un manojo de tentáculos en la boca. Grande según el SRD 5.1. */
+  const CHUUL = {
+    sprawl: true,
+    gait: {cycle: 1.0, duty: .62, lift: .20},
+    coat: {shell: '#2f7d78', shine: '#4fc0a8', dark: '#163c40', belly: '#b8d89a', leg: '#27666a', eye: '#ffef5a', pupil: '#10201c', tip: '#e8f0c8', tent: '#d86a8a'},
+    bones(S) {
+      const body = S.bone('cuerpo', [0, .90, 0]), tail = S.bone('cola', [0, .86, -.62], body), fan = S.bone('abanico', [0, .62, -1.30], tail), tents = [-2, -1, 0, 1, 2].map(i => S.bone('tentaculo_' + (i + 2), [i * .11, .84, .70], body)), legs = [];
+      [[.22, .42, 1.18], [-.14, -.18, 1.28], [-.48, -.80, 1.12]].forEach(([hz, fz, fx], i) => { for (const m of [1, -1]) legs.push(leg(S, body, 'pata_' + (m > 0 ? 'i' : 'd') + (i + 1), m, [m * .42, .80, hz], [m * fx, .02, fz], .68, .88, ((i % 2) + (m > 0 ? 0 : 1)) % 2 * .5)); });
+      const claws = [1, -1].map(m => { const t = m > 0 ? 'i' : 'd', a = S.bone('brazo_' + t, [m * .42, .92, .46], body), h = S.bone('pinza_' + t, [m * .90, 1.08, .86], a), f = S.bone('dedo_' + t, [m * .84, 1.20, 1.20], h); return {m, a, h, f}; });
+      return {body, tail, fan, tents, legs, claws};
+    },
+    mesh(M, S, fine) {
+      const C = this.coat, n = fine ? 14 : 8, ln = fine ? 7 : 4;
+      M.loft(S.body, [[0, .90, -.66, .36, .28], [0, .96, -.32, .54, .40], [0, 1.00, .08, .58, .42], [0, .98, .44, .46, .34], [0, .94, .68, .30, .24], [0, .90, .78, .12, .10]], n, C.shell, {paint: p => p[1] < .80 ? C.belly : p[1] > 1.26 ? C.shine : C.shell});
+      for (const m of [1, -1]) for (const [x, y, z, h] of [[.28, 1.30, -.40, .22], [.32, 1.34, -.02, .26], [.26, 1.24, .34, .18]]) M.loft(S.body, [[m * x, y - .06, z, .085, .085], [m * (x + .10), y + h, z - .12, .006, .006]], fine ? 6 : 4, C.dark);
+      for (const m of [1, -1]) { M.loft(S.body, [[m * .18, 1.14, .62, .06, .06], [m * .24, 1.34, .74, .05, .05]], 5, C.shell); M.ball(S.body, [m * .25, 1.40, .76], [.11, .11, .10], fine ? 9 : 5, fine ? 5 : 2, C.eye, {ink: .7}); M.ball(S.body, [m * .255, 1.40, .855], [.03, .08, .018], 5, 2, C.pupil, {ink: 0}); }
+      S.tents.forEach((id, k) => { const x = (k - 2) * .11, long = .55 - Math.abs(k - 2) * .06; M.loft(id, [[x, .84, .68, .06, .06], [x * 1.3, .68, .84, .048, .048], [x * 1.6, .84 - long, .90, .03, .03], [x * 1.9, .80 - long, 1.02, .012, .012]], ln, C.tent); });
+      M.loft(S.tail, [[0, .88, -.58, .34, .24], [0, .82, -.86, .30, .20], [0, .72, -1.10, .23, .15], [0, .62, -1.32, .16, .10]], n, C.shell, {paint: (p, i) => i % 2 ? C.dark : C.shell});
+      for (const a of [-.9, 0, .9]) M.loft(S.fan, [[0, .62, -1.28, .10, .05], [Math.sin(a) * .22, .58, -1.28 - Math.cos(a) * .28, .17, .035], [Math.sin(a) * .36, .54, -1.28 - Math.cos(a) * .52, .02, .01]], fine ? 7 : 4, C.shine, {paint: (p, i) => i > 1 ? C.tip : C.shine});
+      for (const W of S.claws) {
+        const m = W.m;
+        M.loft(W.a, [[m * .40, .92, .44, .17, .16], [m * .70, .98, .60, .13, .12], [m * .92, 1.08, .88, .12, .11]], ln, C.leg);
+        M.loft(W.h, [[m * .90, 1.08, .84, .13, .13], [m * .94, 1.08, 1.06, .27, .22], [m * .90, 1.02, 1.34, .24, .17], [m * .80, .98, 1.64, .10, .08], [m * .72, .99, 1.80, .006, .006]], fine ? 10 : 6, C.shell, {paint: (p, i) => i > 2 ? C.tip : p[1] > 1.16 ? C.shine : C.shell});
+        M.loft(W.f, [[m * .84, 1.20, 1.18, .11, .085], [m * .82, 1.30, 1.44, .09, .07], [m * .73, 1.10, 1.78, .006, .006]], ln, C.shine, {paint: (p, i) => i > 0 ? C.tip : C.shine});
+      }
+      for (const L of S.legs) limb(M, L, ln, .12, C.leg, C.tip, C.dark);
+    },
+    pose(ctx, g, t) {
+      const {rot, S, walk} = ctx, dead = clamp(g.limp || 0);
+      rot(S.body, g.pitch || 0, walk * .04 * sin(ctx.ph), (g.roll || 0) + walk * .03 * cos(ctx.ph));
+      rot(S.tail, .08 * sin(t * 1.4) * (1 - dead) + (g.tail || 0), 0, 0); rot(S.fan, .12 * sin(t * 1.9) * (1 - dead), 0, 0);
+      S.tents.forEach((id, k) => rot(id, .22 * sin(t * 3.4 + k * 1.3) * (1 - dead) - (g.reach || 0) * 1.2 - dead * 1.55, .14 * sin(t * 2.3 + k) * (1 - dead), (k - 2) * (g.reach || 0) * .12));
+      S.claws.forEach(W => { const m = W.m, up = g.claws || 0, idle = .05 * sin(t * 1.3 + m) * (1 - dead); rot(W.a, -up * .6 + idle + dead * .14, m * (-(g.sweep || 0) * .45 + dead * .3), 0); rot(W.h, -up * .2 + (g.chop || 0), -m * (g.sweep || 0) * .2, 0); rot(W.f, -(g.open || 0) - .10 * max(0, sin(t + m * 2)) * (1 - dead) - .1 * dead); });
+    }
+  };
+
+  /* Xorn: un barril de piedra con tres brazos, tres patas, tres ojos y la boca arriba. Mediano según el SRD 5.1. */
+  const XORN = {
+    sprawl: true,
+    gait: {cycle: .7, duty: .66, lift: .11},
+    coat: {rock: '#7a6a9a', light: '#a992c8', dark: '#3c3256', mouth: '#3a0e1c', tooth: '#fff0c8', eye: '#ffd83a', pupil: '#201428', claw: '#e8d8a8', gem: '#5ce8e0'},
+    bones(S) {
+      const body = S.bone('cuerpo', [0, .78, 0]), lids = [0, 1, 2].map(k => { const a = PI / 3 + k * TAU / 3; return S.bone('mandibula_' + k, [sin(a) * .20, 1.20, cos(a) * .20], body); }), arms = [0, 1, 2].map(k => { const a = PI / 3 + k * TAU / 3, s = sin(a), c = cos(a), u = S.bone('brazo_' + k, [s * .40, .90, c * .40], body), f = S.bone('mano_' + k, [s * .80, .76, c * .80], u); return {a, u, f}; }), legs = [];
+      [0, 1, 2].forEach(k => { const a = k * TAU / 3 + PI, s = sin(a), c = cos(a); legs.push(leg(S, body, 'pata_' + k, s > .1 ? 1 : s < -.1 ? -1 : 0, [s * .28, .44, c * .28], [s * .58, .02, c * .58], .30, .34, k / 3)); });
+      return {body, lids, arms, legs};
+    },
+    mesh(M, S, fine) {
+      const C = this.coat, n = fine ? 12 : 7, ln = fine ? 6 : 3;
+      const spin = (rings, hex, paint) => { for (const r of rings) r.length = 3; const ids = []; rings.forEach(([y, rad], i) => { const ring = []; for (let j = 0; j < n; j++) { const w = j / n * TAU, k = rad * (1 + .06 * sin(j * 3.7 + i * 2.1)); ring.push(M.vert([sin(w) * k, y, cos(w) * k], paint ? paint(i, j) : hex, S.body, 1)); } ids.push(ring); }); for (let i = 0; i + 1 < ids.length; i++) for (let j = 0; j < n; j++) { const q = (j + 1) % n; M.tri(ids[i][j], ids[i][q], ids[i + 1][q]); M.tri(ids[i][j], ids[i + 1][q], ids[i + 1][j]); } return ids; };
+      spin([[.34, .06], [.38, .34], [.58, .48], [.86, .52], [1.08, .44], [1.20, .32]], C.rock, (i, j) => i > 3 ? C.light : (i + j * 2) % 5 === 0 ? C.dark : C.rock);
+      spin([[1.20, .32], [1.14, .22], [1.02, .02]], C.mouth);
+      S.lids.forEach((id, k) => { const a = PI / 3 + k * TAU / 3, s = sin(a), c = cos(a); M.loft(id, [[s * .26, 1.18, c * .26, .20, .06], [s * .17, 1.34, c * .17, .13, .045], [s * .07, 1.42, c * .07, .02, .015]], fine ? 7 : 4, C.light); for (const o of fine ? [-.07, .07] : [0]) M.loft(id, [[s * .15 + c * o, 1.30, c * .15 - s * o, .03, .03], [s * .04 + c * o, 1.22, c * .04 - s * o, .004, .004]], 3, C.tooth, {ink: .5}); });
+      for (let k = 0; k < 3; k++) { const a = k * TAU / 3, s = sin(a), c = cos(a); M.ball(S.body, [s * .47, .98, c * .47], [.13, .12, .13], fine ? 10 : 6, fine ? 5 : 3, C.eye, {ink: .7}); M.ball(S.body, [s * .595, .98, c * .595], [.035, .07, .035], 5, 2, C.pupil, {ink: 0}); if (fine) M.loft(S.body, [[s * .45 - c * .17, 1.08, c * .45 + s * .17, .045, .035], [s * .56, 1.15, c * .56, .06, .045], [s * .45 + c * .17, 1.12, c * .45 - s * .17, .02, .02]], fine ? 5 : 3, C.dark); }
+      if (fine) for (const [x, y, z] of [[.30, .60, .38], [-.44, .74, .12], [.10, .56, -.47]]) M.loft(S.body, [[x, y, z, .06, .06], [x * 1.25, y + .12, z * 1.25, .004, .004]], 5, C.gem);
+      for (const A of S.arms) { const s = sin(A.a), c = cos(A.a); M.loft(A.u, [[s * .36, .90, c * .36, .13, .13], [s * .62, .98, c * .62, .10, .10], [s * .82, .76, c * .82, .085, .085]], ln, C.rock); M.loft(A.f, [[s * .80, .78, c * .80, .09, .09], [s * .92, .56, c * .92, .13, .12], [s * .96, .46, c * .96, .10, .09]], ln, C.light); for (const o of fine ? [-.08, 0, .08] : [0]) M.loft(A.f, [[s * .96 + c * o, .48, c * .96 - s * o, .035, .035], [s * 1.06 + c * o * 1.5, .34, c * 1.06 - s * o * 1.5, .004, .004]], 3, C.claw, {ink: .4}); }
+      for (const L of S.legs) limb(M, L, ln, .14, C.rock, C.dark, C.light);
+    },
+    pose(ctx, g, t) {
+      const {rot, S, walk} = ctx, dead = clamp(g.limp || 0);
+      rot(S.body, g.pitch || 0, walk * .16 * sin(ctx.ph) + (g.turn || 0), (g.roll || 0) + walk * .05 * cos(ctx.ph));
+      S.lids.forEach((id, k) => { const a = PI / 3 + k * TAU / 3, open = (g.jaw || 0) + .12 * max(0, sin(t * 2.2)) * (1 - dead) + .3 * dead; rot(id, cos(a) * open, 0, -sin(a) * open); });
+      S.arms.forEach((A, k) => { const s = sin(A.a), c = cos(A.a), up = (g.claws || 0) * (c > -.2 ? 1 : .4) + .06 * sin(t * 1.5 + k * 2) * (1 - dead) - dead * .45, fwd = (g.sweep || 0) * (c > -.2 ? 1 : 0); rot(A.u, -c * up, -s * fwd * .7, s * up); rot(A.f, -c * (up * .6 + fwd * .3), 0, s * (up * .6 + fwd * .3)); });
+    }
+  };
+
   const CRAB = {
+    sprawl: true,
     gait: {cycle: .62, duty: .6, lift: .13},
     coat: {shell: '#d8542a', shine: '#ff8a3c', dark: '#8a2a1c', belly: '#f4c98a', leg: '#c2461f', eye: '#fff4c8', pupil: '#17100e', tip: '#f6e6c4'},
     bones(S) {
@@ -170,8 +265,8 @@
         const ground = (floorAt(wx, wz) - gy) / size, foot = V(wx, gy + (ground + L.foot.y + high * walk + raise * .3) * size, wz).applyMatrix4(inv);
         let tip = foot, pole = L.pole;
         // muerto, la pata se recoge hacia la panza y tiembla
-        if (dead) { const curl = hip.clone().add(V(L.side * L.l1 * .55 + .04 * sin(t * 21 + L.phase * 9) * (g.twitch || 0), D === CENTIPEDE ? L.l2 * .35 : -L.l1 * .35, .03 * sin(t * 17 + L.phase * 7) * (g.twitch || 0))); tip = foot.lerp(curl, D === CRAB ? dead * .35 : dead); }
-        if (dead && D === CRAB) pole = L.pole.clone().lerp(V(L.side, .15, -.3), dead); // las patas del cangrejo se desparraman
+        if (dead) { const curl = hip.clone().add(V(L.side * L.l1 * .55 + .04 * sin(t * 21 + L.phase * 9) * (g.twitch || 0), D === CENTIPEDE ? L.l2 * .35 : -L.l1 * .35, .03 * sin(t * 17 + L.phase * 7) * (g.twitch || 0))); tip = foot.lerp(curl, D.sprawl ? dead * .35 : dead); }
+        if (dead && D.sprawl) pole = L.pole.clone().lerp(V(L.side, .15, -.3), dead); // las patas del cangrejo se desparraman
         L.chain(B.ik(hip, tip, L.l1, L.l2, pole));
       }
       settle(dt, s, s.down ? dead : 0);
@@ -195,6 +290,25 @@
     caer: {T: 1.8, hit: 0, stays: true, at: (u, t) => { const down = ease(.2, .7, u); return {y: -.40 * down, splay: .42 * down, limp: down, claws: .7 * arc(u, 0, .45), open: .5 * down, twitch: arc(u, .45, 1), roll: .08 * sin(t * 22) * arc(u, 0, .35)}; }}
   };
 
+  const RUST_ACTS = {
+    atacar: {T: 1.15, hit: .54, at: u => { const back = ease(0, .32, u) * (1 - ease(.42, .54, u)), hit = ease(.42, .54, u) * (1 - ease(.68, 1, u)); return {z: -.10 * back + .24 * hit, pitch: -.14 * back + .12 * hit, whip: -.7 * back + .55 * hit, close: hit, tail: .3 * back}; }},
+    golpe: {T: .65, hit: 0, at: (u, t) => { const k = arc(u, 0, .9); return {z: -.18 * k, y: -.08 * k, pitch: -.16 * k, roll: .12 * sin(t * 28) * (1 - u), ears: .9 * k}; }},
+    caer: BEETLE_ACTS.caer
+  };
+  const CHUUL_ACTS = {
+    atacar: {T: 1.4, hit: .55, at: u => { const up = ease(0, .32, u) * (1 - ease(.42, .55, u)), snap = ease(.42, .55, u) * (1 - ease(.70, 1, u)); return {claws: up, sweep: snap, chop: .18 * snap, open: .8 * ease(.08, .32, u) * (1 - ease(.52, .58, u)), reach: snap, z: -.12 * up + .24 * snap, pitch: -.14 * up + .08 * snap}; }},
+    golpe: {T: .7, hit: 0, at: (u, t) => { const k = arc(u, 0, .9); return {z: -.22 * k, y: -.10 * k, pitch: -.12 * k, roll: .09 * sin(t * 26) * (1 - u), claws: .35 * k}; }},
+    caer: {T: 2.0, hit: 0, stays: true, at: (u, t) => { const down = ease(.2, .7, u); return {y: -.56 * down, splay: .4 * down, limp: down, claws: .7 * arc(u, 0, .45), open: .4 * down, twitch: arc(u, .45, 1), roll: .12 * down + .08 * sin(t * 22) * arc(u, 0, .35)}; }}
+  };
+  const XORN_ACTS = {
+    atacar: {T: 1.3, hit: .55, at: u => { const up = ease(0, .32, u) * (1 - ease(.42, .55, u)), hit = ease(.42, .55, u) * (1 - ease(.70, 1, u)); return {claws: .9 * up - .2 * hit, sweep: hit, jaw: .8 * ease(.15, .42, u) * (1 - ease(.56, .66, u)), pitch: -.16 * up + .24 * hit, z: .22 * hit}; }},
+    golpe: {T: .7, hit: 0, at: (u, t) => { const k = arc(u, 0, .9); return {z: -.18 * k, pitch: -.18 * k, roll: .12 * sin(t * 26) * (1 - u), jaw: .5 * k, claws: .4 * k}; }},
+    caer: {T: 1.9, hit: 0, stays: true, at: (u, t) => { const over = ease(.2, .7, u); return {roll: 1.5 * over + .10 * sin(t * 22) * arc(u, 0, .35), y: -.20 * over, limp: over, jaw: .6 * over, claws: .6 * arc(u, 0, .45), twitch: arc(u, .45, 1)}; }}
+  };
+
+  B.register('rust-monster', {name: 'Monstruo de óxido', height: 1.1, radius: .8, speed: 1.9, view: 5.6, actions: RUST_ACTS, make: o => make(RUST, o)});
+  B.register('chuul', {name: 'Chuul', height: 1.5, radius: 1.5, speed: 1.6, view: 8, actions: CHUUL_ACTS, make: o => make(CHUUL, o)});
+  B.register('xorn', {name: 'Xorn', height: 1.42, radius: 1.0, speed: 1.1, view: 5.8, actions: XORN_ACTS, make: o => make(XORN, o)});
   B.register('giant-fire-beetle', {name: 'Escarabajo de fuego', height: .62, radius: .6, speed: 1.5, view: 4.4, actions: BEETLE_ACTS, make: o => make(BEETLE, o)});
   B.register('giant-centipede', {name: 'Ciempiés gigante', height: .45, radius: .7, speed: 1.5, view: 4.8, actions: CENTIPEDE_ACTS, make: o => make(CENTIPEDE, o)});
   B.register('giant-crab', {name: 'Cangrejo gigante', height: .98, radius: .9, speed: 1.4, view: 5.8, actions: CRAB_ACTS, make: o => make(CRAB, o)});
