@@ -68,7 +68,7 @@
       else if (what === 'torre') { const t = b, y = gy(...t.at); drum(m, t.at, t.r, hoyo(t.at, t.r) - 1 - sub, max(y, .4) + t.high, w.kind === 'empalizada' ? '#7d5a36' : '#d3c9b0', low ? 6 : 8, w.kind === 'empalizada' ? [1.6, '#8a7344'] : t.at[0] * 7 % 3 < 1 ? [4, '#9c3a28'] : null); }
       else if (what === 'caño') { if (!full || b.kind !== 'canaleta' && b.kind !== 'zanja' || b.street < 0) return; ribbon(r, b.points[w - 1], b.points[w], b.kind === 'zanja' ? .9 : .55, '#6f7a70', .13); ribbon(r, b.points[w - 1], b.points[w], b.kind === 'zanja' ? .5 : .28, '#3f5a5c', .16); }
       else if (what === 'reja') { if (!full) return; const y = gy(...b.at), a = b.big ? 1.5 : .9; m.box(b.at, [1, 0], [0, 1], a + .3, a + .3, y - .1, y + .13, '#8f8673'); m.box(b.at, [1, 0], [0, 1], a, a, y, y + .15, '#23282a'); for (let t = -2; t <= 2; t++) m.box([b.at[0] + t * a / 5, b.at[1]], [1, 0], [0, 1], .07, a, y, y + .19, '#6a6d6a'); }
-      else if (what === 'salida' && /rio|mar/.test(b.kind)) { const y = max(gy(...b.at), .5), a = b.big ? 3.2 : 1.7, u = [-b.out[1], b.out[0]], c = [b.at[0] + b.out[0] * .6, b.at[1] + b.out[1] * .6]; m.box(c, u, b.out, a + 1.6, 2, -1.5, y + a * .7, '#a39a86', '#b9ae95'); m.box([c[0] + b.out[0] * 1.02, c[1] + b.out[1] * 1.02], u, b.out, a, .1, -.2, y + a * .35, '#1d2224'); if (!low) for (let t = -2; t <= 2; t++) m.box([c[0] + b.out[0] * 1.1 + u[0] * t * a / 5, c[1] + b.out[1] * 1.1 + u[1] * t * a / 5], u, b.out, .1, .1, -.2, y + a * .35, '#5a5d5a'); }
+      else if (what === 'salida' && /rio|mar/.test(b.kind) && !(plan.spaces > 2 || /ciudad|metro/.test(plan.type))) { const y = max(gy(...b.at), .5), a = b.big ? 3.2 : 1.7, u = [-b.out[1], b.out[0]], c = [b.at[0] + b.out[0] * .6, b.at[1] + b.out[1] * .6]; m.box(c, u, b.out, a + 1.6, 2, min(-1.5, hoyo(c, a) - 1) - sub, y + a * .7, '#a39a86', '#b9ae95'); m.box([c[0] + b.out[0] * 1.02, c[1] + b.out[1] * 1.02], u, b.out, a, .1, -.2, y + a * .35, '#1d2224'); if (!low) for (let t = -2; t <= 2; t++) m.box([c[0] + b.out[0] * 1.1 + u[0] * t * a / 5, c[1] + b.out[1] * 1.1 + u[1] * t * a / 5], u, b.out, .1, .1, -.2, y + a * .35, '#5a5d5a'); }
     }
     function build(k, level) {
       plant(); const full = level === 2, low = level === 0, [i, j] = k.split(',').map(Number), v = zones.map.get(k), m = maker(), s = maker(), lotes = []; let flat = maker(); if (!low) soil(s, i * Z, j * Z, full ? Z / STEP : Z / 8, full ? STEP : 8, full ? 0 : .05);
@@ -93,5 +93,5 @@
     }
     return {build, country, relief, gy, deck};
   }
-  root.ObraPoblado = {start, trees, Z, MATS};
+  root.ObraPoblado = {start, trees, Z, MATS, maker};
 })(globalThis);

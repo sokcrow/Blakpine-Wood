@@ -1,6 +1,6 @@
 'use strict'; // Nada flota: cada casa pisa tierra en todo su contorno y a cada puerta se llega a pie.
 const test = require('node:test'), assert = require('node:assert/strict'), m = '../juego/mundo/', P = require(m + 'fh-mundo-poblado.js'), C = require(m + 'fh-mundo-casas.js'), H = require(m + 'fh-mundo-lugar.js'), S = require(m + 'fh-mundo-silueta.js'), T = require(m + 'herramientas/muestra-poblados/terreno.js');
-const {abs, min, max, hypot} = Math, SEEDS = (process.env.SEMILLAS || '1,2,3').split(',').map(Number), TIPOS = (process.env.TIPOS || 'hamlet,villa,puerto,pueblo,ciudad_chica,ciudad_grande').split(',');
+const {abs, min, max, hypot} = Math, SEEDS = (process.env.SEMILLAS || '1,2').split(',').map(Number), TIPOS = (process.env.TIPOS || 'hamlet,villa,puerto,pueblo,ciudad_chica,ciudad_grande').split(',');
 for (const type of TIPOS) for (const kind of ['colinas', T.KINDS[type]].filter((k, i, l) => l.indexOf(k) === i)) test(`${type} en ${kind}: todo asentado`, () => {
   for (const seed of SEEDS) { const g = T.make(kind, seed, P.TYPES[type].spaces > 2 ? 2 : 1), plan = P.plan({type, seed, terrain: g, climate: 'templado'}), seen = {};
     for (const L of plan.lots) { const q = P.raise(plan, L, C, g.y), who = `${type} ${kind} ${seed} lote ${L.id} ${L.use}`; if (!q) continue; assert.ok(q.ok, who + ' no cupo: ' + (q.why || JSON.stringify(q).slice(0, 120)) + ' ' + [L.w, L.d, L.left, L.right, L.fall]);

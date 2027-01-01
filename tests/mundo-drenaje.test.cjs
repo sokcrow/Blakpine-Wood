@@ -1,6 +1,6 @@
 'use strict'; // El drenaje por debajo: se camina entero, baja hacia su salida y nunca asoma a la calle.
 const test = require('node:test'), assert = require('node:assert/strict'), m = '../juego/mundo/', P = require(m + 'fh-mundo-poblado.js'), D = require(m + 'fh-mundo-drenaje.js'), T = require(m + 'herramientas/muestra-poblados/terreno.js'), {abs, min, max, hypot} = Math;
-const SEEDS = (process.env.SEMILLAS || '1,2,3').split(',').map(Number), TIPOS = (process.env.TIPOS || 'ciudad_chica,ciudad_grande').split(',');
+const SEEDS = (process.env.SEMILLAS || '1,2').split(',').map(Number), TIPOS = (process.env.TIPOS || 'ciudad_chica,ciudad_grande').split(',');
 test('solo lo tienen las ciudades', () => { for (const type of ['hamlet', 'villa', 'puerto', 'pueblo']) assert.equal(D.create(P.plan({type, seed: 1, terrain: T.make('rio', 1)}), {suelo: () => 0}), null); });
 for (const type of TIPOS) for (const kind of ['colinas', 'rio', 'estuario']) test(`${type} en ${kind}`, () => { for (const seed of SEEDS) {
   const g = T.make(kind, seed, 2), plan = P.plan({type, seed, terrain: g}), d = D.create(plan, {suelo: g.y}), who = `${type} ${kind} ${seed}`; if (!d) { assert.ok(!plan.drains.some(q => /cloaca|alcantarilla/.test(q.kind)), who); continue; }

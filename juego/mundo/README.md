@@ -438,3 +438,13 @@ if (v.mira({ojo, yaw, fov, aspect, alto, paso})) for (const [cuadro, [nivel, lej
 v.enCono(x, z); v.asoma(ojo, x, y, z); // para gente y cosas que se mueven
 ```
 Solo decide lo que dibuja ese aparato. Peleas, animales, GOAP y rutinas son de quien lleva la partida y nunca se apagan por aquí.
+
+## Nada flota
+
+`FHMundoPoblado.raise(plan, lote, FHMundoCasas, suelo)` asienta cada casa: el piso queda al ras del punto más alto, el cimiento (`hondo`) baja hasta el más hondo y devuelve `baja(x, z)`, que se pasa a `FHMundoLugar.house` para que la puerta lleve peldaños hasta la tierra. `suelo` debe ser la misma malla que se dibuja y se pisa: con dos suelos distintos algo queda en el aire.
+
+`fh-mundo-silueta.js` da la misma casa en pocas piezas, para lejos: `FHMundoSilueta.casa(t, {nivel})` y `grandes(things, FHMundoLugar)` para torres y campanarios. Así la casa no cambia de forma ni de color al acercarse. Lo cuida `tests/mundo-poblado-asiento.test.cjs`.
+
+## Bajo la calle
+
+`fh-mundo-drenaje.js` vuelve caminable el drenaje del plano, solo en ciudad chica, ciudad grande y metrópolis: `FHMundoDrenaje.create(plan, {suelo, agua})`. Colectores donde se va de pie, ramales, pasos angostos donde hay que agacharse, una cámara con registro en cada cruce, gradas donde la calle cae y bocas al río o al mar. `cerca(x, z, metros)` dice qué se alcanza andando por los túneles: es lo único que hay que cargar abajo. Sale igual para todos con la misma semilla. Lo cuida `tests/mundo-drenaje.test.cjs`.
