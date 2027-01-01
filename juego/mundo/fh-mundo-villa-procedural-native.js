@@ -11,7 +11,7 @@ function stations(points,step=8){const lengths=[0];for(const [a,b] of segments(p
 const mandatory=['posada','almacen','herreria','templo','granero','administrador'];
 function generate(input,deps={}){
 const Lugar=deps.Lugar??L,Asentamiento=deps.Asentamiento??A,Familia=deps.Familia??Family;const fail=(reason,more={})=>({ok:false,reason,physical:false,...more});
-const {id,seed,population=400,land,roadBoundaries,ownerPolygon,protectedPolygons=[],serviceCatalogue={},frontageRecovery=false,adaptiveThresholdRecovery=false,singleArterial=null,singleArterialLotRecovery=false}=input??{};if(typeof singleArterialLotRecovery!=='boolean'||singleArterialLotRecovery&&singleArterial===null||typeof adaptiveThresholdRecovery!=='boolean'||adaptiveThresholdRecovery&&(!frontageRecovery||typeof deps.authorizeAdaptiveThreshold!=='function')||typeof frontageRecovery!=='boolean'||typeof id!=='string'||!id||!Number.isSafeInteger(seed)||!Number.isInteger(population)||population<200||population>900||!land||land.step!==1||land.size>512||land.size<128||!Array.isArray(roadBoundaries)||roadBoundaries.length<(singleArterial===null?2:1)||roadBoundaries.length>8||roadBoundaries.some(x=>typeof x?.id!=='string'||!pair(x.point))||new Set(roadBoundaries.map(x=>x.id)).size!==roadBoundaries.length||!Array.isArray(protectedPolygons)||protectedPolygons.some(x=>!Array.isArray(x)||x.length<3||!x.every(pair)||area(x)<=0)||land.marks?.some(m=>m.kind!=='camino'||m.materialOnly!==true))return fail('invalid_input');
+const {id,seed,population=400,land,roadBoundaries,ownerPolygon,protectedPolygons=[],serviceCatalogue={},frontageRecovery=false,adaptiveThresholdRecovery=false,singleArterial=null,singleArterialLotRecovery=false,singleArterialInfill=false}=input??{};if(typeof singleArterialInfill!=='boolean'||singleArterialInfill&&(!singleArterialLotRecovery||!adaptiveThresholdRecovery)||typeof singleArterialLotRecovery!=='boolean'||singleArterialLotRecovery&&singleArterial===null||typeof adaptiveThresholdRecovery!=='boolean'||adaptiveThresholdRecovery&&(!frontageRecovery||typeof deps.authorizeAdaptiveThreshold!=='function')||typeof frontageRecovery!=='boolean'||typeof id!=='string'||!id||!Number.isSafeInteger(seed)||!Number.isInteger(population)||population<200||population>900||!land||land.step!==1||land.size>512||land.size<128||!Array.isArray(roadBoundaries)||roadBoundaries.length<(singleArterial===null?2:1)||roadBoundaries.length>8||roadBoundaries.some(x=>typeof x?.id!=='string'||!pair(x.point))||new Set(roadBoundaries.map(x=>x.id)).size!==roadBoundaries.length||!Array.isArray(protectedPolygons)||protectedPolygons.some(x=>!Array.isArray(x)||x.length<3||!x.every(pair)||area(x)<=0)||land.marks?.some(m=>m.kind!=='camino'||m.materialOnly!==true))return fail('invalid_input');
 const nHomes=Math.round(population/5),raw=Lugar.terrain(land),half=raw.half,poly=ownerPolygon??[[-half,-half],[half,-half],[half,half],[-half,half]];if(!Array.isArray(poly)||poly.length<3||!poly.every(pair)||area(poly)<=0||!Familia?.descriptor)return fail('owner_or_family_contract');
 const contained=(p,r=0)=>inside(p,poly)&&Math.max(Math.abs(p[0]),Math.abs(p[1]))+r<half&&edge(poly).every(([a,b])=>dp(p,a,b)>=r-E);
 const roads=[],valid=(a,b,w)=>D(a,b)>E&&contained(a,w/2+tri)&&contained(b,w/2+tri)&&!protectedPolygons.some(p=>sweep([a,b],w/2+tri,p))&&(w===3?Asentamiento.validateTerrainSegment(a,b,raw,w,{roadClass:'primary'}):Asentamiento.validateTerrainSegment(a,b,raw,w)).ok;
@@ -75,15 +75,16 @@ if(frontageRecovery&&missingHomes.length){
  for(const t of missingHomes){const c=rows.find(v=>!conflict(v));if(!c)continue;const h=Familia.descriptor({id:id+':home:'+t.ordinal,origin:c.origin,yaw:c.yaw,y:c.y,capacity:5});things.push(h);res.push({...c,id:h.id,role:t.role});accesses.push({id:h.id,role:t.role,points:c.access,width:c.frontWidth,threshold:c.threshold});deficits.housing--;}
 }
 const adaptiveRecords=new Map(),adaptiveStats={probes:0,preflights:0,admitted:0,rejected:{}};
-if(adaptiveThresholdRecovery&&deficits.housing>0){
- const missing=missingHomes.filter(t=>!things.some(h=>h.id===id+':home:'+t.ordinal)),base=template(missing[0]),w=base.w,d=base.d,stationsFor=roads.flatMap((r,ri)=>stations(r.points,4).map((s,j)=>({...s,ri,j}))).sort((a,b)=>seeded(id,seed,'adaptive',a.ri,a.j)-seeded(id,seed,'adaptive',b.ri,b.j));
+function runAdaptive(adaptiveStats,override=null,fit=null){
+ if(deficits.housing<=0)return;
+ const missing=missingHomes.filter(t=>!things.some(h=>h.id===id+':home:'+t.ordinal)),base=template(missing[0]),w=base.w,d=base.d,stationsFor=override??roads.flatMap((r,ri)=>stations(r.points,4).map((s,j)=>({...s,ri,j}))).sort((a,b)=>seeded(id,seed,'adaptive',a.ri,a.j)-seeded(id,seed,'adaptive',b.ri,b.j));
  const reject=k=>adaptiveStats.rejected[k]=(adaptiveStats.rejected[k]??0)+1,validLand=new WeakSet();
  function authorized(ctx,expected,item,request,stage){if(ctx.spec!==expected||ctx.item!==item||ctx.request!==request||!['prepare','verify'].includes(ctx.phase)||ctx.phase==='verify'&&!ctx.native)return false;if(!validLand.has(ctx.land)){if(ctx.land.Y.length!==raw.Y.length||ctx.land.Y.some((v,i)=>v!==raw.Y[i]))return false;validLand.add(ctx.land);}return deps.authorizeAdaptiveThreshold({input,stage,context:ctx})===true;}
  adaptive:for(const s of stationsFor)for(const side of [-1,1])for(const off of [12,15,18,21])for(const delta of [0,-Math.PI/12,Math.PI/12,-Math.PI/6,Math.PI/6]){
  if(adaptiveStats.admitted>=missing.length||adaptiveStats.probes>=5000||adaptiveStats.preflights>=32)break adaptive;adaptiveStats.probes++;
  const frontage=s.normal.map(v=>-v*side),yaw=Math.atan2(-frontage[0],-frontage[1])+delta,normal=F.turned(0,-1,yaw),threshold=s.at.map((v,i)=>v-frontage[i]*off),origin=threshold.map((v,i)=>v-normal[i]*d/2),at=(x,z)=>F.turned(x,z,yaw).map((v,i)=>v+origin[i]),env=rect(origin,yaw,[-w/2-.85,w/2+.85,-d/2-.85,d/2+.85]),footing=rect(origin,yaw,[-w/2-.08,w/2+.08,-d/2-.08,d/2+.08]),apronPoly=rect(origin,yaw,[-.65,.65,-d/2-2.6,-d/2]),baseParcel=rect(origin,yaw,[-w/2-1,w/2+1,-d/2-2.6,d/2+1]),frontWidth=1.3;
  const preliminary={parcel:baseParcel,access:[s.at,at(0,-d/2-2.6),threshold],frontWidth};
- if(baseParcel.some(p=>!contained(p,tri))||allRoads.some(r=>sweep(r.points,r.width/2+.25+tri,baseParcel))||protectedPolygons.some(p=>overlap(p,baseParcel)||sweep(preliminary.access,frontWidth/2+tri,p))||conflict(preliminary)){reject('base_reservation');continue;}
+ if(fit&&!fit(preliminary)||baseParcel.some(p=>!contained(p,tri))||allRoads.some(r=>sweep(r.points,r.width/2+.25+tri,baseParcel))||protectedPolygons.some(p=>overlap(p,baseParcel)||sweep(preliminary.access,frontWidth/2+tri,p))||conflict(preliminary)){reject('base_reservation');continue;}
  const r=Math.max(...env.map(p=>D(p,origin)));if(!Lugar.certifyDryDisk({land:raw,pools:[],x:origin[0],z:origin[1],r})||!Lugar.certifySlopeDisk({land:raw,x:origin[0],z:origin[1],r,minNormalY:1/Math.hypot(1,.12-1e-9)})){reject('dry_support');continue;}
  const f=range(raw,footing),a=range(raw,apronPoly);if(!f||!a){reject('range');continue;}const y=f.hi-.025,fy=y+.09;if(!(y-.6<f.lo&&y+.06>f.hi&&fy-a.lo>.15+E)){reject('not_old_threshold_failure');continue;}
  const road=roads[s.ri],seg=segments(road.points).find(([a,b])=>dp(s.at,a,b)<1e-6&&Math.min(D(s.at,a),D(s.at,b))>1e-6)??segments(road.points).find(([a,b])=>dp(s.at,a,b)<1e-6);if(!seg){reject('road_segment_missing');continue;}const roadStart=D(seg[0],s.at)>1?seg[0]:seg[1],roadPair=[roadStart,s.at];if(!Asentamiento.validateTerrainSegment(...roadPair,raw,2.6).ok){reject('road_grade');continue;}
@@ -91,7 +92,7 @@ if(adaptiveThresholdRecovery&&deficits.housing>0){
  for(let N=1;N<=8;N++){
   const start=d/2+.08,outer=start+.65+N*.45,outerPoint=at(0,-outer-.18),reserve=rect(origin,yaw,[-.78,.78,-outer-.4,-start]),parcel=rect(origin,yaw,[-w/2-1,w/2+1,-outer-.45,d/2+1]),join=range(raw,rect(origin,yaw,[-.78,.78,-outer-.18,-outer])),branch=[s.at,outerPoint];if(!join)continue;
   const rise=(fy-(join.lo+join.hi)/2)/(N+1);if(!(rise>.015&&rise<=.145))continue;
-  const access=[s.at,outerPoint,threshold];if(parcel.some(p=>!contained(p,tri))||allRoads.some(r=>sweep(r.points,r.width/2+.25+tri,parcel))||protectedPolygons.some(p=>overlap(p,parcel)||sweep(access,frontWidth/2+tri,p))||conflict({parcel,access,frontWidth})||!Asentamiento.validateTerrainSegment(...branch,raw,frontWidth).ok)continue;
+  const access=[s.at,outerPoint,threshold];if(fit&&!fit({parcel,access,frontWidth})||parcel.some(p=>!contained(p,tri))||allRoads.some(r=>sweep(r.points,r.width/2+.25+tri,parcel))||protectedPolygons.some(p=>overlap(p,parcel)||sweep(access,frontWidth/2+tri,p))||conflict({parcel,access,frontWidth})||!Asentamiento.validateTerrainSegment(...branch,raw,frontWidth).ok)continue;
   let ok=true;for(let j=0;j<=N;j++){const a=start+(j?.65+(j-1)*.45:0),b=start+.65+j*.45,top=fy-j*rise,g=range(raw,rect(origin,yaw,[-.65,.65,-b,-a]));if(!g||g.hi>top-.012||top-g.lo>1.2){ok=false;break;}}
   if(!ok||Math.abs(fy-N*rise-join.lo)>.145||Math.abs(fy-N*rise-join.hi)>.145)continue;draft={N,reserve,parcel,outerPoint,branch,rise};break;
  }
@@ -104,10 +105,11 @@ if(adaptiveThresholdRecovery&&deficits.housing>0){
  let pre;try{pre=Lugar.place(preSpec,{authorizeThreshold:ctx=>authorized(ctx,preSpec,h,request,'preflight')});}catch(e){reject('native_preflight:'+String(e.message).split(' {')[0]);continue;}
  const proof=pre.adaptiveThresholdProfiles?.[0];if(!proof||proof.houseId!==h.id||proof.rows.length!==draft.N+1||pre.houses[0].seats.filter(s=>s.kind==='acuesta').length!==5){reject('native_preflight_profile');continue;}
  const walkAccess=[s.at,exactEnd,...proof.rows.slice().reverse().map(row=>row.center),center],reservation={id:h.id,role:'home',origin,yaw,y,threshold:center,access:walkAccess,frontWidth,parcel:draft.parcel,env,footing,apron:draft.reserve,normal,recovery:true,adaptiveThreshold:true,orientationDelta:delta};
- if(conflict(reservation)){reject('final_reservation');continue;}
+ if(fit&&!fit(reservation)||conflict(reservation)){reject('final_reservation');continue;}
  things.push(h);res.push(reservation);accesses.push({id:h.id,role:'home',points:walkAccess,paintPoints:[s.at,exactEnd],width:frontWidth,threshold:center,adaptiveThreshold:true});adaptiveRecords.set(h.id,{item:h,request,proof,authorized});adaptiveStats.admitted++;deficits.housing--;
  }
 }
+if(adaptiveThresholdRecovery&&deficits.housing>0)runAdaptive(adaptiveStats);
 if(singleArterialLotRecovery&&arterialProof){
  const baseline={things:JSON.stringify(things),reservations:JSON.stringify(res),accesses:JSON.stringify(accesses),roads:JSON.stringify(roads),n:things.length,m:roads.length,homes:things.filter(t=>res.find(r=>r.id===t.id)?.role==='home').length},stats={proposals:0,accepted:0,homesAdded:0,baselineHomes:baseline.homes,baselineServices:baseline.n-baseline.homes,baselinePreserved:false,rejected:{},addedRoadIds:[],addedHomeIds:[],areaCapM2:50000};
  const reject=k=>stats.rejected[k]=(stats.rejected[k]??0)+1,ring=p=>{const q=[...p].sort((a,b)=>a[0]-b[0]||a[1]-b[1]),side=v=>{const s=[];for(const x of v){while(s.length>1&&cross(s.at(-2),s.at(-1),x)<=E)s.pop();s.push(x);}return s;};return q.length<3?q:[...side(q).slice(0,-1),...side([...q].reverse()).slice(0,-1)];};
@@ -135,6 +137,25 @@ if(singleArterialLotRecovery&&arterialProof){
  stats.finalUrbanEnvelopeM2=envelope(res,roads);stats.occupiedParcelAreaM2=res.reduce((n,r)=>n+Math.abs(area(r.parcel)),0);
  stats.baselinePreserved=JSON.stringify(things.slice(0,baseline.n))===baseline.things&&JSON.stringify(res.slice(0,baseline.n))===baseline.reservations&&JSON.stringify(accesses.slice(0,baseline.n))===baseline.accesses&&JSON.stringify(roads.slice(0,baseline.m))===baseline.roads;
  if(!stats.baselinePreserved)return fail('lot_recovery_baseline_changed');arterialProof.lotRecovery=stats;
+}
+if(singleArterialInfill&&arterialProof){
+ const baseline={things:JSON.stringify(things),reservations:JSON.stringify(res),accesses:JSON.stringify(accesses),roads:JSON.stringify(roads),n:things.length,homes:things.filter(t=>res.find(r=>r.id===t.id)?.role==='home').length},stats={baselineHomes:baseline.homes,baselineServices:baseline.n-baseline.homes,baselinePreserved:false,directAdded:0,adaptiveAdded:0,stationCount:0,addedHomeIds:[],adaptive:{probes:0,preflights:0,admitted:0,rejected:{}}};
+ const ring=p=>{const q=[...p].sort((a,b)=>a[0]-b[0]||a[1]-b[1]),side=v=>{const s=[];for(const x of v){while(s.length>1&&cross(s.at(-2),s.at(-1),x)<=E)s.pop();s.push(x);}return s;};return q.length<3?q:[...side(q).slice(0,-1),...side([...q].reverse()).slice(0,-1)];},square=(p,r)=>[[-r,-r],[r,-r],[r,r],[-r,r]].map(v=>v.map((x,i)=>x+p[i]));
+ const used=new Set([roads[0].id]);for(const r of roads)if(accesses.some(a=>segments(r.points).some(([p,q])=>dp(a.points[0],p,q)<1e-5)))used.add(r.id);for(let i=roads.length-1;i>0;i--)if(used.has(roads[i].id))used.add(roads[i].parentRoadId);
+ const envelope=()=>ring([...res.flatMap(r=>[...r.parcel,...r.access.flatMap(p=>square(p,r.frontWidth/2))]),...roads.filter(r=>r.kind!=='source_arterial'&&used.has(r.id)).flatMap(r=>r.points.flatMap(p=>square(p,r.width/2)))]);
+ const hull=envelope(),fit=c=>hull.length>=3&&c.parcel.every(p=>inside(p,hull))&&c.access.flatMap(p=>square(p,c.frontWidth/2)).every(p=>inside(p,hull));stats.baselineUrbanEnvelopeM2=Math.abs(area(hull));
+ if(deficits.housing>0&&hull.length>=3&&stats.baselineUrbanEnvelopeM2<=50000){
+  const stationPool=roads.flatMap((r,ri)=>used.has(r.id)?stations(r.points,2).map((s,j)=>({...s,ri,j})):[]);for(const s of stationPool)s.clearance=Math.min(...accesses.map(a=>D(s.at,a.points[0])),50);
+  const stationRows=stationPool.filter(s=>inside(s.at,hull)&&s.clearance>=2.5).sort((a,b)=>b.clearance-a.clearance||a.ri-b.ri||a.j-b.j).slice(0,125);stats.stationCount=stationRows.length;
+  const missing=missingHomes.filter(t=>!things.some(h=>h.id===id+':home:'+t.ordinal)),proto=missing.length?template(missing[0]):null;
+  if(proto){const rows=[...candidates(proto,'home',false,stationRows),...candidates(proto,'home',true,stationRows)];let next=0;
+   for(const c of rows){if(next>=missing.length||deficits.housing===0)break;if(!fit(c)||conflict(c))continue;const t=missing[next++],h=Familia.descriptor({id:id+':home:'+t.ordinal,origin:c.origin,yaw:c.yaw,y:c.y,capacity:5});things.push(h);res.push({...c,id:h.id,role:'home',localInfill:true});accesses.push({id:h.id,role:'home',points:c.access,width:c.frontWidth,threshold:c.threshold});deficits.housing--;stats.directAdded++;stats.addedHomeIds.push(h.id);}
+  }
+  if(deficits.housing>0){const before=things.length;runAdaptive(stats.adaptive,stationRows,fit);stats.adaptiveAdded=things.length-before;stats.addedHomeIds.push(...things.slice(before).map(h=>h.id));}
+ }
+ stats.finalUrbanEnvelopeM2=Math.abs(area(envelope()));stats.occupiedParcelAreaM2=res.reduce((n,r)=>n+Math.abs(area(r.parcel)),0);
+ stats.baselinePreserved=JSON.stringify(things.slice(0,baseline.n))===baseline.things&&JSON.stringify(res.slice(0,baseline.n))===baseline.reservations&&JSON.stringify(accesses.slice(0,baseline.n))===baseline.accesses&&JSON.stringify(roads)===baseline.roads;
+ if(!stats.baselinePreserved||stats.finalUrbanEnvelopeM2>stats.baselineUrbanEnvelopeM2+1e-4)return fail('infill_baseline_or_envelope_changed');arterialProof.infill=stats;
 }
 if(arterialProof){
  // Retain a local road only if actual admitted access uses it, or a used
