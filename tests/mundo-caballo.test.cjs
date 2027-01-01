@@ -51,6 +51,13 @@ for (const [land, o] of LANDS) test(`andando en ${land}: paso, trote, galope, ar
   const PLANS = {paso: t => [1.65 * Math.min(1, t * 2), 0], trote: t => [Math.min(3.25, t * 3.4), 0], galope: t => [Math.min(5.5, t * 3.4), 0], frenar: t => [t < 3 ? Math.min(5.5, t * 3.4) : Math.max(0, 5.5 - (t - 3) * 7), 0], vuelta: t => [1.65, .9], 'vuelta al trote': t => [3.25, Math.sin(t) * 1.3], 'girar parado': t => [0, t < 3 ? 1.1 : -.8], reversa: t => [-1.1 * Math.min(1, t * 2), 0], 'parar y seguir': t => [Math.sin(t * 1.1) > 0 ? 1.65 : 0, 0]};
   for (const k in PLANS) { const h = await horse(o), a = watch(h, moving(h, {x: 0, z: 0, yaw: 0, ridden: true}, PLANS[k]), {seconds: 7, label: land + ' ' + k}); sane(a, land + ' ' + k); }
 });
+test('el cuerpo va parejo: ningún casco le da tirones al pisar ni al despegar, y al galope sí se mece', async () => {
+  for (const [name, v] of [['paso', 1.65], ['trote', 3.25], ['galope', 5.5]]) {
+    const h = await horse(), go = moving(h, {x: 0, z: 0, yaw: 0, ridden: true}, () => [v, 0]), y = []; for (let i = 0; i < 270; i++) { go(i / 60, 1 / 60); if (i > 200) y.push(h.rig.glb.node('Spine').getWorldPosition(V()).y * 100); }
+    const d = y.slice(1).map((q, i) => q - y[i]), pull = Math.max(...d.slice(1).map((q, i) => Math.abs(q - d[i]))), sway = Math.max(...y) - Math.min(...y); if (process.env.MIDE) console.log(name, 'tirón', pull.toFixed(2), 'mece', sway.toFixed(1));
+    assert.ok(pull < 1.2, `${name}: tirón de ${pull.toFixed(1)} cm`); if (name === 'galope') assert.ok(sway > 6, 'galope tieso');
+  }
+});
 test('jalando el arado: paso lento, vuelta amplia y arnés puesto', async () => {
   const h = await horse({saddle: false, tiro: true}), a = watch(h, moving(h, {x: 0, z: 0, yaw: 0}, t => [t > 6 ? 0 : .85, t > 3 && t < 6 ? .35 : 0]), {seconds: 9, label: 'arado'}); sane(a, 'arado');
   assert.equal(h.rig.glb.node('Arnes').visible, true); assert.equal(h.rig.glb.node('Silla').visible, false); const k = T.hitch(h.rig); assert.ok(k.tiro.flat().every(Number.isFinite)); assert.ok(Math.abs(k.tiro[0][1] - k.tiro[1][1]) < .08);

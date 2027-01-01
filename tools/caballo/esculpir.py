@@ -227,7 +227,8 @@ def tack(M):
     put('arnes', sheet([[(mid(z), turn(R(a))) for a in np.linspace(-180, 180, 23)] for z in (-.055, .015)], .013, CUERO, None)); put('arnes', sheet([[(mid(z), turn(R(a))) for a in np.linspace(-38, 38, 7)] for z in (-.085, -.02, .045)], .034, CUERO2, RIBETE))
 
 # ---------- animaciones. Las patas usan la misma cuenta que el juego (fh-mundo-transporte.js), que después las ajusta al piso.
-AIRES = {'Walk': (1.58, .61, .07, (.25, .75, 0, .50)), 'Trot': (2.15, .43, .115, (0, .50, .50, 0)), 'Gallop': (3.10, .29, .16, (.36, .54, 0, .15))}
+# metros por ciclo, apoyo, alto del casco, cuándo pisa cada pata y cuánto sigue de largo la pata antes de regresar
+AIRES = {'Walk': (1.58, .61, .07, (.25, .75, 0, .50), .12), 'Trot': (2.15, .43, .115, (0, .50, .50, 0), .22), 'Gallop': (3.70, .26, .21, (.36, .51, 0, .14), .46)}
 LEGS = [('Shoulder.L', 'Forearm.L', 'Carpus.L', 'ForeHoof.L'), ('Shoulder.R', 'Forearm.R', 'Carpus.R', 'ForeHoof.R'), ('Thigh.L', 'Shin.L', 'Hock.L', 'HindHoof.L'), ('Thigh.R', 'Shin.R', 'Hock.R', 'HindHoof.R')]
 rot = lambda a, v: np.array([v[0] * math.cos(a) - v[1] * math.sin(a), v[0] * math.sin(a) + v[1] * math.cos(a)])   # (y, z) girando sobre x
 def solve(seg, front, target):
@@ -238,9 +239,10 @@ def solve(seg, front, target):
     for _ in range(18): m = (lo + hi) / 2; lo, hi = (m, hi) if np.linalg.norm(end(m)[0]) > d else (lo, m)
     e, a, b = end((lo + hi) / 2); t = math.atan2(target[1], target[0]) - math.atan2(e[1], e[0]); return t, t + a, t + b
 def foot(name, i, p):
-    m, st, H, starts = AIRES[name]; u = (p - starts[i]) % 1; half = m * st / 2
+    m, st, H, starts, far = AIRES[name]; u = (p - starts[i]) % 1; half = m * st / 2
     if u < st: return half - m * u, 0, 0
-    t = (u - st) / (1 - st); s = t * t * (3 - 2 * t); return -half + 2 * half * s, H * math.sin(math.pi * t) ** 2 * (1 if i < 2 else .8), .95 * math.sin(math.pi * min(1, t * 1.12)) ** 2 * (1 - .7 * t)
+    t = (u - st) / (1 - st); s = t * t * (3 - 2 * t); g = m * (1 - st) * far * ((1.3 if t > .5 else .8) if i < 2 else 1); b = t * (1 - t) * (1 - 2 * t)      # sale hacia atrás, se recoge, se estira y regresa a pisar
+    return -half + 2 * half * s - g * b, H * math.sin(math.pi * t ** (1.12 if i < 2 else .80)) ** 2 * (1 if i < 2 else .8), (.95 + .5 * far) * math.sin(math.pi * min(1, t * 1.12)) ** 2 * (1 - .7 * t)
 STAND = (.045, -.035, -.05, .04)
 edge = lambda p, a=.12: min(1, p / a, (1 - p) / a) ** 2 * (3 - 2 * min(1, p / a, (1 - p) / a))
 def still(name, i, p):
@@ -270,7 +272,8 @@ def pose(name, p):
     if name == 'Walk': o, y = {'Pelvis': (.010 * s(2), .030 * s(1), .030 * c(1)), 'Spine': (-.010 * s(2), -.045 * s(1), -.02 * c(1)), 'Neck': (.050 * c(2, .1) + .05, .02 * s(1), 0), 'Poll': (.02 * c(2, .15), 0, 0), 'Head': (-.045 * c(2, .1) - .03, 0, 0), 'Ear.L': (.05 * s(1), 0, 0), 'Ear.R': (.05 * s(1, .3), 0, 0), **tail((.10, .04, 0, 0, 0), .03, .07)}, -.030 + .010 * c(2, .06)
     elif name == 'Trot': o, y = {'Pelvis': (.012 * s(2), .02 * s(1), .02 * s(1)), 'Spine': (-.012 * s(2), -.03 * s(1), 0), 'Neck': (-.035 + .02 * c(2, .3), 0, 0), 'Poll': (.05, 0, 0), 'Head': (.03 - .025 * c(2, .3), 0, 0), 'Ear.L': (-.05, 0, 0), 'Ear.R': (-.05, 0, 0), **tail((.34, .10, .05, .04, .03), .05, .05, 2)}, -.045 - .024 * c(2, .44)
     elif name == 'Gallop':
-        r = .070 * c(1, .66); x = .055 * c(1, .93); o, y = {'Pelvis': (r + x, 0, .015 * s(1)), 'Spine': (-1.6 * x, 0, 0), 'Neck': (.17 - .9 * r + .05 * c(1, .60), 0, 0), 'Poll': (.03, 0, 0), 'Head': (-.14 - .05 * c(1, .62), 0, 0), 'Ear.L': (-.45, 0, 0), 'Ear.R': (-.45, 0, 0), **tail((.72, .22, .10, .04, 0), .09, .04)}, -.060 + .045 * c(1, .93)
+        # mece: sube el pecho cuando pisan las de atrás y baja cuando pisan las de adelante; dobla: se recoge en el aire y se estira a medio tranco.
+        r = .105 * c(1, .60) + .012 * c(2, .1); x = .085 * c(1, .96) + .012 * c(2, .45); o, y = {'Pelvis': (r + x, .018 * s(1), .022 * s(1)), 'Spine': (-1.55 * x, -.022 * s(1, .06), -.02 * s(1, .05)), 'Neck': (.24 - .55 * r + .075 * c(1, .52) + .02 * c(2, .2), 0, 0), 'Poll': (.03 + .045 * c(1, .66), 0, 0), 'Head': (-.20 - .08 * c(1, .62), 0, 0), 'Ear.L': (-.45 + .06 * c(1, .7), 0, 0), 'Ear.R': (-.45 + .06 * c(1, .76), 0, 0), **tail((.66, .20, .10, .04, 0), .15, .06)}, -.030 + .082 * c(1, .90) + .55 * r
     elif name == 'Idle':
         o, y = {'Pelvis': (0, 0, .012 * s(1)), 'Spine': (.004 * s(3), 0, -.008 * s(1)), 'Neck': (.035 * s(1) + .02 * s(3), .10 * (f(.62, .09) - f(.25, .06)), 0), 'Poll': (.01 * s(3, .1), .10 * (f(.63, .09) - f(.26, .06)), 0), 'Head': (.03 * s(1, .2) + .10 * f(.80, .025) - .06 * f(.85, .03), .06 * f(.62, .09), 0), **{'Tail%d' % i: (.05 * f(.5, .2), 0, (.30 - .03 * i) * (f(.42 + .02 * i, .035) - .9 * f(.52 + .02 * i, .04)) + .03 * s(2, .1 * i)) for i in range(5)}}, .0
     elif name == 'Eat':  # baja el cuello, arranca y mastica
@@ -303,7 +306,7 @@ def clip(name, secs, n):
             for b, x in zip(names, (*a, pitch)): o[b] = (x - prev, 0, 0); prev = x
         for b in ch: ch[b].append(quat(*o.get(b, (0, 0, 0))))
     t = np.linspace(0, secs, n + 1); return name, t, {k: np.array(v) for k, v in ch.items()}, np.array(hip)
-CLIPS = [('Idle', 9, 72), ('Walk', 1, 16), ('Trot', .7, 16), ('Gallop', .6, 16), ('Eat', 8, 80), ('RestL', 10, 50), ('RestR', 10, 50), ('Shake', 1.7, 44), ('Snort', 1.8, 30), ('Paw', 3.4, 60), ('Stomp', 2.0, 40), ('Flank', 4.0, 56), ('Look', 3.6, 36), ('Toss', 1.9, 34)]
+CLIPS = [('Idle', 9, 72), ('Walk', 1, 24), ('Trot', .7, 24), ('Gallop', .65, 32), ('Eat', 8, 80), ('RestL', 10, 50), ('RestR', 10, 50), ('Shake', 1.7, 44), ('Snort', 1.8, 30), ('Paw', 3.4, 60), ('Stomp', 2.0, 40), ('Flank', 4.0, 56), ('Look', 3.6, 36), ('Toss', 1.9, 34)]
 
 def write(path):
     v, n, f, c, w, kind = build(); w = np.array(w); buf, views, acc = bytearray(), [], []

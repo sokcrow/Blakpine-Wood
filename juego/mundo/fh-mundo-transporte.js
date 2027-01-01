@@ -237,21 +237,23 @@
  // El GLB de Codex se carga como mejora opcional, nunca como requisito
  // para abrir el mundo. En vista sencilla se deforma la misma malla en CPU.
  const horseURL=typeof document!=='undefined' && document.currentScript?.src
-   ? new URL('../../forest-horror/biblioteca/modelos_glb/caballo.glb?v=20270101',document.currentScript.src).href : null;
+   ? new URL('../../forest-horror/biblioteca/modelos_glb/caballo.glb?v=20270101b',document.currentScript.src).href : null;
  // Dimensiones en metros del GLB (tools/caballo/esculpir.py): 2.18 m de oreja, escala uniforme .96;
  // la malla de respaldo y su aparejo, a .86. El de la carreta va a escala 1: es de tiro, un poco más grande.
  const HORSE_RIG_SCALE=.86,GLB_SCALE=.96;
  // Metros por ciclo, cuánto dura el apoyo, cuánto se levanta el casco y cuándo pisa cada pata.
  const GLB_GAITS=[
-   {meters:1.58*GLB_SCALE,stance:.61,lift:.070,starts:[.25,.75,0,.50]},
-   {meters:2.15*GLB_SCALE,stance:.43,lift:.115,starts:[0,.50,.50,0]},
-   {meters:3.10*GLB_SCALE,stance:.29,lift:.160,starts:[.36,.54,0,.15]}
+   {meters:1.58*GLB_SCALE,stance:.61,lift:.070,starts:[.25,.75,0,.50],far:.12},
+   {meters:2.15*GLB_SCALE,stance:.43,lift:.115,starts:[0,.50,.50,0],far:.22},
+   {meters:3.70*GLB_SCALE,stance:.26,lift:.210,starts:[.36,.51,0,.14],far:.46}
  ];
  function glbFootPhase(index,state,i){
    const d=GLB_GAITS[i],u=((state.distance/d.meters-d.starts[index])%1+1)%1,half=d.meters*d.stance*.5;
-   if(u<d.stance)return {z:half-d.meters*u,lift:0,pitch:0,stance:true};
+   if(u<d.stance)return {z:half-d.meters*u,lift:0,pitch:0,stance:true,late:u/d.stance};
    const t=(u-d.stance)/(1-d.stance),smooth=t*t*(3-2*t);
-   return {z:-half+2*half*smooth,lift:d.lift*sin(PI*t)**2*(index<2?1:.8),pitch:(state.reverse?.35:.95)*sin(PI*Math.min(1,t*1.12))**2*(1-.7*t),stance:false};
+   // El casco no va y viene como pistón: sale hacia atrás, se recoge, se estira adelante y ya viene de regreso cuando pisa.
+   const far=state.reverse?0:d.meters*(1-d.stance)*d.far*(index<2?t>.5?1.3:.8:1)*t*(1-t)*(1-2*t);
+   return {z:-half+2*half*smooth-far,lift:d.lift*sin(PI*t**(index<2?1.12:.80))**2*(index<2?1:.8),pitch:(state.reverse?.35:.95+.5*d.far)*sin(PI*Math.min(1,t*1.12))**2*(1-.7*t),stance:false,late:t<.5?1:0};
  }
  // Una pata son tres tramos en el plano del caballo, en (y,z). Se doblan juntos, cada articulación hacia
  // su lado, hasta dar la distancia; luego todo apunta al pie. Devuelve el giro de cada tramo.
@@ -304,7 +306,7 @@
      setWorldQ(f.foot,f.q);
      f.actual=f.foot.localToWorld(f.soleLocal.clone());f.error=f.actual.distanceTo(f.sole);
    }
-   let wasStill=null;
+   let wasStill=null,sunk=0;
    // add(k): lo que el caballo agrega a la animación (mirar, orejas, aliento, peso al frenar); va antes de acomodar las patas.
    function step(state,speed,dt=0,add=null,pace=1,calm=1){
      origin.position.copy(home);for(const f of feet)f.chain[0].position.copy(f.restAt);root.updateMatrixWorld(true);
@@ -330,7 +332,7 @@
          const z=(a.z+(b.z-a.z)*blend)*pace;lift=(a.lift+(b.lift-a.lift)*blend)*Math.max(.6,stride);pitch=(a.pitch+(b.pitch-a.pitch)*blend)*Math.max(.6,stride);
          const on=blend<.001?a.stance:blend>.999?b.stance:a.stance&&b.stance,reach=GLB_GAITS[i].meters*GLB_GAITS[i].stance*.5*pace+.05+speed*dt*1.3;
          // En curva, pisa donde va a estar el cuerpo y no donde está: así la pata no se abre ni se cruza.
-         const bend=clamp((rig.drive.turn||0)*z/Math.max(.5,speed),-.40,.40)*(state.reverse?-1:1),aim=root.localToWorld(f.soleRig.clone().applyAxisAngle(up,bend)).addScaledVector(forward,z).addScaledVector(right,z*bend*.5);f.acts=false;
+         const bend=clamp((rig.drive.turn||0)*z/Math.max(.5,speed),-.40,.40)*(state.reverse?-1:1),aim=root.localToWorld(f.soleRig.clone().applyAxisAngle(up,bend)).addScaledVector(forward,z).addScaledVector(right,z*bend*.5);f.acts=false;f.late=(a.late||0)+((b.late||0)-(a.late||0))*blend;
          if(f.plant===null){f.plant=aim.clone();f.air=0;}if(!f.off)f.off=f.plant.clone().sub(aim).setY(0);if(f.fresh){f.fresh=false;if(!on&&!f.air){f.air=.001;f.from.copy(f.plant);}}
          if(f.air>0){f.air=Math.min(1,f.air+dt/.27);const t=f.air,e=t*t*(3-2*t);f.sole.lerpVectors(f.from,aim,e);lift=lift*e+.07*sin(PI*t)*(1-e*.6);pitch*=e;f.stance=false;if(t>=1)f.air=0;f.plant.copy(f.sole);f.off=V();}
          else if(on){
@@ -343,7 +345,7 @@
        const ground=rig.floorAt?.(f.sole.x,f.sole.z);
        const y=Number.isFinite(ground?.y)?ground.y:root.getWorldPosition(V()).y;
        f.normal.fromArray(ground?.n||[0,1,0]).normalize();
-       f.sole.y=y+lift;f.groundY=y;f.plant.y=y;
+       f.sole.y=y+lift;f.high=lift;f.groundY=y;f.plant.y=y;
        f.q.copy(Q().setFromUnitVectors(up,f.normal)).multiply(yaw).multiply(halt?f.clipQ:f.restQ);
        f.tip=(f.tip||0)+(pitch-(f.tip||0))*(f.stance&&!halt?1:Math.min(1,dt*20));if(Math.abs(f.tip)>.001)f.q.premultiply(Q().setFromAxisAngle(right,f.tip));
        const footScale=f.foot.getWorldScale(V()),off=f.soleLocal.clone().multiply(footScale).applyQuaternion(halt&&f.acts?Q().setFromUnitVectors(up,f.normal).multiply(yaw).multiply(f.restQ):f.q);f.target.copy(f.sole).sub(off);
@@ -351,12 +353,16 @@
        if(f.front){const z=f.sole.clone().sub(root.localToWorld(f.soleRig.clone())).dot(forward),p=point(f.chain[0]).addScaledVector(forward,z*.20);p.y-=Math.abs(z)*.05;f.chain[0].position.copy(f.chain[0].parent.worldToLocal(p));f.chain[0].updateMatrixWorld(true);}
      }
      if(next&&busy.length<(far>.11?2:1)){next.air=.001;next.from.copy(next.plant);}
-     // Durante el apoyo baja el tronco lo estrictamente necesario para que la pata alcance el suelo.
-     let down=0;
-     for(const f of feet){const d=point(f.chain[0]).sub(f.target),horizontal=hypot(d.x,d.z),r=f.span*(f.front?.988:.955);
-       if(d.y>0&&horizontal<r)down=Math.max(down,d.y-Math.sqrt(r*r-horizontal*horizontal));
+     // Durante el apoyo baja el tronco lo necesario para que la pata alcance el suelo. La que va en el aire pesa menos entre más
+     // alta va, y la que ya se va despega en vez de jalarlo: así el cuerpo llega y se va parejo, sin dar tirones cada vez que pisa o despega un casco.
+     let need=0;
+     for(const f of feet){const d=point(f.chain[0]).sub(f.target),horizontal=hypot(d.x,d.z),r=f.span*(f.front?.988:.955),t=clamp(f.high/.11,0,1),e=clamp((.96-(f.late||0))/.26,0,1),w=halt?1:(1-t*t*(3-2*t))*e*e*(3-2*e);
+       if(d.y>0&&horizontal<r)need=Math.max(need,(d.y-Math.sqrt(r*r-horizontal*horizontal))*w);
      }
+     sunk=Math.max(need,sunk*Math.exp(-dt*5));const down=sunk;
      if(down>0){const pos=point(origin);pos.y-=Math.min(.26,down);origin.position.copy(origin.parent.worldToLocal(pos));origin.updateMatrixWorld(true);}
+     // Y la que va en el aire nunca jala al cuerpo: se queda hasta donde da.
+     if(!halt)for(const f of feet)if(!f.stance||f.late>.6){const a=point(f.chain[0]),d=f.target.clone().sub(a),r=f.span*(f.front?.988:.955),n=d.length();if(n>r){f.target.copy(a).addScaledVector(d,r/n);if(n>r+.001)f.stance=false;}}
      for(const f of feet)solve(f,yaw);
      // El aparejo y el asiento siguen el mismo tronco/cabeza del GLB,
      // en lugar de un segundo esqueleto con otra fase de carrera.
