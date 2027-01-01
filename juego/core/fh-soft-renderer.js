@@ -10,7 +10,7 @@
   else root.FHSoftRenderer = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (root) {
   'use strict';
-  const NEAR = .12, REACH = 17, PIECE = 1.6, LIMIT = 12000;
+  const NEAR = .12, REACH = 17, PIECE = 1.6, LIMIT = 9000, TRAZOS = 4000;
 
   function hasWebGL(doc) {
     try {
@@ -124,7 +124,7 @@
       frustum.setFromProjectionMatrix(viewProjection);
       cameraAt.setFromMatrixPosition(camera.matrixWorld);
       camera.getWorldDirection(focus); focus.multiplyScalar(9).add(cameraAt);
-      let drawn = 0;
+      let drawn = 0, trazos = 0; // Los contornos tienen su propio tope: no le quitan lugar a los muros.
       const fog = readMask(), faces = [], W = canvas.width, H = canvas.height, e = viewProjection.elements;
       let ambient = .34;
       // Lo que pisa la heroína es la base: los suelos se pintan primero y de abajo arriba, sin pelear por el orden.
@@ -140,12 +140,13 @@
       const near = p => e[3] * p[0] + e[7] * p[1] + e[11] * p[2] + e[15] > NEAR;
 
       function face(a, b, c, look, depth) {
-        if (faces.length >= LIMIT) return;
+        if (faces.length - trazos >= LIMIT) return;
         const cx = (a[0] + b[0] + c[0]) / 3, cy = (a[1] + b[1] + c[1]) / 3, cz = (a[2] + b[2] + c[2]) / 3;
         const ab = Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]), bc = Math.hypot(b[0] - c[0], b[1] - c[1], b[2] - c[2]),
           ca = Math.hypot(c[0] - a[0], c[1] - a[1], c[2] - a[2]), longest = Math.max(ab, bc, ca);
         if (Math.hypot(cx - focus.x, cz - focus.z) - longest > self.reach) return;
-        if (depth && longest > PIECE) {
+        // De lejos bastan pedazos más grandes: así alcanza para dibujar más casas.
+        if (depth && longest > Math.max(PIECE, Math.hypot(cx - ox, cz - oz) * .22)) {
           const mid = (p, q) => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2];
           if (longest === ab) { const m = mid(a, b); face(a, m, c, look, depth - 1); face(m, b, c, look, depth - 1); }
           else if (longest === bc) { const m = mid(b, c); face(a, b, m, look, depth - 1); face(a, m, c, look, depth - 1); }
@@ -238,18 +239,32 @@
           for (let k = 0; k < parts; k++) {
             const p = part(k), q = part(k + 1), cx = (p[0] + q[0]) / 2, cz = (p[2] + q[2]) / 2;
             if (Math.hypot(cx - focus.x, cz - focus.z) > self.reach || fog && o.material.depthTest !== false && !seen(fog, cx, cz) || !near(p) || !near(q)) continue;
-            const A = project(p), B = project(q); if (faces.length < LIMIT) faces.push({ d: (A[2] + B[2]) / 2 - .5, line: [A, B], look });
+            const A = project(p), B = project(q); if (trazos < TRAZOS) trazos++, faces.push({ d: (A[2] + B[2]) / 2 - .5, line: [A, B], look });
           }
         }
       }
 
+      // Hay un tope de caras: primero lo que está junto al personaje, para que se quede fuera lo de lejos y no el muro de enfrente. `drawn` guarda el orden del mapa.
+      const cola = [], ox = hero ? hero[12] : focus.x, oz = hero ? hero[14] : focus.z;
       scene.traverseVisible(o => {
+        if (!o.isMesh && !o.isSprite && !o.isLineSegments) return;
+        let far = 0;
+        if (!o.isSkinnedMesh && !o.isInstancedMesh && !o.isSprite && !o.userData.fhPlayerVisual && o.geometry?.attributes?.position) {
+          if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
+          sphere.copy(o.geometry.boundingSphere).applyMatrix4(o.matrixWorld);
+          far = Math.max(0, Math.hypot(sphere.center.x - ox, sphere.center.z - oz) - sphere.radius);
+        }
+        cola.push({ o, far, n: cola.length });
+      });
+      cola.sort((a, b) => a.far - b.far || a.n - b.n);
+      for (const { o, n } of cola) {
+        drawn = n * 64;
         if (o.isInstancedMesh) {
           for (let i = 0; i < Math.min(o.count, 600); i++) { o.getMatrixAt(i, instance); world.multiplyMatrices(o.matrixWorld, instance); mesh(o, world); }
         } else if (o.isMesh) mesh(o, o.matrixWorld);
         else if (o.isSprite) sprite(o);
-        else if (o.isLineSegments) lines(o);
-      });
+        else lines(o);
+      }
       faces.sort((a, b) => a.ground != null && b.ground != null ? a.ground - b.ground || a.look.n - b.look.n || b.d - a.d : a.ground != null ? -1 : b.ground != null ? 1 : b.d - a.d);
       ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.fillStyle = clear; ctx.fillRect(0, 0, W, H);
       ctx.lineWidth = 1; ctx.lineJoin = 'round';

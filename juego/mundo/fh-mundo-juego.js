@@ -1467,7 +1467,7 @@
     T.convocar(place, todos);
     // El agua y la comida de cada casa.
     // Campanas, faros y molinos que andan y se mueven a mano.
-    const marcha = place.usos.length ? root.FHMundoMarcha.create({view, place, sound, noise, party, tag, fx: {flame: (...a) => fx.flame(...a)}}) : null; place.marcha = marcha;
+    const marcha = place.usos?.length && root.FHMundoMarcha ? root.FHMundoMarcha.create({view, place, sound, noise, party, tag, fx: {flame: (...a) => fx.flame(...a)}}) : null; place.marcha = marcha;
     const LAR = `lumen.${tag}.hogar`, pantry = open_(LAR) || null, hogar = place.homes.length ? root.FHMundoHogar.create({homes: place.homes.map(o => { const n = (map.people || []).filter(p => p.home === o.id).length; return {id: o.id, bocas: todos.filter(p => p.home === o.id).length || 3, sola: !n}; }), saved: pantry, minute: sky.view.minute || 0}) : null, larder = () => { if (routeContext || (arrivalStore && !committed)) return; if (hogar) try { (arrivalStore || root.localStorage).setItem(LAR, JSON.stringify(hogar.save())); } catch {} try { (arrivalStore || root.localStorage).setItem(NIVEL, JSON.stringify(pozos.save())); if (arado) (arrivalStore || root.localStorage).setItem(SURCO, JSON.stringify(arado.save())); if (granja?.leading) (arrivalStore || root.localStorage).setItem(REBANO, JSON.stringify(granja.save())); } catch {} };
     // Si se dejó pasar el tiempo de golpe, cada quien aparece donde le toca a esa hora.
     let dockCargo = null,dockKey=null, vehicle = null, targetVehicle = null, vehiclePlan = null, escortWalk=null, escortMoving=0, escortNotified=null, escortFollow=false, escortSide=0;
