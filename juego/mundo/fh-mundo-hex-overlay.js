@@ -660,7 +660,7 @@
         if(result?.ok&&result.previewOnly===false&&!inspection&&typeof result.open==='function'){
           localPlay=result.open({container:root,coveredPanel:panel,onExit:out=>{localPlay=null;preparing=false;if(!signal.aborted&&!failed){info.textContent=out.current?'Has vuelto al mapa. El viaje y el reloj siguen intactos.':'Exploración cerrada: sesión desactualizada.';controls();}}});
         }else if(result?.ok&&result.previewOnly===true) {
-          info.textContent="HEX local preparado · "+(result.areaM2/10000).toFixed(2)+" ha · "+result.owners+" sectores · "+result.active+" nativos activos · "+result.roadM.toFixed(1)+" m de rutas. Vista previa de terreno; no se ha entrado ni avanzado el reloj.";
+          info.textContent="HEX local preparado · "+(result.areaM2/10000).toFixed(2)+" ha · "+result.owners+" sectores · "+result.active+" nativos activos · "+result.roadM.toFixed(1)+" m de rutas. Vista previa de terreno; no se ha entrado ni avanzado el reloj."+(result.categoricalTerrainOnly?" Relieve de prueba, vegetación no disponible.":"");
         }else{
           const reason=result?.reason,sourceReason=result?.sourceReason;
           info.textContent=(reason==="settlement_partition_not_admitted"?"Asentamiento pendiente de integración.":sourceReason==="wet_raster_requires_water_terrain"||sourceReason==="river_requires_native_water_corridor"?"Este HEX requiere terreno acuático.":reason==="native_climate_unsupported"?"Bioma y clima aún no compatibles.":reason==="unsupported_local_source"?"Terreno regional no compatible en este HEX.":reason==="host_denied"?"Inspección no autorizada.":"HEX local no disponible.")+" No se ha movido al personaje.";
