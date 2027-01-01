@@ -2,7 +2,7 @@
 const test = require('node:test'), assert = require('node:assert/strict'), R = '../juego/mundo/';
 const A = require(R + 'fh-mundo-abrigo.js'), K = require(R + 'fh-mundo-carga.js'), T = require(R + 'fh-mundo-rutina.js'), H = require(R + 'fh-mundo-cabeza.js'), I = require(R + 'fh-mundo-marco.js'), J = require(R + 'fh-mundo-juntos.js'), F = require(R + 'fh-mundo-forma.js'), M = require(R + 'fh-mundo-paso.js');
 const plain = {top: {type: 'blusa', sleeve: 'recta', neck: 'v'}, bottom: {type: 'holgado'}, shoes: {type: 'bota_medieval'}, armor: {chest: 'ninguno'}, accessories: []}, sky = (temp, o) => ({temp, wind: 0, rain: 0, ...o}), all = ['botas_nieve', 'guantes', 'bufanda', 'manto'];
-test('cada prenda se vende, pesa, tiene dibujo y dice qué gana', () => { for (const id in A.PIECES) { const p = A.PIECES[id]; assert.ok(T.GOODS[id] && K.THINGS[id] && I.DRAW[p.icon] && p.perk && A.WHERE[p.slot], id); assert.notDeepEqual(A.wear(plain, [id]), plain, id); } });
+test('cada prenda se vende, pesa, tiene dibujo y dice qué gana', () => { for (const id in A.PIECES) { const p = A.PIECES[id]; if (p.slot === 'casco') { assert.equal(A.piece(id), null); continue; } assert.ok(T.GOODS[id] && K.THINGS[id] && I.DRAW[p.icon] && p.perk && A.WHERE[p.slot], id); assert.notDeepEqual(A.wear(plain, [id]), plain, id); } });
 test('vestirse de invierno quita el frío poco a poco, y con todo se está a gusto en Beinn Odhar', () => {
   const v = l => -A.sense(sky(-6, {wind: .3}), A.perks(A.wear(plain, l))); const a = [v([]), v(['guantes']), v(['guantes', 'bufanda']), v(all)]; for (let i = 1; i < 4; i++) assert.ok(a[i] < a[i - 1], a.join()); assert.ok(a[0] > .68 && a[3] < .1, a.join()); assert.equal(plain.accessories.length, 0);
 });
