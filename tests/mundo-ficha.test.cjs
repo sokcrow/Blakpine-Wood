@@ -50,3 +50,4 @@ test('quien sabe conjuros puede cambiar uno al subir, no dos', () => {
   const one = C.levelUp(h, {spells: [others[0], ...known.slice(1)]}).making.pick.spells; assert.ok(one.includes(others[0]) && !one.includes(known[0]));
   const two = C.levelUp(h, {spells: [others[0], others[1], ...known.slice(2)]}).making.pick.spells; for (const id of known) assert.ok(two.includes(id), id);
 });
+test('las pantallas de entrada arman a los listos con .map(hero), que pasa el índice', () => { const all = C.made().map(C.hero); assert.ok(all.length > 1); for (const h of all) assert.ok(h.name && h.level === 1); });

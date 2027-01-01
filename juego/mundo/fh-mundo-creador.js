@@ -70,7 +70,7 @@
   const ficha = d => F.build(d, {order: order(d.classId), peoples: Z.PEOPLES[d.speciesId] || null, classSkills: skills(d).picked});
   /* Borrador → héroe del mundo. El héroe guarda el borrador (making), con todo lo escogido, para volver a abrirlo o subirlo de nivel. */
   function hero(v, made = null) {
-    const d = tidy(v), k = kit(d), f = made || ficha(d), num = f.scores, known = Object.fromEntries(f.skills.map(id => [id, f.expertise.includes(id) ? 2 : 1])), tools = !!f.character?.tools.includes('thieves') || d.classId === 'rogue' || d.classId === 'artificer';
+    const d = tidy(v), k = kit(d), f = made?.skills ? made : ficha(d), num = f.scores, known = Object.fromEntries(f.skills.map(id => [id, f.expertise.includes(id) ? 2 : 1])), tools = !!f.character?.tools.includes('thieves') || d.classId === 'rogue' || d.classId === 'artificer';
     return Z.fit({name: d.name || 'Sin nombre', job: RT.classes[d.classId], seed: d.seed || d.name || 'Sin nombre', again: d.again, classId: d.classId, speciesId: d.speciesId, subraceId: d.subraceId, ancestry: d.ancestry, body: d.body, look: d.look, wearing: d.wearing, plain: d.plain, style: d.style, tint: d.tint, outfit: d.outfit, armorId: d.armorId, weaponId: d.weaponId, shield: d.shield, ...num, level: f.level, prof: R.proficiency(f.level), ...(f.subclassId && {subclassId: f.subclassId}), ...(f.feats.length && {feats: f.feats}), ...known, ...(tools && {tools: 1}), items: k.items, coins: k.coins, making: {...d, pick: f.pick, look: undefined, outfit: undefined}});
   }
   /* Subir de nivel dentro del juego. No se vuelve a armar al héroe: se le suma lo que cambió entre un nivel y el otro,
@@ -185,7 +185,8 @@
     const diceKey = from ? 'pj:' + from.name : 'nuevo', sealed = from?.making?.method === 'dice', pool = () => sealed ? DA.clean(from.making.dice) : DA.clean(DA.box.get(diceKey)), tied = () => sealed || Object.values(pool()).some(DA.locked);
     const bound = () => tied() ? {method: 'dice', dice: pool()} : {};
     let rolling = null;
-    const set = (v, ms) => { d = tidy({...d, ...v, ...bound()}); paint(); later(ms); }, fresh = v => set({...v, look: null}), part = (k, v, ms) => { if (!d.look) return; d = {...d, look: {...d.look, [k]: v !== null && typeof v === 'object' ? {...d.look[k], ...v} : v}}; paint(); later(ms); };
+    const most = v => v.level > (h.most || 20) ? {...v, level: h.most} : v;
+    const set = (v, ms) => { d = tidy(most({...d, ...v, ...bound()})); paint(); later(ms); }, fresh = v => set({...v, look: null}), part = (k, v, ms) => { if (!d.look) return; d = {...d, look: {...d.look, [k]: v !== null && typeof v === 'object' ? {...d.look[k], ...v} : v}}; paint(); later(ms); };
     const row = (title, list, now, go, cls = 'm-pick m-slim') => { const box = el('div', cls); box.setAttribute('role', 'group'); box.setAttribute('aria-label', title); box.append(...list.map(([id, text, info]) => { const b = button('', () => go(id), '', id === now); b.append(el('strong', '', text)); if (info) { b.title = info; } return b; })); return [el('h3', '', title), box]; };
     const dyes = (title, list, now, go) => { const box = el('div', 'm-dyes'); box.setAttribute('role', 'group'); box.setAttribute('aria-label', title); [...new Set([...(now && !list.includes(now) ? [now] : []), ...list])].forEach((c, i) => { const b = button('', () => go(c), 'm-dye', c === now); b.style.setProperty('--tono', c); b.setAttribute('aria-label', `${title} ${i + 1}`); box.append(b); }); return [el('h3', '', title), box]; };
     const slide = (title, value, a, b, step, tell, go) => { const l = el('label', '', title), v = el('b', '', tell(value)), i = el('input'); i.type = 'range'; i.min = a; i.max = b; i.step = step; i.value = value; i.oninput = () => { v.textContent = tell(Number(i.value)); go(Number(i.value)); }; l.append(v, i); return l; }, quiet = (k, v) => { if (!d.look) return; d = {...d, look: {...d.look, [k]: {...d.look[k], ...v}}}; later(260); };
@@ -240,10 +241,11 @@
         const co = k.coins; out.push(el('h3', '', 'Todo lo que trae'), el('p', 'm-help', k.items.map(i => name(i.id) + (i.quantity > 1 ? ' ×' + i.quantity : '')).join(', ') + `. ${co.gp || 0} piezas de oro.`)); return out;
       },
       nivel() {
-        const f = ficha(d), at = n => { if (n === d.level) return; d = tidy({...d, level: n}); status.textContent = ''; paint(); };
-        const step = el('div', 'm-level'), less = button('−', () => at(d.level - 1)), more = button('+', () => at(d.level + 1)); less.disabled = d.level <= 1; more.disabled = d.level >= 20; less.setAttribute('aria-label', 'Bajar un nivel'); more.setAttribute('aria-label', 'Subir un nivel'); step.append(less, el('strong', '', 'Nivel ' + d.level), more);
-        const jump = el('div', 'm-pick m-jump'); jump.setAttribute('role', 'group'); jump.setAttribute('aria-label', 'Niveles de un toque'); for (const n of [1, 3, 5, 10, 20]) jump.append(button(String(n), () => at(n), '', n === d.level));
+        const f = ficha(d), top = h.most || 20, at = n => { if (n === d.level || n > top) return; d = tidy({...d, level: n}); status.textContent = ''; paint(); };
+        const step = el('div', 'm-level'), less = button('−', () => at(d.level - 1)), more = button('+', () => at(d.level + 1)); less.disabled = d.level <= 1; more.disabled = d.level >= top; less.setAttribute('aria-label', 'Bajar un nivel'); more.setAttribute('aria-label', 'Subir un nivel'); step.append(less, el('strong', '', 'Nivel ' + d.level), more);
+        const jump = el('div', 'm-pick m-jump'); jump.setAttribute('role', 'group'); jump.setAttribute('aria-label', 'Niveles de un toque'); for (const n of [1, 3, 5, 10, 20]) { const b = button(String(n), () => at(n), '', n === d.level); b.disabled = n > top; jump.append(b); }
         const out = [step, jump, el('p', 'm-help', `Bono de competencia +${R.proficiency(f.level)}.` + (f.subclassId ? '' : ` La especialización llega en el nivel ${f.subclassAt}.`))];
+        if (top < 20) out.push(el('p', 'm-help', 'Para subir de nivel usa «Subir a nivel» en su hoja, con permiso del director.'));
         const own = folds(f, g => g.tab === 'nivel'); if (own.length) out.push(...own); if (f.tiers?.length) out.push(el('p', 'm-help', 'Si no escoges, cada mejora sube lo que más usa su clase.'));
         if (f.error) out.push(el('p', 'm-help', F.errorText(f.error))); return out;
       },

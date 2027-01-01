@@ -6,6 +6,7 @@ Prueba en vivo: `juego/mundo/index.html`. Todo se mide en metros. Lo que se ve, 
 |---|---|
 | `fh-mundo-forma.js` | Piezas sólidas (caja, poste, viga, roca, prisma), espacio, rayos, suelo, techo y empujes |
 | `fh-mundo-dados.js` | Dados a la vista: 4d6 sin el más bajo para las características y el dado de vida al subir de nivel (dos tiradas se repiten, la tercera queda). También suma esos dados a los PG del mundo. |
+| `fh-mundo-hoja.js` | La pestaña Rasgos: lo que se gasta, conjuros, dotes y rasgos con una línea cada uno (textos de clase en `fh-mundo-hoja-textos.js`). También el permiso del director para subir de nivel. |
 | `fh-mundo-ficha.js` | La ficha del reglamento de quien se crea: nivel, especialización, mejoras, dotes y conjuros. No tiene reglas propias: pregunta a `rules/dnd`, llena lo no escogido y su motor de progresión revisa la ficha. Al subir de nivel en el juego (`levelUp` en el creador) lo ya escogido queda fijo y al héroe guardado solo se le suma la diferencia |
 | `fh-mundo-paso.js` | Caminar, saltar, pasar, trepar, colgarse, escalar, escaleras de mano, ventanas, puertas, agacharse, equilibrio y sigilo |
 | `fh-mundo-sitio.js` | Mide por dónde cabe un cuerpo, los huecos a ras del suelo y desde dónde se puede asomar |
