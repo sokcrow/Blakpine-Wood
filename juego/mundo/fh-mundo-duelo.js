@@ -42,6 +42,19 @@
     troll: {hp: 84, ac: 15, dex: 13, con: 20, int: 7, cr: 5, xp: 1800, attacks: [arm('garras', 'Garras', 7, 2, 6, 4, 'cortante', {times: 2})]},
     minotaur: {hp: 76, ac: 14, dex: 11, con: 16, int: 6, cr: 3, xp: 700, attacks: [arm('hacha', 'Gran hacha', 6, 2, 12, 4, 'cortante')]},
     gargoyle: {hp: 52, ac: 15, dex: 11, con: 16, int: 6, cr: 2, xp: 450, attacks: [arm('garras', 'Garras', 4, 1, 6, 2, 'cortante', {times: 2})]},
+    // Las bestias. also: daño que va junto con el golpe; save: lo que se resiste con una salvación; reel: pies desde los que jala.
+    'giant-spider': {hp: 26, ac: 14, dex: 16, con: 12, int: 2, cr: 1, xp: 200, attacks: [arm('mordida', 'Mordida', 5, 1, 8, 3, 'perforante', {save: {stat: 'con', dc: 11, count: 2, die: 8, type: 'veneno', half: true}})]},
+    'gelatinous-cube': {hp: 84, ac: 6, dex: 3, con: 20, int: 1, cr: 2, xp: 450, speed: 15, attacks: [arm('seudopodo', 'Seudópodo', 4, 3, 6, 0, 'ácido')]},
+    mimic: {hp: 58, ac: 12, dex: 12, con: 15, int: 5, cr: 2, xp: 450, speed: 15, resist: ['ácido'], attacks: [arm('mordida', 'Mordida', 5, 1, 8, 3, 'perforante', {also: [1, 8, 'ácido']})]},
+    otyugh: {hp: 114, ac: 14, dex: 11, con: 19, int: 6, cr: 5, xp: 1800, attacks: [arm('mordida', 'Mordida', 6, 2, 8, 3, 'perforante'), arm('tentaculo', 'Tentáculo', 6, 1, 8, 3, 'contundente', {reach: 10, times: 2, also: [1, 8, 'perforante']})]},
+    chuul: {hp: 93, ac: 16, dex: 10, con: 16, int: 5, cr: 4, xp: 1100, resist: ['veneno'], attacks: [arm('tenaza', 'Tenaza', 6, 2, 6, 4, 'contundente', {reach: 10, times: 2})]},
+    cloaker: {hp: 78, ac: 14, dex: 15, con: 12, int: 13, cr: 8, xp: 3900, speed: 40, attacks: [arm('mordida', 'Mordida', 6, 2, 6, 3, 'perforante'), arm('cola', 'Cola', 6, 1, 8, 3, 'cortante', {reach: 10})]},
+    xorn: {hp: 73, ac: 19, dex: 10, con: 22, int: 11, cr: 5, xp: 1800, speed: 20, resist: ['perforante', 'cortante'], attacks: [arm('garras', 'Garras', 6, 1, 6, 3, 'cortante', {times: 3}), arm('mordida', 'Mordida', 6, 3, 6, 3, 'perforante')]},
+    'rust-monster': {hp: 27, ac: 14, dex: 12, con: 13, int: 2, cr: .5, xp: 100, speed: 40, attacks: [arm('mordida', 'Mordida', 3, 1, 8, 1, 'perforante')]},
+    roper: {hp: 93, ac: 20, dex: 8, con: 17, int: 7, cr: 5, xp: 1800, speed: 10, reel: 50, attacks: [arm('mordida', 'Mordida', 7, 4, 8, 4, 'perforante')]},
+    'gibbering-mouther': {hp: 67, ac: 9, dex: 8, con: 16, int: 3, cr: 2, xp: 450, speed: 10, attacks: [arm('mordidas', 'Mordidas', 2, 5, 6, 0, 'perforante')]},
+    darkmantle: {hp: 22, ac: 11, dex: 12, con: 13, int: 2, cr: .5, xp: 100, attacks: [arm('aplastar', 'Aplastar', 5, 1, 6, 3, 'contundente')]},
+    grick: {hp: 27, ac: 14, dex: 14, con: 11, int: 3, cr: 2, xp: 450, resist: ['perforante', 'cortante', 'contundente'], attacks: [arm('tentaculos', 'Tentáculos', 4, 2, 6, 2, 'cortante')]},
     'bandit-captain': {hp: 65, ac: 15, dex: 16, con: 14, int: 14, cr: 2, xp: 450, attacks: [arm('cimitarra', 'Cimitarra', 5, 1, 6, 3, 'cortante', {times: 2}), arm('daga', 'Daga', 5, 1, 4, 3, 'perforante', {ranged: true, reach: 20, far: 60})]},
     bandit: {hp: 11, ac: 12, dex: 12, con: 12, int: 10, cr: .125, xp: 25, attacks: [arm('cimitarra', 'Cimitarra', 3, 1, 6, 1, 'cortante'), arm('ballesta', 'Ballesta ligera', 3, 1, 8, 1, 'perforante', {ranged: true, reach: 80, far: 320})]},
     veteran: {hp: 58, ac: 17, dex: 13, con: 14, int: 10, cr: 3, xp: 700, attacks: [arm('espada', 'Espada larga', 5, 1, 8, 3, 'cortante', {times: 2}), arm('ballesta', 'Ballesta pesada', 3, 1, 10, 1, 'perforante', {ranged: true, reach: 100, far: 400})]}
@@ -126,7 +139,8 @@
     me.attack = (a, b, k, ctx = {}) => {
       if (ctx.react) a.reaction = 0; else if (a.swings > 0) a.swings--; else { if (!pay(a)) return null; a.swings = (k.times || 1) - 1; } if (a.reckless && !k.ranged) a.open = true;
       const e = edge(a, b, k, ctx), x = roll(20), y = e.k ? roll(20) : x, d = e.k > 0 ? max(x, y) : e.k < 0 ? min(x, y) : x, total = d + k.bonus, ac = b.ac + (ctx.cover || 0), crit = d === 20 || b.out === 'muriendo' && !k.ranged && d !== 1 && total >= ac, hit = d !== 1 && (crit || total >= ac), r = {a, b, k, d, total, ac, crit, hit, edge: e, damage: 0}; if (!hit) return r;
-      let n = harm(k.count, k.die, k.mod + (a.rage && k.str && !k.ranged ? 2 : 0), crit); if (a.sneak && k.fine && !a.stabbed && e.k >= 0 && (e.k > 0 || ctx.flank)) { a.stabbed = true; r.sneak = harm(a.sneak, 6, 0, crit); n += r.sneak; } r.damage = me.hurt(b, n, k.type, crit); return r;
+      let n = harm(k.count, k.die, k.mod + (a.rage && k.str && !k.ranged ? 2 : 0), crit); if (a.sneak && k.fine && !a.stabbed && e.k >= 0 && (e.k > 0 || ctx.flank)) { a.stabbed = true; r.sneak = harm(a.sneak, 6, 0, crit); n += r.sneak; } r.damage = me.hurt(b, n, k.type, crit); if (k.also && !b.out) r.damage += me.hurt(b, harm(k.also[0], k.also[1], 0, crit), k.also[2]);
+      if (k.save && !b.out) { const v = k.save; r.save = me.save(b, v.stat, v.dc); const m = harm(v.count, v.die, 0, false); r.damage += me.hurt(b, r.save.ok ? v.half ? floor(m / 2) : 0 : m, v.type); } return r;
     };
     me.hurt = (b, n, type, crit = false) => {
       if (b.rage && ['cortante', 'perforante', 'contundente'].includes(type)) n = floor(n / 2); if ((b.resist || []).includes(type)) n = floor(n / 2); n = max(0, floor(n)); if (!n) return 0;
