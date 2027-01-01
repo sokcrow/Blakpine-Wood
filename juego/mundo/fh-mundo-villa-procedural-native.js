@@ -11,16 +11,44 @@ function stations(points,step=8){const lengths=[0];for(const [a,b] of segments(p
 const mandatory=['posada','almacen','herreria','templo','granero','administrador'];
 function generate(input,deps={}){
 const Lugar=deps.Lugar??L,Asentamiento=deps.Asentamiento??A,Familia=deps.Familia??Family;const fail=(reason,more={})=>({ok:false,reason,physical:false,...more});
-const {id,seed,population=400,land,roadBoundaries,ownerPolygon,protectedPolygons=[],serviceCatalogue={},frontageRecovery=false,adaptiveThresholdRecovery=false}=input??{};if(typeof adaptiveThresholdRecovery!=='boolean'||adaptiveThresholdRecovery&&(!frontageRecovery||typeof deps.authorizeAdaptiveThreshold!=='function')||typeof frontageRecovery!=='boolean'||typeof id!=='string'||!id||!Number.isSafeInteger(seed)||!Number.isInteger(population)||population<200||population>900||!land||land.step!==1||land.size>512||land.size<128||!Array.isArray(roadBoundaries)||roadBoundaries.length<2||roadBoundaries.length>8||roadBoundaries.some(x=>typeof x?.id!=='string'||!pair(x.point))||new Set(roadBoundaries.map(x=>x.id)).size!==roadBoundaries.length||!Array.isArray(protectedPolygons)||protectedPolygons.some(x=>!Array.isArray(x)||x.length<3||!x.every(pair)||area(x)<=0)||land.marks?.some(m=>m.kind!=='camino'||m.materialOnly!==true))return fail('invalid_input');
+const {id,seed,population=400,land,roadBoundaries,ownerPolygon,protectedPolygons=[],serviceCatalogue={},frontageRecovery=false,adaptiveThresholdRecovery=false,singleArterial=null}=input??{};if(typeof adaptiveThresholdRecovery!=='boolean'||adaptiveThresholdRecovery&&(!frontageRecovery||typeof deps.authorizeAdaptiveThreshold!=='function')||typeof frontageRecovery!=='boolean'||typeof id!=='string'||!id||!Number.isSafeInteger(seed)||!Number.isInteger(population)||population<200||population>900||!land||land.step!==1||land.size>512||land.size<128||!Array.isArray(roadBoundaries)||roadBoundaries.length<(singleArterial===null?2:1)||roadBoundaries.length>8||roadBoundaries.some(x=>typeof x?.id!=='string'||!pair(x.point))||new Set(roadBoundaries.map(x=>x.id)).size!==roadBoundaries.length||!Array.isArray(protectedPolygons)||protectedPolygons.some(x=>!Array.isArray(x)||x.length<3||!x.every(pair)||area(x)<=0)||land.marks?.some(m=>m.kind!=='camino'||m.materialOnly!==true))return fail('invalid_input');
 const nHomes=Math.round(population/5),raw=Lugar.terrain(land),half=raw.half,poly=ownerPolygon??[[-half,-half],[half,-half],[half,half],[-half,half]];if(!Array.isArray(poly)||poly.length<3||!poly.every(pair)||area(poly)<=0||!Familia?.descriptor)return fail('owner_or_family_contract');
 const contained=(p,r=0)=>inside(p,poly)&&Math.max(Math.abs(p[0]),Math.abs(p[1]))+r<half&&edge(poly).every(([a,b])=>dp(p,a,b)>=r-E);
 const roads=[],valid=(a,b,w)=>D(a,b)>E&&contained(a,w/2+tri)&&contained(b,w/2+tri)&&!protectedPolygons.some(p=>sweep([a,b],w/2+tri,p))&&(w===3?Asentamiento.validateTerrainSegment(a,b,raw,w,{roadClass:'primary'}):Asentamiento.validateTerrainSegment(a,b,raw,w)).ok;
 const trace=(start,end,w)=>Asentamiento.traceTerrainPath({start,end,bounds:[-half+3,-half+3,half-3,half-3],step:8,maxNodes:2048,validateEdge:(a,b)=>valid(a,b,w)});
 function addRoad(start,end,w,roadId){const t=trace(start,end,w);if(!t?.ok)return false;const points=[t.path[0]];for(let i=0;i<t.path.length-1;){let j=t.path.length-1;while(j>i+1&&(D(t.path[i],t.path[j])>32||!valid(t.path[i],t.path[j],w)))j--;points.push(t.path[j]);i=j;}roads.push({id:roadId,width:w,points,boundaryIds:[]});return true;}
-const endpoints=roadBoundaries.map(x=>({...x,point:[...x.point]}));let pairBest=null;for(let i=0;i<endpoints.length;i++)for(let j=i+1;j<endpoints.length;j++){const d=D(endpoints[i].point,endpoints[j].point);if(!pairBest||d>pairBest.d)pairBest={i,j,d};}const first=endpoints[pairBest.i],last=endpoints[pairBest.j];
+const unmetBoundaries=[];let arterialProof=null;
+if(singleArterial!==null){
+ const a=singleArterial,points=a?.points,width=a?.width,terminal=points?.at(-1),entry=points?.[0];
+ if(typeof deps.authorizeSingleArterial!=='function'||roadBoundaries.length!==1||typeof a?.id!=='string'||!a.id||typeof a.terminalId!=='string'||!a.terminalId||!Array.isArray(a.sourceIds)||!a.sourceIds.length||a.sourceIds.some(v=>typeof v!=='string'||!v)||!Array.isArray(points)||points.length<2||points.length>128||points.some(p=>!pair(p)||!inside(p,poly))||!Number.isFinite(width)||width<1.3||width>3||D(entry,roadBoundaries[0].point)>E||edge(poly).every(([x,y])=>dp(entry,x,y)>1e-5)||!contained(terminal,width/2+tri)||deps.authorizeSingleArterial({input,arterial:a})!==true)return fail('single_arterial_authority');
+ // The real regional centerline may begin at the actual rim. Its material-only
+ // corridor is verified against the raw native samples; no second rim invented.
+ if(segments(points).some(([u,v],i)=>D(u,v)<=E||i>0&&!contained(u,width/2+tri)||!contained(v,width/2+tri)||Math.max(Math.abs(u[0]),Math.abs(u[1]))+width/2+tri>=half||protectedPolygons.some(p=>sweep([u,v],width/2+tri,p))||!(width===3?Asentamiento.validateTerrainSegment(u,v,raw,width,{roadClass:'primary'}):Asentamiento.validateTerrainSegment(u,v,raw,width)).ok))return fail('single_arterial_native_route');
+ roads.push({id:id+':road:0',width,points:points.map(p=>p.slice()),boundaryIds:[roadBoundaries[0].id],kind:'source_arterial',sourceIds:[...a.sourceIds],terminalId:a.terminalId});
+ const rotate=(v,t)=>[v[0]*Math.cos(t)-v[1]*Math.sin(t),v[0]*Math.sin(t)+v[1]*Math.cos(t)],unit=(v)=>{const l=Math.hypot(...v);return v.map(x=>x/l);};
+ // Local streets are separately typed, attached to the existing terminal or
+ // an exact native trunk station. No grid of roads; bounded contour routes.
+ function localBranch(start,direction,lengths,angles,parent,kind){
+  for(const length of lengths)for(const angle of angles){const dir=rotate(direction,angle),end=start.map((v,i)=>v+dir[i]*length);if(!contained(end,2.6/2+tri+2))continue;
+   const t=trace(start,end,2.6);if(!t?.ok||t.path.length<2)continue;
+   let travelled=0,overlapRoad=false;for(const [p,q] of segments(t.path)){const l=D(p,q),from=Math.max(0,8-travelled);travelled+=l;if(from>=l)continue;const u=p.map((v,i)=>v+(q[i]-v)*from/l);if(roads.some(r=>segments(r.points).some(z=>sd(u,q,...z)<(2.6+r.width)/2+.25))){overlapRoad=true;break;}}
+   if(overlapRoad)continue;
+   const path=[t.path[0]];for(let i=0;i<t.path.length-1;){let j=t.path.length-1;while(j>i+1&&(D(t.path[i],t.path[j])>32||!valid(t.path[i],t.path[j],2.6)))j--;path.push(t.path[j]);i=j;}
+   // Recheck compressed path against every already accepted road away from
+   // its legitimate junction (compressed segment may differ from trace).
+   travelled=0;overlapRoad=false;for(const [p,q] of segments(path)){const l=D(p,q),from=Math.max(0,8-travelled);travelled+=l;if(from>=l)continue;const u=p.map((v,i)=>v+(q[i]-v)*from/l);if(roads.some(r=>segments(r.points).some(z=>sd(u,q,...z)<(2.6+r.width)/2+.25))){overlapRoad=true;break;}}
+   if(overlapRoad)continue;
+   const road={id:id+':road:'+roads.length,width:2.6,points:path,boundaryIds:[],kind,parentRoadId:parent.id,junction:start.slice(),terminalKind:'local_residential_frontage'};roads.push(road);return road;
+  }return null;
+ }
+ const dir=unit(terminal.map((v,i)=>v-points.at(-2)[i])),trunk=localBranch(terminal,dir,[160,144,128,112,96],[0,Math.PI/6,-Math.PI/6,Math.PI/3,-Math.PI/3],roads[0],'local_trunk');
+ let plannedBranches=0;if(trunk){const ss=stations(trunk.points,8),fractions=population<=400?[.25,.5,.75]:[.2,.4,.6,.8];for(const f of fractions){if(!ss.length)break;const s=ss[Math.min(ss.length-1,Math.max(0,Math.round(f*(ss.length-1))))];for(const side of [-1,1])if(localBranch(s.at,s.normal.map(v=>v*side),[96,80,64,48],[0,Math.PI/12,-Math.PI/12,Math.PI/6,-Math.PI/6],trunk,'local_branch'))plannedBranches++;}}
+ arterialProof={sourceRoadId:roads[0].id,regionalEntryCount:1,terminalId:a.terminalId,terminal:terminal.slice(),sourceIds:[...a.sourceIds],sourcePoints:points.map(p=>p.slice()),localTrunk:!!trunk,plannedBranches,localRoadsNotRegionalExits:true};
+}else{const endpoints=roadBoundaries.map(x=>({...x,point:[...x.point]}));let pairBest=null;for(let i=0;i<endpoints.length;i++)for(let j=i+1;j<endpoints.length;j++){const d=D(endpoints[i].point,endpoints[j].point);if(!pairBest||d>pairBest.d)pairBest={i,j,d};}const first=endpoints[pairBest.i],last=endpoints[pairBest.j];
 if(!addRoad(first.point,last.point,3,id+':road:0'))return fail('no_primary_native_route',{counts:{targetHomes:nHomes,placedHomes:0},deficits:{housing:nHomes,services:mandatory}});
-roads[0].boundaryIds=[first.id,last.id];const unmetBoundaries=[];
+roads[0].boundaryIds=[first.id,last.id];
 for(const e of endpoints.filter(r=>r!==first&&r!==last)){const candidates=roads.flatMap(r=>r.points).sort((a,b)=>D(e.point,a)-D(e.point,b)).slice(0,4);let joined=false;for(const p of candidates){if(D(p,e.point)<8)continue;if(addRoad(e.point,p,2.6,id+':road:'+roads.length)){roads.at(-1).boundaryIds=[e.id];joined=true;break;}}if(!joined)unmetBoundaries.push(e.id);}
+}
 const targets=[...mandatory.map(role=>({role,template:serviceCatalogue[role]})),...Array.from({length:nHomes},(_,i)=>({role:'home',ordinal:i}))],res=[],things=[],accesses=[],deficits={housing:0,services:[],boundaries:unmetBoundaries},rejects={},bump=k=>rejects[k]=(rejects[k]??0)+1;
 const allRoads=[...roads,...(land.marks??[]).map((m,i)=>({id:'existing:'+i,width:m.w,points:m.points}))];
 const allStations=roads.flatMap((r,ri)=>stations(r.points,8).map((s,j)=>({...s,ri,j})));
@@ -80,11 +108,18 @@ if(adaptiveThresholdRecovery&&deficits.housing>0){
  things.push(h);res.push(reservation);accesses.push({id:h.id,role:'home',points:walkAccess,paintPoints:[s.at,exactEnd],width:frontWidth,threshold:center,adaptiveThreshold:true});adaptiveRecords.set(h.id,{item:h,request,proof,authorized});adaptiveStats.admitted++;deficits.housing--;
  }
 }
+if(arterialProof){
+ // Retain a local road only if actual admitted access uses it, or a used
+ // child depends on it. No purposeless dead-end decorations.
+ const used=new Set([roads[0].id]);for(const r of roads)if(accesses.some(a=>segments(r.points).some(([p,q])=>dp(a.points[0],p,q)<1e-5)))used.add(r.id);
+ for(let i=roads.length-1;i>0;i--)if(used.has(roads[i].id))used.add(roads[i].parentRoadId);
+ const kept=roads.filter(r=>used.has(r.id));arterialProof.localRoads=kept.filter(r=>r.kind!=='source_arterial').length;arterialProof.unusedLocalRoadsPruned=roads.length-kept.length;roads.splice(0,roads.length,...kept);
+}
 const spec={id,worldNodeId:id,worldType:'villa',seed,land:{...land,marks:[...(land.marks??[]),...roads.map(r=>({kind:'camino',materialOnly:true,w:r.width,points:r.points})),...accesses.map(a=>({kind:'camino',materialOnly:true,w:a.width,points:a.paintPoints??a.points}))]},things,people:[],spots:{},shops:{},routeExits:[],spawn:roads[0].points[0]};
 let native;try{native=adaptiveRecords.size?Lugar.place(spec,{authorizeThreshold:ctx=>{const r=adaptiveRecords.get(ctx.item.id);return !!r&&r.authorized(ctx,spec,r.item,r.request,'final');}}):Lugar.place(spec);}catch(e){return fail('native_materialization',{detail:String(e.message),spec,roads,reservations:res,accesses,deficits});}
 if(native.land.Y.length!==raw.Y.length||native.land.Y.some((v,i)=>v!==raw.Y[i]))return fail('terrain_mutated');if(adaptiveRecords.size){const expected=Lugar.terrain(spec.land);if(expected.tone.length!==native.land.tone.length||expected.tone.some((v,i)=>v!==native.land.tone[i])||native.adaptiveThresholdProfiles?.length!==adaptiveRecords.size||native.adaptiveThresholdProfiles.some(p=>JSON.stringify(p.rows)!==JSON.stringify(adaptiveRecords.get(p.houseId)?.proof.rows)))return fail('native_adaptive_parity');}
 const nativeHomes=native.houses.filter(h=>res.find(r=>r.id===h.id)?.role==='home'),counts={targetHomes:nHomes,placedHomes:nativeHomes.length,placedServices:native.houses.length-nativeHomes.length,physicalHouses:native.houses.length,doors:native.doors.length,bedSlots:nativeHomes.reduce((n,h)=>n+h.seats.filter(s=>s.kind==='acuesta').length,0),population:0};
-return {ok:deficits.housing===0&&deficits.services.length===0&&deficits.boundaries.length===0,physical:true,spec,native,roads,reservations:res,accesses,counts,deficits,rejects,...(adaptiveThresholdRecovery?{adaptiveStats,adaptiveProfiles:native.adaptiveThresholdProfiles??[]}:{}),rawTerrainPreserved:true,doorAccessVerified:false};
+return {ok:deficits.housing===0&&deficits.services.length===0&&deficits.boundaries.length===0,physical:true,spec,native,roads,reservations:res,accesses,counts,deficits,rejects,...(adaptiveThresholdRecovery?{adaptiveStats,adaptiveProfiles:native.adaptiveThresholdProfiles??[]}:{}),...(arterialProof?{arterialProof}:{}),rawTerrainPreserved:true,doorAccessVerified:false};
 }
 return Object.freeze({generate,mandatory:Object.freeze(mandatory),version:'village-native-road-first-v1'});
 });
