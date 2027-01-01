@@ -85,5 +85,8 @@ export function poseTail(ch,fr,clip,dur,go,{qm,qi,rot,arc,yawOf,limbs,cols,calm}
  // the very end carries nothing after it: its own turn is spread too
  if(k==N){const b=TAIL[N-1],q=calm(fr.map(f=>f.Q[b]),.6);fr.forEach((f,i)=>{f.Q[b]=q[i];f.G.TailTip=f.G[b]=qm(f.G[TAIL[N-2]],q[i]);f.X.TailTip=add(f.X[b],rot(f.G[b],V[N-1]))})}
  // a curl turns with its base, never all at once
- if(k<N){const b0=TAIL[k],q=calm(fr.map(f=>qm(qi(f.G.Hips),f.G[b0])),25*dur/F);fr.forEach((f,i)=>{let G=qm(f.G.Hips,q[i]),up=f.G[TAIL[k-1]],p=f.X[b0];for(let j=k;j<N;j++){const b=TAIL[j];if(j>k)G=qm(up,f.Q[b]);else f.Q[b]=qm(qi(up),G);f.G[b]=G;f.X[b]=p;p=add(p,rot(G,V[j]));up=G}f.G.TailTip=up;f.X.TailTip=p})}
+ if(k<N){const b0=TAIL[k],q=calm(fr.map(f=>qm(qi(f.G.Hips),f.G[b0])),25*dur/F),own=fr.map(f=>TAIL.map(b=>f.Q[b])),lay=(f,i,an,ax)=>{let G=qm(f.G.Hips,q[i]),up=f.G[TAIL[k-1]],p=f.X[b0],low=[0,9,0];if(an){const c=sin(an/2);G=qm([ax[0]*c,ax[1]*c,ax[2]*c,cos(an/2)],G)}for(let j=k;j<N;j++){const b=TAIL[j];if(j>k)G=qm(up,own[i][j]);else f.Q[b]=qm(qi(up),G);f.G[b]=G;f.X[b]=p;p=add(p,rot(G,V[j]));if(p[1]<low[1])low=p;up=G}f.G.TailTip=up;f.X.TailTip=p;return low};
+  const low=fr.map((f,i)=>lay(f,i,0)),w=low.reduce((a,p,i)=>p[1]<low[a][1]?i:a,0);
+  /* a curl that would sink into the floor tips up on its first joint, by the same angle in the whole clip */
+  if(low[w][1]<-.008){const d=sub(low[w],fr[w].X[b0]),h=hypot(d[0],d[2])||1,ax=[-d[2]/h,0,d[0]/h];for(let an=.04;an<1.2;an+=.04)if(Math.min(...fr.map((f,i)=>lay(f,i,an,ax)[1]))>.002)break}}
  return name}

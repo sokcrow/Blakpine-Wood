@@ -326,7 +326,7 @@
    const image=(folder,id,size,className)=>{
     const img=el('img',className);img.alt='';img.loading='lazy';img.decoding='async';
     img.setAttribute('width',String(size));img.setAttribute('height',String(size));
-    img.src=new URL('./juego/assets/dnd-icons/'+folder+id+'.png',doc.baseURI).href;
+    img.src=new URL('./juego/assets/dnd-icons/'+folder+(folder==='' && id==='con' ? 'constitution' : id)+'.png',doc.baseURI).href;
     return img;
    };
    const signed=n=>(n>=0?'+':'')+n;

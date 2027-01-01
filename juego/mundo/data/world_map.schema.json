@@ -1,0 +1,608 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Blakpine-Wood world map",
+  "additionalProperties": false,
+  "type": "object",
+  "required": [
+    "meta",
+    "terrain",
+    "nodes",
+    "edges",
+    "waterEcosystems",
+    "factions",
+    "dangerZones",
+    "economyProfiles"
+  ],
+  "properties": {
+    "meta": {
+      "type": "object",
+      "required": [
+        "id",
+        "name",
+        "mode",
+        "version"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "eirden",
+            "faerun",
+            "generate"
+          ]
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "width": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "height": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "kmPerUnit": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "source": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "terrain": {
+      "type": "object",
+      "required": [
+        "mountains",
+        "forests",
+        "biomes",
+        "passes"
+      ],
+      "properties": {
+        "mountains": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/feature"
+          }
+        },
+        "forests": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/feature"
+          }
+        },
+        "biomes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/feature"
+          }
+        },
+        "passes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/feature"
+          }
+        }
+      }
+    },
+    "nodes": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/node"
+      }
+    },
+    "edges": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/edge"
+      }
+    },
+    "waterEcosystems": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/water"
+      }
+    },
+    "factions": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/faction"
+      }
+    },
+    "dangerZones": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/danger"
+      }
+    },
+    "economyProfiles": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/economy"
+      }
+    }
+  },
+  "$defs": {
+    "geometry": {
+      "type": "object",
+      "required": [
+        "type",
+        "x",
+        "y"
+      ],
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "point",
+            "ellipse"
+          ]
+        },
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        },
+        "rx": {
+          "type": "number",
+          "minimum": 0
+        },
+        "ry": {
+          "type": "number",
+          "minimum": 0
+        }
+      }
+    },
+    "feature": {
+      "type": "object",
+      "required": [
+        "id",
+        "name",
+        "x",
+        "y"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        },
+        "biome": {
+          "type": "string",
+          "minLength": 1
+        },
+        "altitudeM": {
+          "type": "number"
+        }
+      }
+    },
+    "node": {
+      "type": "object",
+      "required": [
+        "id",
+        "name",
+        "type",
+        "x",
+        "y"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "villa",
+            "pueblo",
+            "ciudad",
+            "posta",
+            "fortaleza",
+            "puerto"
+          ]
+        },
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        },
+        "population": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "biome": {
+          "type": "string",
+          "minLength": 1
+        },
+        "factionId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "settlementId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "economyProfileId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "waterIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "variantSeed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "elevation": {
+          "type": "number",
+          "description": "Metros sobre el nivel del mar."
+        },
+        "climate": {
+          "type": "string",
+          "enum": [
+            "frio",
+            "templado",
+            "calido",
+            "arido"
+          ]
+        },
+        "parentCityId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "tributeRate": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "cityLayoutId": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "edge": {
+      "type": "object",
+      "required": [
+        "id",
+        "from",
+        "to",
+        "type",
+        "travelDays"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "from": {
+          "type": "string",
+          "minLength": 1
+        },
+        "to": {
+          "type": "string",
+          "minLength": 1
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "terrestre",
+            "fluvial",
+            "maritima"
+          ]
+        },
+        "travelDays": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "distanceKm": {
+          "type": "number",
+          "minimum": 0
+        },
+        "risk": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "bidirectional": {
+          "type": "boolean"
+        },
+        "returnTravelDays": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "routeId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "waypoints": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "water": {
+      "type": "object",
+      "required": [
+        "id",
+        "name",
+        "type",
+        "fishIds",
+        "navigable"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "rio",
+            "lago",
+            "estanque",
+            "costa",
+            "mar_profundo"
+          ]
+        },
+        "fishIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "navigable": {
+          "type": "boolean"
+        },
+        "geometry": {
+          "$ref": "#/$defs/geometry"
+        }
+      }
+    },
+    "faction": {
+      "type": "object",
+      "required": [
+        "id",
+        "name",
+        "relations"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "relations": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "factionId",
+              "status"
+            ],
+            "properties": {
+              "factionId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "status": {
+                "type": "string",
+                "minLength": 1
+              },
+              "reason": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        },
+        "capitalId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "color": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "danger": {
+      "type": "object",
+      "required": [
+        "id",
+        "name",
+        "geometry",
+        "creatureIds"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "geometry": {
+          "$ref": "#/$defs/geometry"
+        },
+        "creatureIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "biome": {
+          "type": "string",
+          "minLength": 1
+        },
+        "dangerLevel": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 5
+        }
+      }
+    },
+    "economy": {
+      "type": "object",
+      "required": [],
+      "properties": {
+        "stock": {
+          "type": "object",
+          "required": [
+            "comida",
+            "madera_combustible",
+            "metal_herramientas",
+            "bienes_comercio"
+          ],
+          "properties": {
+            "comida": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "madera_combustible": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "metal_herramientas": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "bienes_comercio": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            }
+          }
+        },
+        "production": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "consumption": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "imports": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "exports": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "blacksmithTier": {
+          "type": "string",
+          "minLength": 1
+        },
+        "dailyFoodDemandT": {
+          "type": "number",
+          "minimum": 0
+        },
+        "dailyFoodProductionT": {
+          "type": "number",
+          "minimum": 0
+        },
+        "foodReserveT": {
+          "type": "number",
+          "minimum": 0
+        },
+        "trade": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "partnerFactionId",
+              "goods",
+              "returnGoods"
+            ],
+            "properties": {
+              "partnerFactionId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "goods": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "returnGoods": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "routeId": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

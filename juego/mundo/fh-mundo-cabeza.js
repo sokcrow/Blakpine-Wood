@@ -74,8 +74,21 @@
         const s = spot(dice.at()); diceN.hidden = !s; if (s) { const h_ = diceN.offsetHeight || 96, hw = (diceN.offsetWidth || 90) / 2, x = clamp(s[0], hw + 6, max(hw + 6, free - hw - 6)), y = clamp(low.yo ?? s[1], h_ + roof, H); diceN.style.opacity = clamp(left / 300, 0, 1).toFixed(2); put(diceN, x, y); busy.push({x0: x - hw, x1: x + hw, y0: y - h_, y1: y}); } } }
     }
     // Un globo sobre alguien. held: el de tu plática, que no se pierde aunque su dueño quede fuera de cuadro.
-    function over(n, p, held = false) {
+    function over(n, p, held = false, lateral = false) {
       const s = p && screen(p); if (!held && (!s || s[0] < .02 || s[0] > .98 || s[1] < .02 || s[1] > .95) || !W) { n.hidden = true; return; } n.hidden = false; if (!dice && slim.delete(n)) n.style.removeProperty('--tope');
+      if (lateral && s) {
+        const x = s[0] * W, y = s[1] * H;
+        const left = x - 20, right = free - x - 20;
+        const side = right >= left ? 1 : -1;
+        const available = max(left, right);
+        n.style.setProperty('--tope', max(86, available).toFixed(0) + 'px');
+        const w = n.offsetWidth || 86, h = n.offsetHeight || 18;
+        const k = settle({x: x + side * (w / 2 + 12), y: y + h / 2, w, h},
+          {left: 8, top: roof, right: free - 8, bottom: H - 24}, busy);
+        put(n, k.x, k.y);
+        busy.push({x0: k.x - w / 2, x1: k.x + w / 2, y0: k.y - h, y1: k.y});
+        return;
+      }
       let w, h, k; const all = busy.concat({x0: 0, x1: 82, y0: 0, y1: 98}), set = () => { w = n.offsetWidth || 120; h = n.offsetHeight || 40; k = settle({x: s ? s[0] * W : free / 2, y: s ? s[1] * H - 8 : H * .4, w, h}, {left: 8, top: roof, right: free - 8, bottom: H - 30}, all); return all.find(r => k.x + w / 2 > r.x0 && k.x - w / 2 < r.x1 && k.y > r.y0 && k.y - h < r.y1); }, r = set();
       // Si junto al dado no cabe, el globo se hace angosto mientras el dado está ahí.
       if (r && dice && !slim.has(n)) { const a = free - 8 - r.x1 - 6, b = r.x0 - 14, wide = max(a, b); if (wide >= 130) { slim.add(n); n.style.setProperty('--tope', wide.toFixed(0) + 'px'); set(); } }

@@ -12,7 +12,11 @@ import {CUTS} from './motor/cuts.js';
 const MOVE = ['WeaponL', 'WeaponR', 'Gear1', 'Gear2'];
 /* Cada cuerpo lleva solo los huesos que tiene: los de siempre, y los de mandíbula, cola, alas y dedos cuando le tocan.
  * Los de siempre van primero y en el mismo orden para todos; de ellos depende quien mueve el cuerpo (juego/mundo). */
-const EXTRA = /^(Jaw|Tail\d|TailTip|Wing|Fae|(Index|Middle|Ring|Pinky)(Tip)?[LR]$|ThumbTip)/, CORE = BONES.filter(b => !EXTRA.test(b)), REST = BONES.filter(b => EXTRA.test(b));
+// El motor trae además huesos de ayuda (cadera, rodilla, regazo, punta de los dedos) que solo se mueven en sus propias animaciones.
+// Aquí el cuerpo también se mueve por su cuenta: lo que cuelga de ellos se reparte entre los huesos de verdad.
+const AID = /^((Hip|Knee|Lap|Side|Drape)|(Index|Middle|Ring|Pinky)End)[LR]$/, HOLD = {Hip: s => ['Hips', 'Thigh' + s], Knee: s => ['Thigh' + s, 'Shin' + s], Lap: () => ['Hips'], Side: () => ['Hips'], Drape: s => ['Thigh' + s]};
+const plain = w => { if (!Object.keys(w).some(b => AID.test(b))) return w; const o = {}; for (const b in w) { const s = b.at(-1), k = b.slice(0, -1), to = !AID.test(b) ? [b] : k.endsWith('End') ? [k.slice(0, -3) + 'Tip' + s] : HOLD[k](s); for (const t of to) o[t] = (o[t] || 0) + w[b] / to.length; } return o; };
+const EXTRA = /^(Jaw|Tail\d|TailTip|Wing|Fae|(Index|Middle|Ring|Pinky)(Tip)?[LR]$|ThumbTip)/, OWN = BONES.filter(b => !AID.test(b)), CORE = OWN.filter(b => !EXTRA.test(b)), REST = OWN.filter(b => EXTRA.test(b));
 export const bonesOf = ch => ch.boneList ||= [...CORE, ...REST.filter(b => ch.joints[b])];
 const slots = ch => ch.boneAt ||= Object.fromEntries(bonesOf(ch).map((b, i) => [b, i]));
 const byte = v => Math.max(0, Math.min(255, Math.round(v * 255)));
@@ -20,7 +24,7 @@ const rgb = c => [1, 3, 5].map(i => parseInt(String(c).slice(i, i + 2), 16) || 0
 
 // Los cuatro huesos que más pesan, en bytes que siempre suman 255.
 function weights(w, at) {
-  const e = Object.entries(w).filter(x => x[1] > .001).sort((a, b) => b[1] - a[1]).slice(0, 4), sum = e.reduce((a, x) => a + x[1], 0) || 1;
+  const e = Object.entries(plain(w)).filter(x => x[1] > .001).sort((a, b) => b[1] - a[1]).slice(0, 4), sum = e.reduce((a, x) => a + x[1], 0) || 1;
   const bones = [0, 0, 0, 0], k = [0, 0, 0, 0]; let left = 255;
   e.forEach(([b, v], i) => { bones[i] = at[b] ?? 0; k[i] = i === e.length - 1 ? left : Math.min(left, Math.round(v / sum * 255)); left -= k[i]; });
   if (!e.length) k[0] = 255;
@@ -94,6 +98,14 @@ export function portrait(g, ch, atlas, size = 96) {
 }
 
 const FIRST = ['Reposo'];
+/* Lo que hace falta para pedirle más animaciones a un cuerpo que ya se entregó: articulaciones, agarre y proporciones.
+ * La malla y las pinturas se sueltan: con la calle llena, guardarlas por cada vecino se comía la memoria del teléfono. */
+export function bony(ch) {
+  const {parts, charts, atlas, face, mode, spec, bare, ...own} = ch, rest = ch.joints.Jaw && face ? {rest: face().rest} : null;
+  // El motor 2.44 mira las alas y el vuelo de capas y faldas en cada animación: de la malla se queda solo eso.
+  const hang = w => Object.keys(w).some(b => /^(Cape|Skirt)/.test(b) && w[b] > .45), hems = (parts || []).map(({name, P, W}) => { if (/^Ala /.test(name)) return {name, P, W}; const keep = W.map((w, i) => hang(w) ? i : -1).filter(i => i >= 0); return keep.length ? {name, P: keep.map(i => P[i]), W: keep.map(i => W[i])} : null; }).filter(Boolean);
+  bonesOf(ch); return {...own, parts: hems, boneList: ch.boneList, boneAt: slots(ch), face: rest && (() => rest)};
+}
 const MIMIC = {parpadeo: 'Parpadear', izquierda: 'Mirar izquierda', derecha: 'Mirar derecha', arriba: 'Mirar arriba', abajo: 'Mirar abajo', feliz: 'Feliz', risa: 'Risa', enojo: 'Enojo', triste: 'Triste', sorpresa: 'Sorpresa', sueno: 'Sueño', dolor: 'Dolor'}, FINE = 20000;
 // La cara viva: puntos en reposo, colores y cuánto se corre cada punto en cada gesto.
 export function features(ch) {
@@ -108,13 +120,13 @@ export function create({makeCanvas}) {
   function actor(key, {spec, profile, look = null, under = null, size = 512, clips = FIRST, live = false}) {
     const own = armed(spec, profile) || person(roll(profile), look, profile, under), raw = lock(under && !profile?.outfit && !profile?.style && own.armor?.chest && own.armor.chest !== 'ninguno' ? {...own, ...under} : own, {creature: known(profile?.beingId) || spec?.kind === 'criatura' && !profile?.classId, hero: !!profile?.classId}), chosen = complete(raw), grow = (Number(raw.tall) || chosen.body.height) / chosen.body.height, ch = build(chosen), canvas = makeCanvas(size);
     paintAtlas(canvas.getContext('2d'), ch, size, true);
-    built.set(key, ch);
     const shape = geometry(ch); let face = null; try { face = portrait(shape, ch, canvas.getContext('2d').getImageData(0, 0, size, size)); } catch {}
     // De cerca la cara es otra capa, con párpados, cejas y boca que se mueven; entonces no va pintada en la piel.
     let mimic = null; if (live) try { mimic = features(ch); paintAtlas(canvas.getContext('2d'), ch, size); } catch { mimic = null; }
-    return {key, spec: {...chosen, ...(known(profile?.beingId) || spec?.kind === 'criatura' && !profile?.classId ? {kind: 'criatura'} : {})}, geometry: shape, /* cada prenda, en el orden de la malla, y sus cuadros */ parts: ch.parts.map(p => ({name: p.name, n: p.F.length})), face, mimic, bones: skeleton(ch), grip: ch.grip?.side ? {side: ch.grip.side, kind: ch.grip.kind, off: (ch.grip.off || 0) * ch.grip.cm} : null, clips: clips.map(c => clip(ch, c)).filter(Boolean), height: ch.height * ch.scale * grow, scale: ch.scale * grow, canvas};
+    const first = clips.map(c => clip(ch, c)).filter(Boolean); built.set(key, bony(ch));
+    return {key, spec: {...chosen, ...(known(profile?.beingId) || spec?.kind === 'criatura' && !profile?.classId ? {kind: 'criatura'} : {})}, geometry: shape, /* cada prenda, en el orden de la malla, y sus cuadros */ parts: ch.parts.map(p => ({name: p.name, n: p.F.length})), face, mimic, bones: skeleton(ch), grip: ch.grip?.side ? {side: ch.grip.side, kind: ch.grip.kind, off: (ch.grip.off || 0) * ch.grip.cm} : null, clips: first, height: ch.height * ch.scale * grow, scale: ch.scale * grow, canvas};
   }
-  return {actor, guide, clip: (key, name) => built.has(key) ? clip(built.get(key), name) : null, drop: key => built.delete(key), names: () => Object.keys(CLIPS)};
+  return {actor, guide, /* en una copia: así las cuentas de cada animación también se sueltan */ clip: (key, name) => built.has(key) ? clip({...built.get(key)}, name) : null, drop: key => built.delete(key), names: () => Object.keys(CLIPS)};
 }
 
 // Quién es (del creador) sobre lo que lleva puesto (del sorteo de su oficio y su equipo).

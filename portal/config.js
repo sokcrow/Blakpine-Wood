@@ -10,6 +10,8 @@ export const firebaseConfig = Object.freeze({
   appId: '1:714989108848:web:30764e5d57961653823eb5',
   measurementId: 'G-B83Q8D22PD'
 });
+// El camino de repuesto cuando dos redes no se dejan unir directo (relevo/worker.js). La misma dirección va en connect-src de index.html.
+export const detour = 'wss://lumen-relevo.sokutsuko2.workers.dev';
 export const configured = Boolean(
   firebaseConfig.apiKey && firebaseConfig.authDomain &&
   firebaseConfig.projectId === 'rol-serv' && firebaseConfig.appId &&

@@ -34,15 +34,87 @@
   const WORK = {
     guardia: ['conté las mismas piedras de la muralla toda la ronda', 'me toca la puerta y no me puedo ni sentar', 'hoy revisé tres carretas y un pato'], posadero: ['tengo guiso para veinte y sillas para doce', 'se me acaba la cerveza antes que la gente', 'llevo desde temprano detrás de la barra'], panadera: ['encendí el horno cuando todavía estaba oscuro', 'la masa hoy no quiso subir a la primera', 'ya van dos hornadas'], herrero: ['tengo un encargo de herraduras que no acaba', 'el fuego hoy anda caprichoso', 'afilé seis cuchillos y me corté con el mío'],
     tendera: ['estoy contando otra vez los frascos de aceite', 'todos preguntan por la cuerda y nadie la compra', 'acomodé el estante y ya no encuentro nada'], frutera: ['las peras hay que venderlas antes de mañana', 'me manosean las manzanas y se van sin comprar', 'hoy traje la canasta más llena que ayer'], pescador: ['hoy picaron poquitos, pero gordos', 'se me enredó el hilo dos veces', 'el río anduvo callado toda la mañana'], granjera: ['el queso ya está en su punto', 'ordeñé, sembré y todavía no es mediodía', 'saqué más piedras que nabos'], granjero: ['tengo surcos a medio abrir', 'el horcón ya pide mango nuevo', 'moví heno hasta que me dolió el pelo'],
-    monja: ['ya cambié las velas del altar', 'barrí el templo y volvieron a entrar con lodo', 'vino gente a pedir por la cosecha'], cargador: ['llevo la espalda hecha nudo', 'descargué doce cajas y nadie dijo gracias', 'en el muelle siempre falta una mano'], noble: ['tengo tres cartas sin contestar', 'me la paso oyendo quejas de linderos', 'hoy me tocó sonreír más de la cuenta'], exploradora: ['corrí los techos dos veces antes de comer', 'estoy midiendo un brinco nuevo entre dos tejados', 'se me aflojó una bota a media carrera'], aldeana: ['ya traje agua del pozo dos veces', 'la casa no se limpia sola', 'dejé la olla en el fuego']
+    monja: ['ya cambié las velas del altar', 'barrí el templo y volvieron a entrar con lodo', 'vino gente a pedir por la cosecha'], cargador: ['llevo la espalda hecha nudo', 'descargué doce cajas y nadie dijo gracias', 'en el muelle siempre falta una mano'], noble: ['tengo tres cartas sin contestar', 'me la paso oyendo quejas de linderos', 'hoy me tocó sonreír más de la cuenta'], exploradora: ['corrí los techos dos veces antes de comer', 'estoy midiendo un brinco nuevo entre dos tejados', 'se me aflojó una bota a media carrera'], costurera: ['llevo tres dobladillos y me faltan cinco', 'se me perdió la aguja buena', 'nadie se queda quieto para tomarle medidas'], tejedora: ['ya llevo medio telar', 'la lana vino llena de nudos', 'me duelen los dedos de tanto hilo'], carpintera: ['me falta lijar una puerta', 'la madera vino torcida', 'traigo aserrín hasta en las cejas'], cestera: ['el mimbre hoy se me quebró dos veces', 'hice una canasta y ya la apartaron'], aguador: ['ya di seis vueltas al pozo', 'la cubeta pesa más de regreso'], recadera: ['traigo cuatro recados y se me olvidó uno', 'hoy ya crucé el pueblo tres veces'],
+    barrendera: ['barro aquí y se ensucia allá', 'ya saqué dos costales de hojas'], lavandera: ['tengo las manos arrugadas de tanta agua', 'la ropa no se me seca con este aire'], buhonera: ['hoy vendí dos peines y un espejo', 'cargo más de lo que vendo'], mensajera: ['traigo una carta y no encuentro la casa', 'me gasté las suelas esta semana'], lenadora: ['partí leña desde que amaneció', 'el hacha ya pide filo'], jornalera: ['me pagan por día y el día no acaba', 'moví heno toda la mañana'], aprendiz: ['me mandaron por clavos y se me olvidó de cuáles', 'hoy solo me regañaron dos veces'], arriera: ['las mulas amanecieron tercas', 'el camino está lleno de lodo'], albanila: ['me falta media barda', 'la mezcla se me secó antes de tiempo'],
+    aldeana: ['ya traje agua del pozo dos veces', 'la casa no se limpia sola', 'dejé la olla en el fuego']
   };
-  const kinTrade = t => ({guardia: 'guardia', posadera: 'posadero', panadero: 'panadera', herrera: 'herrero', tendero: 'tendera', frutero: 'frutera', pescadora: 'pescador', monje: 'monja', cargadora: 'cargador', explorador: 'exploradora', aldeano: 'aldeana'}[t] || t);
+  const kinTrade = t => ({guardia: 'guardia', posadera: 'posadero', panadero: 'panadera', herrera: 'herrero', tendero: 'tendera', frutero: 'frutera', pescadora: 'pescador', monje: 'monja', cargadora: 'cargador', explorador: 'exploradora', aldeano: 'aldeana', sastre: 'costurera', tejedor: 'tejedora', carpintero: 'carpintera', cestero: 'cestera', aguadora: 'aguador', recadero: 'recadera', barrendero: 'barrendera', lavandero: 'lavandera', buhonero: 'buhonera', mensajero: 'mensajera', 'leñador': 'lenadora', 'leñadora': 'lenadora', jornalero: 'jornalera', arriero: 'arriera', 'albañil': 'albanila', 'albañila': 'albanila'}[t] || t);
   // Lo que se está haciendo o se va a hacer, sacado de la rutina de verdad.
   const DOING = {duerme: 'dormir', come: 'comer', bebe: 'tomar algo en la posada', descansa: 'sentarme un rato', oye: 'rezar un poco', platica: 'sentarme en la plaza', vende: 'atender el puesto', forja: 'darle al yunque', amasa: 'amasar', cava: 'trabajar la tierra', pesca: 'pescar', reza: 'hacer mis plegarias', cuida: 'cuidar el templo', carga: 'cargar', entrena: 'entrenar', compra: 'hacer unas compras', guardia: 'hacer guardia', ronda: 'hacer mi ronda', corre: 'correr por los techos', casa: 'meterme a mi casa'};
   // Para el jugador: lo que su clase o su origen tienen en común con la gente.
   const HERO = {fighter: {guardia: 3, trabajo: 1, pasado: 1}, barbarian: {camino: 2, comida: 2, fiesta: 2}, rogue: {noche: 2, dinero: 2, gente: 1}, wizard: {pasado: 2, noche: 1, camino: 1}, cleric: {fe: 3, gente: 1}, paladin: {fe: 2, guardia: 2}, ranger: {camino: 3, campo: 1, rio: 1}, druid: {campo: 3, lluvia: 2, rio: 1}, bard: {fiesta: 3, gente: 2}, monk: {fe: 2, trabajo: 1}, sorcerer: {familia: 1, noche: 1}, warlock: {noche: 2, pasado: 1}, artificer: {trabajo: 3, mercado: 1}};
   const del = s => s.replace(/(^|\s)de el /g, '$1del ');
   const PRESSING = {lluvia: 1, calor: 1, frio: 1, noche: 1, susto: 1, sueno: 1};
+
+  // El trasfondo es el único origen registrado. Las afinidades se derivan al hablar.
+  function personality(p, c = {}, t = Soul.read(p.soul).temper) {
+    const unit = x => clamp((x + 3) / 6, 0, 1);
+    const tags = [kinTrade(String(p.oficio || '').toLowerCase()), p.soul.back].filter(Boolean);
+    const traits = {
+      formalidad: unit((t.amable - t.directo) / 2),
+      agresividad: unit((t.directo - t.amable) / 2),
+      supersticion: p.soul.traits.includes('supersticioso') ? unit(t.cree) : 0,
+      codicia: unit(t.codicia)
+    };
+    const mood = ['fastidiado', 'alegre', 'triste', 'enojo', 'feliz'].includes(c.mood) ? c.mood : 'neutral';
+    return {tags, traits, mood};
+  }
+
+  function select(lines, profile, random, recent = []) {
+    const {tags = [], traits, mood} = profile ?? {};
+    const unit = value => Number.isFinite(value) && value >= 0 && value <= 1;
+    const isMap = map => map !== null && typeof map === 'object' && !Array.isArray(map);
+    const validMap = (map, valid) => isMap(map) && Object.values(map).every(valid);
+    if (!validMap(traits, unit) || !Array.isArray(tags)) return null;
+    const counts = new Map();
+    for (const line of lines) {
+      const id = line?.id;
+      if (typeof id === 'string' && id.trim()) counts.set(id, (counts.get(id) || 0) + 1);
+    }
+    const eligible = [], last = recent.slice(-4);
+    for (const line of lines) {
+      if (counts.get(line?.id) !== 1) continue;
+      const {req = {}, weights = {}, base = 1, mood: bonuses = {}} = line;
+      if (!Number.isFinite(base) || base < 0 || !validMap(weights, Number.isFinite) ||
+          !validMap(bonuses, Number.isFinite) || !isMap(req)) continue;
+      if (req.tag !== undefined && !tags.includes(req.tag)) continue;
+      if (req.mood !== undefined && req.mood !== mood) continue;
+      const {min = {}, max = {}} = req;
+      if (!validMap(min, unit) || !validMap(max, unit)) continue;
+      if (!Object.entries(min).every(([k, limit]) => traits[k] >= limit)) continue;
+      if (!Object.entries(max).every(([k, limit]) => traits[k] <= limit)) continue;
+      let score = base + (bonuses[mood] ?? 0);
+      for (const [k, weight] of Object.entries(weights)) score += (traits[k] ?? 0) * weight;
+      if (Number.isFinite(score) && score > 0) eligible.push({line, score});
+    }
+    if (!eligible.length) return null;
+    const fresh = eligible.filter(({line}) => !last.includes(line.id));
+    const pool = fresh.length ? fresh : eligible;
+    let total = pool.reduce((sum, item) => sum + item.score, 0);
+    if (!Number.isFinite(total)) {
+      const largest = pool.reduce((best, item) => max(best, item.score), 0);
+      total = 0;
+      for (const item of pool) {
+        item.score /= largest;
+        total += item.score;
+      }
+    }
+    const draw = random();
+    if (!Number.isFinite(draw) || draw < 0 || draw >= 1) return null;
+    let roll = draw * total;
+    for (const {line, score} of pool) {
+      roll -= score;
+      if (roll < 0) return line;
+    }
+    return pool[pool.length - 1].line;
+  }
+
+  const greetings = [
+    {id: 'bien', text: 'Bienvenid{O}. ¿Necesitas algo?', req: {min: {formalidad: .6}}, weights: {formalidad: 2}},
+    {id: 'seco', text: '¿Sí?', req: {max: {formalidad: .4}}, weights: {agresividad: 2}, mood: {fastidiado: 1}},
+    {id: 'prisa', text: 'Di rápido o déjame seguir.', req: {mood: 'fastidiado'}, weights: {agresividad: 1}},
+    {id: 'forja', text: 'Buenas. El fuego hoy anda caprichoso.', req: {tag: 'herrero'}, weights: {supersticion: 1}}
+  ];
 
   /* mind({...}): el estado que se guarda entre partidas. people: [{id, name, oficio, fem, soul, ...}]. minute: del juego. */
   function create({people, saved = null, random = Math.random, first = p => String(p.name || '').split(',')[0].replace(/^(Hermana|Hermano|Fray|Sor)\s+/, '')}) {
@@ -60,9 +132,20 @@
     const split = s => { const [text, who = ''] = s.split('|'); return {text, who: who.split(' ').filter(Boolean)}; };
     /* De −1 a 1. Primero pesa de qué vive y cómo es (qué ideas del tema le son propias); luego su humor. Estable: no cambia de parecer cada vez. */
     function stance(p, topic) { const t = T[topic], mine = tags(p), own = l => l.reduce((n, s) => n + split(s).who.filter(w => mine.includes(w)).length, 0), base = own(t.si) - own(t.no), r = Soul.dice(p.id + '·' + topic)() - .5; return clamp(base * .4 + of(p).temper.alegre * .12 + r * .6 + (mem.sway?.[p.id + topic] || 0), -1, 1) || .1; }
-    // Escoge una idea: primero las que le son propias y las que no ha dicho hace poco.
+    // Las ideas recientes solo compiten si se agotaron las frescas.
     function idea(p, topic, side, skip = []) {
-      const list = (side === 'yo' ? [...T[topic].yo, ...(topic === 'trabajo' ? WORK[trade(p)] || [] : []), ...(topic === 'pasado' ? Soul.BACKS[p.soul.back].past : [])] : T[topic][side]).map(split), mine = tags(p); let best = null, top = -1e9; for (const o of list) { const k = o.who.filter(w => mine.includes(w)).length; if (skip.includes(o.text) || side === 'yo' && o.who.length && !k) continue; const s = (o.who.length ? k ? 1.6 + k : -1.2 : .6) + (fresh(p.id, o.text) ? 0 : -4) + random() * 1.1; if (s > top) { top = s; best = o; } } if (!best) return null; note(p.id, best.text); return best.text;
+      const list = (side === 'yo' ? [...T[topic].yo, ...(topic === 'trabajo' ? WORK[trade(p)] || [] : []), ...(topic === 'pasado' ? Soul.BACKS[p.soul.back].past : [])] : T[topic][side]).map(split), mine = tags(p);
+      const unused = {score: -Infinity}, used = {score: -Infinity};
+      for (const o of list) {
+        const k = o.who.filter(w => mine.includes(w)).length;
+        if (skip.includes(o.text) || side === 'yo' && o.who.length && !k) continue;
+        const group = fresh(p.id, o.text) ? unused : used;
+        const score = (o.who.length ? k ? 1.6 + k : -1.2 : .6) + random() * 1.1;
+        if (score > group.score) { group.score = score; group.text = o.text; }
+      }
+      const best = unused.text ? unused : used;
+      if (!best.text) return side === 'yo' ? idea(p, topic, stance(p, topic) >= 0 ? 'si' : 'no', skip) : skip.length ? idea(p, topic, side) : null; // un oficio sin frases propias opina, no se queda mudo
+      note(p.id, best.text); return best.text;
     }
     // Pregunta de un tema y cómo le va de verdad a quien contesta: su hambre, su sueño, su susto; si no, su humor.
     function query(topic, p, w) { const [q, good, bad] = pick(T[topic].q).split('|'), n = p.mind?.day?.needs, state = topic === 'comida' ? n && n.hambre < .5 : topic === 'sueno' ? n && n.sueno < .6 : topic === 'susto' ? n && n.calma < .5 : undefined, well = state === undefined ? stance(p, topic) + of(p).temper.alegre * .15 + (random() - .5) * .8 > 0 : state; return {q, a: well ? good : bad}; }
@@ -109,9 +192,9 @@
       const say = (p, clause, how, who) => { done.push(clause); return utter(p, clause, how, who); }, turns = clamp(round(2 + (va.t.habla + vb.t.habla) * .45 + like() * .25 + random() * 1.6), 2, 7), again = P.last && P.last.topic === topic && abs((w.minute || 0) - P.last.minute) < 4320;
       // 1. abre: con una pregunta si es curioso, con lo que hace, o con lo que piensa
       const hi = P.last && abs((w.minute || 0) - P.last.minute) < 60 || va.curt ? '' : like() <= -2 ? '' : pick([`${cap(name || nick(b))}, `, `${cap(name || nick(b))}, `, 'Oye, ', va.t.alegre > 0 ? '¡Qué tal! ' : 'Mira, ']); let asked = false; const lead = s => hi ? cap(hi) + (/[.!] $/.test(hi) ? cap(s) : s.replace(/^([¿¡]?)(\p{Lu})(?=\p{Ll}|\s)/u, (m, q, c) => q + (people.some(p => s.startsWith(first(p))) ? c : c.toLowerCase()))) : cap(s);
-      if (again && chance(.6)) { const c = idea(a, topic, side(sa)); put(a, tail(a, cap(`Sigo pensando en lo que hablamos: ${sex(done[done.push(c) - 1], a)}.`))); }
+      if (again && chance(.6)) { const c = idea(a, topic, side(sa)); if (!c) return null; put(a, tail(a, cap(`Sigo pensando en lo que hablamos: ${sex(done[done.push(c) - 1], a)}.`))); }
       else if (va.t.curioso + va.t.amable * .5 + random() * 2 > 1.6) { asked = query(topic, b, w); put(a, lead(asked.q), 'q'); }
-      else { const own = topic === 'trabajo' && chance(.5), c = idea(a, topic, own ? 'yo' : side(sa)); put(a, tail(a, lead(say(a, c, 'abre', ''))), own ? 'yo' : 'op'); }
+      else { const own = topic === 'trabajo' && chance(.5), c = idea(a, topic, own ? 'yo' : side(sa)); if (!c) return null; put(a, tail(a, lead(say(a, c, 'abre', ''))), own ? 'yo' : 'op'); }
       // 2. contesta a eso
       const dodge = (Bt[topic] || 0) < 0; if (dodge) { put(b, pick([`Mejor hablemos de otra cosa${back ? ', ' + back : ''}.`, 'De eso no me preguntes.', vb.t.directo > 1 ? 'No quiero hablar de eso.' : 'Ah, eso… nada, nada.'])); P.like -= .1; if (turns > 2) put(a, va.t.amable > 0 ? 'Como quieras. Aquí ando.' : va.t.curioso > 1 ? 'Qué raro te pusiste.' : 'Bueno, bueno.'); return wrap(); }
       const agree = sa * sb > 0, last = () => out[out.length - 1], how = p => last().kind !== 'op' ? 'oye' : stance(p, topic) * stance(by(last().id), topic) > 0 ? 'apoya' : 'discute';
@@ -142,9 +225,39 @@
     }
     // Una noticia pasa de boca en boca: cada quien la abre a su manera y el otro la cree, la duda o se asusta.
     function news(a, b, fact) {
-      const v = voice(a), t = v.t, w = of(b)?.temper || {}, src = fact.from?.[a.id], sn = src && by(src) ? first(by(src)) : '', x = String(fact.text), open = [...(sn ? [`Me contó ${sn} que `, `Dice ${sn} que `] : ['Dicen que ', 'Oí que ']), ...(t.habla >= 2 ? ['No sabes lo que oí: ', '¿Ya supiste? Resulta que '] : []), ...(t.cree <= -2 ? ['No me consta, pero dicen que '] : []), ...(t.cree >= 2 ? ['Es cierto, me lo juraron: '] : [])], scary = /asalt|colg|no volvió|arma|escondid|fiebre|leva/.test(x), r = [];
-      if (w.cree <= -2) r.push('¿Y tú lo viste?', 'Eso me suena a cuento.', 'Yo, hasta no ver…'); else if (scary && w.valor <= -1) r.push('Ay, no. Yo hoy cierro temprano.', 'No me digas eso, que luego no duermo.'); else if (scary && w.valor >= 2) r.push('Que vengan. Aquí los espero.', 'Alguien debería ir a ver.'); else if (w.curioso >= 2) r.push('¿Y qué más te dijeron?', '¿Cuándo fue eso?'); else if (w.alegre >= 2) r.push('Ja, este mundo no se cansa.', 'Bueno, peores cosas se han visto.'); else if (w.fe >= 2) r.push('Las Llamas los guarden.', 'Voy a encender una vela.'); else if (w.habla <= -2) r.push('Mm.', 'Vaya.'); else if (w.amable >= 2) r.push('Pobre gente.', 'Ojalá alguien los ayude.'); else r.push('Quién lo diría.', 'Pues qué cosas.', 'Ya me habían dicho algo.');
-      pair(a.id, b.id).like += .05; return [{id: a.id, text: cap(pick(open) + x)}, {id: b.id, text: pick(r)}];
+      const {t, chatty} = voice(a), w = of(b)?.temper || {}, x = String(fact.text);
+      const src = fact.from?.[a.id], source = src && by(src), sn = source && first(source);
+      const scary = /asalt|colg|no volvió|arma|escondid|fiebre|leva/i.test(x);
+      const tell = liking(a.id, b.id), hear = liking(b.id, a.id);
+      const lead = sn ? `me contó ${sn} que ` : 'dicen que ';
+      const open = [
+        {id: 'origen', text: lead, base: 3},
+        {id: 'breve', text: sn ? `Dice ${sn} que ` : 'Oí que ', weights: {agresividad: 1}},
+        {id: 'duda', text: 'No me consta, pero ' + lead, base: t.cree <= -2 ? 6 : 0},
+        {id: 'pregunta', text: '¿Ya supiste? ' + cap(lead), base: t.cree > -2 && (chatty || t.curioso >= 2) ? 5 : 0},
+        {id: 'alarma', text: 'Esto me inquieta. ' + cap(lead), base: scary && t.valor <= -1 ? 5 : 0},
+        {id: 'distancia', text: 'Solo te digo que ' + lead, base: max(0, -tell)},
+        {id: 'confianza', text: (scary ? 'Me preocupa esto. ' + cap(lead) : 'Oye, ' + lead), base: max(0, tell)}
+      ];
+      const doubt = hear <= -2 ? '¿Y por qué habría de creerte?' : hear >= 2 ? '¿Tú cómo lo comprobarías?' : '¿Y tú lo viste?';
+      const question = hear <= -2 ? '¿Y tú de dónde sacas eso?' : hear >= 2 ? 'Cuéntame más, ¿qué te dijeron?' : '¿Y qué más te dijeron?';
+      const replies = [
+        {id: 'neutral', text: scary ? 'Qué inquietud.' : 'Pues qué cosas.'},
+        {id: 'duda', text: (scary ? 'Qué miedo. ' : '') + doubt, base: w.cree <= -2 ? 6 : 0},
+        {id: 'curiosidad', text: scary ? '¿Dónde pasó eso?' : question, base: w.cree > -2 && w.curioso >= 2 ? 6 : 0},
+        {id: 'miedo', text: 'Ay, no. Eso me asusta.', base: scary && w.valor <= -1 ? 6 : 0},
+        {id: 'valor', text: 'Alguien debería ir a ver.', base: scary && w.valor >= 2 ? 4 : 0},
+        {id: 'alegria', text: 'Ja, este mundo no se cansa.', base: !scary && w.alegre >= 2 ? 3 : 0},
+        {id: 'fe', text: 'Las Llamas nos guarden.', base: w.fe >= 2 ? 3 : 0},
+        {id: 'breve', text: 'Mm.', base: w.habla <= -2 ? 3 : 0},
+        {id: 'amable', text: 'Gracias por avisarme.', base: w.amable >= 2 ? 3 : 0},
+        {id: 'distancia', text: '¿Y por qué me lo dices a mí?', base: max(0, -hear)},
+        {id: 'confianza', text: scary ? '¿Estás bien?' : '¿Tú qué piensas?', base: max(0, hear)}
+      ];
+      const opener = select(open, personality(a, {}, t), random) || open[0];
+      const reply = select(replies, b.soul ? personality(b, {}, w) : null, random) || replies[0];
+      pair(a.id, b.id).like += .05;
+      return [{id: a.id, text: cap(opener.text) + x}, {id: b.id, text: reply.text}];
     }
 
     // ---- con el jugador. hero: {name, fem, classId}; c: {ok, tense, night, storm, wet, tired, armed, lantern, minute, met, doing}
@@ -156,6 +269,14 @@
       else if (!c.ok) o.push(...(v.curt ? ['¿Qué?', 'Ahora no.'] : t.amable >= 2 ? [`Disculpa${N}, me agarras en mal momento.`, 'Ahorita no puedo, perdóname.'] : t.directo >= 2 ? ['No tengo tiempo para ti.', 'Di rápido o déjame seguir.'] : t.amable <= -1 ? ['¿Se te ofrece algo?', '¿Otra vez tú?'].slice(0, P.n > 1 ? 2 : 1) : [`Estoy ocupad{o}${N}.`, 'Luego, ¿sí?']));
       else {
         if (sees >= 1 && c.wet) o.push(`Vienes empapad{O}${N}. Sécate antes de que te dé algo.`, `¿Te caíste al agua${N}?`); else if (sees >= 1 && c.tired) o.push(`Tienes cara de no haber dormido${N}.`); else if (sees >= 2 && c.armed) o.push('Caminas como quien sabe usar lo que trae al cinto.');
+        if (!o.length && !(P.n > 2 && abs(like) >= 1)) {
+          const rng = random === Math.random ? Soul.dice(p.id + '·saludo·' + P.n) : random;
+          const line = select(greetings, personality(p, c, t), rng, P.greetings);
+          if (line) {
+            P.greetings = [...(P.greetings || []).slice(-3), line.id];
+            o.push(line.text);
+          }
+        }
         if (!o.length) { if (P.n > 2 && like >= 1) o.push(`¡Otra vez por aquí${N}!`, `Me alegra verte${N}.`, ...(P.last && T[P.last.topic] ? [del(`Me quedé pensando en lo que hablamos de ${T[P.last.topic].n}.`)] : [])); else if (P.n > 2 && like <= -1) o.push('Tú de nuevo.', '¿Y ahora qué?'); else o.push(...(v.curt ? ['Buenas.', '¿Sí?'] : t.amable >= 2 ? [`Bienvenid{O}${N}. ¿Necesitas algo?`, `Pásale${N}, no muerdo.`] : t.curioso >= 2 ? [`Cara nueva. ¿De dónde vienes${N}?`, '¿Y tú qué andas buscando?'] : t.alegre >= 2 ? [`¡Buenas${N}! Llegas justo cuando me aburría.`] : t.cree <= -2 ? ['No te había visto. ¿Qué quieres?'] : [c.night ? 'Buenas noches.' : 'Buen día.', `Dime${N}.`])); }
         if (!v.curt && chance(.45)) { const d = c.doing?.act; if (d && WORK[trade(p)] && !['duerme', 'come', 'bebe', 'platica'].includes(d)) o.splice(0, o.length, pick(o) + ' ' + cap(sex(idea(p, 'trabajo', 'yo'), p)) + '.'); }
       }
@@ -192,5 +313,5 @@
     const veil = p => clamp(10 + mod(p.soul.scores.cha) - floor(of(p).temper.habla / 2) - floor(max(0, bond(p.id)) / 2) + (p.soul.flaw === 'miente' ? 2 : 0), 5, 20);
     return {chat, gossip, news, greet, name, sell, subjects, reply, common, theme, stance, liking, bond, warm, veil, voice, read: of, idea, known: () => mem.told[HID] || [], save: () => JSON.parse(JSON.stringify(mem))};
   }
-  return {create, TOPICS: T, WORK, DOING, HERO};
+  return {create, personality, select, TOPICS: T, WORK, DOING, HERO};
 });

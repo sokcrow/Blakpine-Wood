@@ -11,6 +11,7 @@
   const {hypot, min, max, abs, sqrt, atan2, floor, PI} = Math, FT = .3048, G = 11, R = .25, STEEP = .64, HURTS = 10 * FT - .1; // desde aquí la caída ya cuesta un dado
   const clamp = (v, a, b) => max(a, min(b, v)), lerp = (a, b, k) => a + (b - a) * k, turn = (a, b, k) => a + ((((b - a) % (2 * PI)) + 3 * PI) % (2 * PI) - PI) * k, mod = v => floor(((v ?? 10) - 10) / 2);
   // Qué tan difícil es agarrarse: la CD de Atletismo. Sin nombre aquí, no hay de dónde sujetarse.
+  const noClimb = s => s?.climbable === false;
   const GRIPS = Object.freeze({escalera: {dc: 0, name: 'Escalera'}, hiedra: {dc: 5, name: 'Enredadera'}, red: {dc: 5, name: 'Red'}, tronco: {dc: 10, name: 'Tronco'}, roca: {dc: 10, name: 'Roca con salientes'}, muro: {dc: 15, name: 'Muro de piedra'}, liso: {dc: 20, name: 'Pared casi lisa'}});
 
   const DOOR_OPEN = PI / 2, REACH = .40, FLING = 4.2, ONE_HAND = .8, WALK = 1.75, RUNG = .3, AWAY = .36, inFeet = v => Math.round(v / WALK * 30);
@@ -33,7 +34,13 @@
 
   // Qué tan alto está ahora: de pie, agachado o pecho a tierra.
   const stature = me => lerp(me.height * (1 - .40 * me.crouch), me.who?.size.flat || me.height * .27, me.prone || 0);
-  function walker(space, who, {at = [0, 0, 0], yaw = 0, roll = () => 1 + floor(Math.random() * 20), tell = () => {}} = {}) {
+  function walker(space, who, opts = {}) {
+    const {at = [0, 0, 0], yaw = 0, roll = () => 1 + floor(Math.random() * 20), tell = () => {}} = opts;
+    // Omitir bounds conserva el borde nativo. Si se indica, limita el centro del actor.
+    const bounded = 'bounds' in opts;
+    const {minX, maxX, minZ, maxZ} = bounded ? opts.bounds ?? {} : {};
+    if (bounded && (![minX, maxX, minZ, maxZ].every(Number.isFinite) || minX >= maxX || minZ >= maxZ))
+      throw new RangeError('bounds requiere límites finitos con minX < maxX y minZ < maxZ');
     const me = {pos: [...at], vel: [0, 0, 0], yaw, mode: 'ground', crouch: 0, low: false, height: who.height, tall: who.height, floor: {n: [0, 1, 0], s: null}, land: 0, lift: 0, offer: null, script: null, wall: null, balance: 0, peak: at[1], get who() { return who; }, set who(v) { who = v; }, speed: 0, pressed: 0,
       // El arma: armed = {side, two, time} si lleva una; drawn = si la quiere en la mano; draw = cuánto lleva desenvainado (0 a 1).
       armed: null, drawn: false, draw: 0, after: null, flung: null,
@@ -58,10 +65,20 @@
     const reachable = pts => { for (let i = 1; i < pts.length; i++) { const a = pts[i - 1], d = [pts[i][0] - a[0], pts[i][1] - a[1], pts[i][2] - a[2]], l = hypot(...d); if (l > .01 && space.ray(a, d.map(v => v / l), l, {want: s => !s.ghost})) return false; } return true; };
     // Mira lo que hay delante: dónde está la pared, dónde su borde y qué queda detrás.
     function probe(dx, dz, far = R + .4) {
-      const p = me.pos; let hit = null; for (const h of [.3, .6, .95, 1.3, 1.7]) { const v = space.ray([p[0], p[1] + h * tall / 1.75, p[2]], [dx, 0, dz], far); if (v && abs(v.n[1]) < .6 && (!hit || v.t < hit.t - .06)) hit = v; }
-      if (!hit) return null; const l = hypot(hit.n[0], hit.n[2]) || 1, n = [hit.n[0] / l, 0, hit.n[2] / l]; if (n[0] * dx + n[2] * dz > -.35) return null;
-      const limit = p[1] + min(who.reach + who.high + .1, .5 + space.roomAbove(p[0], p[1] + .5, p[2])), spot = k => space.floorAt(hit.p[0] - n[0] * k, hit.p[2] - n[2] * k, limit), a = spot(.03), c = spot(.14), top = c.y > a.y - .02 ? c : a, k1 = top === c ? .14 : .03, in1 = [hit.p[0] - n[0] * k1, hit.p[2] - n[2] * k1], rise = top.y - p[1], hold = [.62, .98].map(h => space.ray([p[0], p[1] + h * tall, p[2]], [-n[0], 0, -n[2]], hit.t + .6, {want: s => !s.ghost})), firm = hold.every(v => GRIPS[v?.s?.grip]) ? hold[0] : null, grip = firm ? GRIPS[firm.s.grip] : null;
-      const out = {n, p: [hit.p[0], top.y, hit.p[2]], t: hit.t, s: firm?.s || hit.s, grip, rise, top: top.y}; if (!(rise > .3) || top.y < hit.p[1] - .05 || top.n[1] < .5) return {...out, rise: Infinity};
+      const p = me.pos;
+      let hit = null, barrier = Infinity;
+      for (const h of [.3, .6, .95, 1.3, 1.7]) {
+        const v = space.ray([p[0], p[1] + h * tall / 1.75, p[2]], [dx, 0, dz], far);
+        if (!v || abs(v.n[1]) >= .6) continue;
+        if (noClimb(v.s)) barrier = min(barrier, v.t);
+        if (!hit || v.t < hit.t - .06) hit = v;
+      }
+      // Una losa vista por encima de un barandal no es un borde alcanzable.
+      if (!hit || barrier <= hit.t + .06 || hit.s?.stairTread) return null;
+      const l = hypot(hit.n[0], hit.n[2]) || 1, n = [hit.n[0] / l, 0, hit.n[2] / l]; if (n[0] * dx + n[2] * dz > -.35) return null;
+      const limit = p[1] + min(who.reach + who.high + .1, .5 + space.roomAbove(p[0], p[1] + .5, p[2])), spot = k => space.floorAt(hit.p[0] - n[0] * k, hit.p[2] - n[2] * k, limit), a = spot(.03), c = spot(.14), top = c.y > a.y - .02 ? c : a, k1 = top === c ? .14 : .03, in1 = [hit.p[0] - n[0] * k1, hit.p[2] - n[2] * k1], rise = top.y - p[1], hold = [.62, .98].map(h => space.ray([p[0], p[1] + h * tall, p[2]], [-n[0], 0, -n[2]], hit.t + .6, {want: s => !s.ghost})), firm = hold.every(v => !noClimb(v?.s) && GRIPS[v?.s?.grip]) ? hold[0] : null, grip = firm ? GRIPS[firm.s.grip] : null;
+      const out = {n, p: [hit.p[0], top.y, hit.p[2]], t: hit.t, s: firm?.s || hit.s, grip, rise, top: top.y}; if (noClimb(top.s)) return null;
+      if (!(rise > .3) || top.y < hit.p[1] - .05 || top.n[1] < .5) return {...out, rise: Infinity};
       out.room = space.roomAbove(in1[0], top.y + .03, in1[1]); out.up = [hit.p[0] - n[0] * .3, top.y, hit.p[2] - n[2] * .3];
       // ¿Es delgado? Entonces se pasa al otro lado.
       for (const k of [.55, .8, 1.05]) { const x = hit.p[0] - n[0] * k, z = hit.p[2] - n[2] * k, f = space.floorAt(x, z, top.y + .1); if (f.y < top.y - .35) { const q = k + .28, x2 = hit.p[0] - n[0] * q, z2 = hit.p[2] - n[2] * q, g = space.floorAt(x2, z2, top.y - .2); if (g.y > p[1] - 1.6 && room(x2, g.y, z2) > tall * .6) out.over = [x2, g.y, z2]; break; } }
@@ -70,10 +87,31 @@
       if (!(tight > .1) || !reachable([start[0], [p[0], top.y + tight, p[2]], [out.up[0], top.y + tight, out.up[2]]])) out.room = 0;
       return out;
     }
+    // Si el pie pierde el apoyo entre peldaños, recuperarlo solo durante
+    // el primer instante de caída y si sigue habiendo escalera justo debajo.
+    function stairContact() {
+      if (me.mode !== 'air' || me.jumped || me.aloft || me.vel[1] > 0 ||
+          (me.airborne || 0) > .1 || !me.floor.s?.stairTread) return null;
+      const [x, y, z] = me.pos;
+      const f = support(x, z, y + .12);
+      return f.s?.stairTread && y - f.y <= .28 ? f : null;
+    }
     // Qué haría el botón en este momento, y con qué palabra se ofrece.
     function offer(dx, dz) {
+      if (stairContact()) return {act: 'Saltar'};
       if (me.mode === 'hang') return {act: 'Subir'}; if (me.mode === 'climb' || me.mode === 'ladder') return {act: 'Soltarse'}; if (me.mode === 'rest') return {act: 'Levantarse'}; if (me.mode === 'swim') { const o = shore(dx, dz), l = !o && rungs(dx, dz); return o ? {act: 'Salir del agua', o} : l && !l.top ? l : me.diving ? {act: 'Salir a flote'} : {act: 'Sumergirse'}; } if (me.mode !== 'ground' || me.slim > .5) return null; if (me.lying) return {act: 'Levantarse'}; if (me.prone > 0) return null;
-      const d = doorway(dx, dz); if (d) return d; const l = rungs(dx, dz); if (l) return l; const seat = seatBy(dx, dz); if (seat) return {act: seat.kind === 'acuesta' ? 'Acostarse' : 'Sentarse', seat};
+      const d = doorway(dx, dz); if (d) return d;
+      if (space.shutterLocks) {
+        const [x,y,z] = me.pos;
+        const hit = space.ray([x,y + 1.38,z], [dx,0,dz], 1.35);
+        const shutter = hit && space.shutterLocks.get(hit.s);
+        if (shutter) {
+          const pick = who.tools != null && who.tools >= who.athletics;
+          return {act: pick ? 'Abrir cerradura' : 'Forzar ventana', shutter, pick, dc:15, mod:pick ? who.tools : who.athletics};
+        }
+      }
+      const l = rungs(dx, dz); if (l) return l; const seat = seatBy(dx, dz); if (seat) return {act: seat.kind === 'acuesta' ? 'Acostarse' : 'Sentarse', seat};
+      if (me.floor.s?.stairTread) return {act: 'Saltar'};
       const o = probe(dx, dz, R + .55), w = window(dx, dz); if (w) return {act: me.hurry ? 'Saltar por la ventana' : 'Pasar por la ventana', w}; if (o) {
         const k = o.rise / tall, c = k > .62 && under(dx, dz); if (c) return c; if (o.room > tall * .55) { if (o.over && k < .72) return {act: 'Pasar', o}; if (k < .8) return {act: 'Subir', o}; if (o.rise <= who.reach) return {act: 'Trepar', o}; if (o.rise <= who.reach + who.highStill) return {act: 'Alcanzar el borde', o}; }
         if (o.grip) return {act: 'Escalar', o, dc: slick(o.grip, o).dc}; if (o.rise > who.reach) return {act: 'Saltar', o, why: o.rise < Infinity && o.rise <= who.reach + who.high ? 'Alcanzas el borde si llegas con carrera' : 'No hay de dónde agarrarse'};
@@ -96,7 +134,30 @@
       }
       play('pasar', [[...p], [o.p[0] + o.n[0] * .05, o.top - tall * .30, o.p[2] + o.n[2] * .05], [o.p[0] - o.n[0] * .3, max(o.top - tall * lift, o.over[1]), o.p[2] - o.n[2] * .3], o.over], (.5 + e * .32) * (busy() ? 1.2 : 1), {n: o.n, hands: holds(o), rise: e, plant: side, keep: quick ? 1 : .3});
     }
-    function up(o) { const p = me.pos, e = o.rise, near = [o.p[0] + o.n[0] * (R + .03), 0, o.p[2] + o.n[2] * (R + .03)]; play(e < tall * .5 ? 'subir' : 'trepar', [[...p], [near[0], max(p[1], o.top - tall * (e < tall * .5 ? .42 : .62)), near[2]], [o.p[0] - o.n[0] * .08, o.top - tall * .12, o.p[2] - o.n[2] * .08], o.up], .55 + e * .38, {n: o.n, hands: holds(o), rise: e, low: o.room < tall, seat: o.up, held: me.mode === 'hang' || me.mode === 'climb'}); }
+    // Comprobar el apoyo que usará el ajuste final de posición, no solo el canto.
+    function mantleLanding([x, y, z]) {
+      const floor = support(x, z, y + .35);
+      if (noClimb(floor.s)) return null;
+      const base = y - floor.y < .5 ? floor.y : y;
+      const clear = h => !Site.blocked(space, x, z, R, base + .04, base + h + .02) &&
+        [[0, 0], [R, 0], [-R, 0], [0, R], [0, -R]].every(([dx, dz]) =>
+          space.roomAbove(x + dx, base + .02, z + dz) >= h);
+      if (clear(tall)) return {floor, low: false};
+      return clear(tall * .66) ? {floor, low: true} : null;
+    }
+    function up(o) {
+      const landing = noClimb(o.s) ? null : mantleLanding(o.up);
+      if (!landing) return say('aviso', {text: 'Arriba no cabes'});
+      const p = me.pos, e = o.rise;
+      const near = [o.p[0] + o.n[0] * (R + .03), 0, o.p[2] + o.n[2] * (R + .03)];
+      const fromMode = me.mode;
+      const held = me.mode === 'hang' || me.mode === 'climb';
+      play(e < tall * .5 ? 'subir' : 'trepar', [[...p],
+        [near[0], max(p[1], o.top - tall * (e < tall * .5 ? .42 : .62)), near[2]],
+        [o.p[0] - o.n[0] * .08, o.top - tall * .12, o.p[2] - o.n[2] * .08], o.up],
+        .55 + e * .38, {n: o.n, hands: holds(o), rise: e, low: landing.low || o.room < tall,
+          seat: o.up, held, fromMode});
+    }
     // Colgarse o escalar pide las dos manos: el arma se guarda sola, y hasta entonces no se avanza.
     const stow = () => { if (me.armed && (me.drawn || me.draw > 0)) { me.drawn = false; return true; } return false; };
     // Colgado, el cuerpo queda a donde dan los brazos (`grasp` lo mide el cuerpo dibujado), y llega ahí en un tirón corto, no de golpe.
@@ -106,7 +167,7 @@
     const slick = (g, o) => { const more = g && g.dc > 0 && space.slick ? space.slick(o?.p || me.pos, o?.n, me) : 0; return more ? {...g, dc: g.dc + more, name: g.name + (more > 2 ? ' con hielo' : /^(Muro|Tronco)/.test(g.name) ? ' mojado' : ' mojada')} : g; };
     // Agarrarse a una pared: 10 + Atletismo basta para lo fácil; lo difícil se tira una vez por pared.
     function cling(o) {
-      if (!o.grip) return false; if (o.s?.ladder) return mount(o.s.ladder); const grip = slick(o.grip, o), key = o.s, sum = 10 + who.athletics; if (!who.free && !passed.has(key) && sum < grip.dc) { if (tired > 0) return false; const d = roll(), total = d + who.athletics, ok = total >= grip.dc; say('tirada', {skill: 'Atletismo', d, total, dc: grip.dc, ok, name: grip.name}); if (!ok) { tired = 1.6; me.vel = [o.n[0] * 1.2, 1.4, o.n[2] * 1.2]; me.mode = 'air'; me.peak = me.pos[1]; return false; } }
+      if (!o.grip || noClimb(o.s)) return false; if (o.s?.ladder) return mount(o.s.ladder); const grip = slick(o.grip, o), key = o.s, sum = 10 + who.athletics; if (!who.free && !passed.has(key) && sum < grip.dc) { if (tired > 0) return false; const d = roll(), total = d + who.athletics, ok = total >= grip.dc; say('tirada', {skill: 'Atletismo', d, total, dc: grip.dc, ok, name: grip.name}); if (!ok) { tired = 1.6; me.vel = [o.n[0] * 1.2, 1.4, o.n[2] * 1.2]; me.mode = 'air'; me.peak = me.pos[1]; return false; } }
       if (key) passed.add(key); stow(); me.mode = 'climb'; me.wall = o; me.vel = [0, 0, 0]; me.move = [0, 0]; face(o.n); if (me.pos[1] - me.floor.y < .3) me.pos[1] += .22; say('escala', {name: grip.name, feet: inFeet(who.pace(grip))}); return true;
     }
     function jump(dx, dz, run) {
@@ -116,8 +177,36 @@
     function act(want, dx, dz, run, manual = false) {
       if (me.mode === 'hang') return hoist(); if (me.mode === 'climb' || me.mode === 'ladder') { if (abyss() > HURTS && !(me.sure > 0)) { me.sure = 2.5; return say('aviso', {text: `Son ${Math.round(abyss() / FT)} pies hasta el suelo. Otra vez para soltarte de todos modos`}); } me.sure = 0; const n = me.wall.n; me.mode = 'air'; me.peak = me.pos[1]; me.vel = [n[0] * 1.6, 1, n[2] * 1.6]; rest = .5; return; }
       if (me.mode === 'rest') return rise(); if (me.mode === 'swim') { const e = offer(dx, dz); if (e.o) return up(e.o); if (e.ladder) return mount(e.ladder); me.diving = !me.diving; return; }
-      if (me.mode !== 'ground' || rest > 0) return; const e = offer(dx, dz); if (!e) return; const o = e.o; if (e.act === 'Levantarse') return void lie(false); if (e.act === 'Pecho a tierra') return void lie(true);
+      if (rest > 0) return;
+      const stair = stairContact();
+      if (stair) {
+        me.pos[1] = stair.y;
+        me.floor = stair;
+        return jump(want ? dx : 0, want ? dz : 0, run);
+      }
+      if (me.mode !== 'ground') return;
+      const e = offer(dx, dz); if (!e) return; const o = e.o; if (e.act === 'Levantarse') return void lie(false); if (e.act === 'Pecho a tierra') return void lie(true);
       if (me.draw > 0 && ['Trepar', 'Escalar', 'Alcanzar el borde'].includes(e.act) && stow()) { me.after = {want, dx, dz, run}; return say('guarda'); }
+      if (me.lockMenu && e.dc && (e.shutter || e.door)) {
+        if (tired > 0) return;
+        return me.lockMenu(e, pick => {
+          const current = offer(Math.sin(me.yaw), Math.cos(me.yaw));
+          if (me.mode !== 'ground' || tired > 0 || !current || current.dc !== e.dc ||
+              current.door !== e.door || current.shutter !== e.shutter) return null;
+          current.pick = pick;
+          current.mod = pick ? (who.tools ?? who.D) : who.athletics;
+          if (current.door) operate(current, false);
+          else {
+            current.ok = unlock(current, 'Ventana cerrada', current.dc);
+            if (current.ok) current.shutter();
+          }
+          return current.ok;
+        });
+      }
+      if (e.shutter) {
+        if (tired <= 0 && unlock(e, 'Ventana cerrada', e.dc)) e.shutter();
+        return;
+      }
       if (e.seat) return void sit(e.seat); if (e.door) return operate(e, run, manual); if (e.ladder) return e.top ? descend(e.ladder) : mount(e.ladder); if (e.w) return through(e.w, run);
       if (me.crouch > .5 && room(...me.pos) < tall * .97 && e.act === 'Saltar') return say('techo');
       if (e.act === 'Pasar') return over(o, run); if (e.act === 'Subir' || e.act === 'Trepar') return up(o); if (e.act === 'Escalar') return void cling(o);
@@ -185,6 +274,11 @@
     }
     function leave() { const r = me.rest; if (!r) return; r.seat.by = null; me.rest = null; me.mode = 'ground'; me.pos = [...r.from]; rest = .25; const f = support(me.pos[0], me.pos[2], me.pos[1] + .3); me.pos[1] = f.y; me.floor = f; me.lift = 0; }
     function ledge(dt, want, dx, dz, run) {
+      if (me.floor.s?.stairTread) {
+        me.ledge = null;
+        nerve = 0;
+        return;
+      }
       const p = me.pos, limit = run ? HURTS : min(HURTS, tall * 1.3), v = hypot(me.vel[0], me.vel[2]), out = v > .05 ? [me.vel[0] / v, me.vel[2] / v] : [dx, dz], look = .14 + v * .11; me.ledge = null; warned = max(0, warned - dt); if (!out[0] && !out[1]) return void (nerve = 0);
       let e = 0; for (let k = .06; k <= look + .001; k += .06) if (sheer(p[0] + out[0] * k, p[2] + out[1] * k, p[1], limit) && sheer(p[0] + out[0] * (k + .3), p[2] + out[1] * (k + .3), p[1], limit)) { e = k; break; } if (!e) return void (nerve = max(0, nerve - dt * 3)); if (rungs(out[0], out[1])?.top) return;
       // Hacia dónde queda el vacío: solo se frena eso, a lo largo de la orilla se sigue andando.
@@ -195,9 +289,9 @@
     }
     // De qué se cuelga uno: el canto justo delante de los pies y, si la pared de abajo se puede escalar, por ella.
     function brink(n) {
-      const p = me.pos, see = h => space.ray([p[0] + n[0] * .95, p[1] - h, p[2] + n[1] * .95], [-n[0], 0, -n[1]], 1.3, {want: s => !s.ghost}); let hit = null; for (const h of [.3, .1, .55]) if ((hit = see(h)) && abs(hit.n[1]) < .6) break; else hit = null; if (!hit) return null;
+      const p = me.pos, see = h => space.ray([p[0] + n[0] * .95, p[1] - h, p[2] + n[1] * .95], [-n[0], 0, -n[1]], 1.3, {want: s => !s.ghost}); let hit = null; for (const h of [.3, .1, .55]) if ((hit = see(h)) && abs(hit.n[1]) < .6) break; else hit = null; if (!hit || noClimb(hit.s)) return null;
       const l = hypot(hit.n[0], hit.n[2]) || 1, N = [hit.n[0] / l, 0, hit.n[2] / l]; if (N[0] * n[0] + N[2] * n[1] < .5) return null; const f = space.floorAt(hit.p[0] - N[0] * .1, hit.p[2] - N[2] * .1, p[1] + .3), top = f.y; if (abs(top - p[1]) > .3) return null;
-      const firm = see(1.1), s = firm && GRIPS[firm.s?.grip] ? firm.s : hit.s; return {n: N, p: [hit.p[0], top, hit.p[2]], top, s, grip: GRIPS[s?.grip] || null, rise: dangle(), room: tall * 2, up: [...p]};
+      const firm = see(1.1), s = firm && !noClimb(firm.s) && GRIPS[firm.s?.grip] ? firm.s : hit.s; return {n: N, p: [hit.p[0], top, hit.p[2]], top, s, grip: GRIPS[s?.grip] || null, rise: dangle(), room: tall * 2, up: [...p]};
     }
     // Descolgarse es trepar al revés: el mismo movimiento, contado hacia atrás.
     function lower(o) {
@@ -221,6 +315,8 @@
     const spine = [.42, 0, -.42], along = (p, yaw, k) => [p[0] + Math.sin(yaw) * k * tall, p[1], p[2] + Math.cos(yaw) * k * tall];
     function lay(at, yaw, pack) {
       const q = [...at], flat = who.size.flat + pack; for (let i = 0; i < 4; i++) for (const k of spine) { const c = along(q, yaw, k), x = c[0], z = c[2]; space.push(c, .17, [.27, flat - .05]); q[0] += c[0] - x; q[2] += c[2] - z; }
+      // Solo se limita el centro resuelto. Cabeza y pies pueden explorar el halo.
+      if (bounded) clipHorizontal(q);
       for (const k of spine) { const c = along(q, yaw, k), f = space.floorAt(c[0], c[2], q[1] + .4); if (Site.blocked(space, c[0], c[2], .14, q[1] + .27, q[1] + flat - .05)) return null; if (k >= 0 && space.roomAbove(c[0], max(f.y, q[1] - .3) + .04, c[2]) + .04 < flat - .02) return null; }
       return reachable([[at[0], at[1] + .3, at[2]], [q[0], q[1] + .3, q[2]]]) ? q : null;
     }
@@ -233,10 +329,23 @@
     }
     function crawling(dt, want, dx, dz) {
       const p = me.pos, x0 = p[0], z0 = p[2], yaw0 = me.yaw; me.low = false; me.roof = null; me.vel = [0, 0, 0]; me.speed = 0; me.slim = 0; me.tight = null; me.lean = 0; me.ledge = null; me.crouch = clamp(me.crouch + dt * 4, 0, .82);
-      if (!me.lying) { me.prone = max(0, me.prone - dt / .75); me.tilt *= me.prone; const f = support(p[0], p[2], p[1] + .3); if (abs(f.y - p[1]) < .45) p[1] = f.y; return; }
+      if (!me.lying) { me.prone = max(0, me.prone - dt / .75); me.tilt *= me.prone; const f = support(p[0], p[2], p[1] + .3); if (abs(f.y - p[1]) < .45) { p[1] = f.y; if (bounded) me.floor = f; } return; }
       const was = me.prone; me.prone = min(1, was + dt / .6); if (me.slide_) { const k = min(1, (me.prone - was) / max(1e-6, 1 - was)); p[0] += me.slide_[0] * k; p[2] += me.slide_[1] * k; me.slide_[0] *= 1 - k; me.slide_[1] *= 1 - k; me.yaw = turn(me.yaw, me.slide_[2], k); if (me.prone >= 1) me.slide_ = null; }
+      if (bounded && (p[0] !== x0 || p[2] !== z0)) {
+        clipHorizontal(p);
+        me.floor = support(p[0], p[2], p[1] + .3);
+        p[1] = me.floor.y;
+      }
       const pack = load(); let v = 0; if (want && me.prone > .85) { let a = ((atan2(dx, dz) - me.yaw) % (2 * PI) + 3 * PI) % (2 * PI) - PI; const back = abs(a) > 2.3; if (back) a -= Math.sign(a) * PI; me.yaw += clamp(a, -1.7 * dt, 1.7 * dt); v = who.walk * .5 * max(0, Math.cos(a)) ** 2 * want * (back ? -.7 : 1); }
-      const go = (v_, yaw) => { const s = v_ < 0 ? -1 : 1, q = [x0 + Math.sin(yaw) * v_ * dt, p[1], z0 + Math.cos(yaw) * v_ * dt], r = lay(q, yaw, pack); if (!r) return false; const f = support(r[0], r[2], p[1] + .3), h = along(r, yaw, .3 * s); if (p[1] - f.y > .4 || p[1] - space.floorAt(h[0], h[2], p[1] + .35).y > .6 || f.n[1] < STEEP) return false; p[0] = r[0]; p[2] = r[2]; p[1] = f.y; me.floor = f; return true; };
+      const go = (v_, yaw) => {
+        const s = v_ < 0 ? -1 : 1, q = [x0 + Math.sin(yaw) * v_ * dt, p[1], z0 + Math.cos(yaw) * v_ * dt];
+        if (bounded) clipHorizontal(q);
+        const r = lay(q, yaw, pack);
+        if (!r) return false;
+        const f = support(r[0], r[2], p[1] + .3), h = along(r, yaw, .3 * s);
+        if (p[1] - f.y > .4 || p[1] - space.floorAt(h[0], h[2], p[1] + .35).y > .6 || f.n[1] < STEEP) return false;
+        p[0] = r[0]; p[2] = r[2]; p[1] = f.y; me.floor = f; return true;
+      };
       if (want && me.prone > .85) { if (!go(v, me.yaw) && !go(v, yaw0)) { p[0] = x0; p[2] = z0; me.yaw = yaw0; } const c = along(p, me.yaw, .6); if (pack && !me.drawn && space.roomAbove(c[0], p[1] + .05, c[2]) + .05 < who.size.flat + pack) { me.drawn = true; me.unslung = true; say('angosto', {pack: true}); } }
       if (me.unslung) { const c = along(p, me.yaw, .62); if (min(...[c, p, along(p, me.yaw, -.62)].map(q => space.roomAbove(q[0], p[1] + .05, q[2]))) > who.size.flat + who.size.pack + .1) { if ((freed += dt) > .7) { me.unslung = false; me.drawn = false; } } else freed = 0; }
       me.speed = hypot(p[0] - x0, p[2] - z0) / max(dt, 1e-4); me.backing = v < 0; const y = k => { const c = along(p, me.yaw, k), f = space.floorAt(c[0], c[2], p[1] + .45); return clamp(f.y - p[1], -.5, .45); }; me.tilt += (atan2(y(.42) - y(-.42), .84 * tall) - me.tilt) * min(1, dt * 8);
@@ -249,15 +358,32 @@
     }
     // Cuánto se corre la cabeza al asomarse, en el mundo.
     me.lie = lie; me.shift = () => me.nook && me.lean > 0 && me.nook.side ? me.nook.off.map(v => v * me.lean * me.lean * (3 - 2 * me.lean)) : [0, 0, 0]; me.canPeek = look => me.mode === 'ground' && !me.lying && me.prone <= 0 && me.slim <= 0 && !!Site.nook(space, me.pos, look, {height: tall, eye: eyeOf()});
+    function clipAxis(p, axis, lo, hi) {
+      p[axis] = clamp(p[axis], lo, hi);
+      if ((p[axis] === lo && me.vel[axis] < 0) || (p[axis] === hi && me.vel[axis] > 0)) me.vel[axis] = 0;
+    }
+    function clipHorizontal(p) {
+      clipAxis(p, 0, minX, maxX);
+      clipAxis(p, 2, minZ, maxZ);
+    }
     function ground(dt, want, dx, dz, input) {
       if (me.lying || me.prone > 0) return crawling(dt, want, dx, dz); [dx, dz] = steer(dt, want, dx, dz); const sq = squeeze(dt, want, dx, dz), rise = peep(dt, want, input);
       const p = me.pos, gap = k => beneath(p[0] + dx * k, p[1], p[2] + dz * k, dx, dz), ahead = want ? min(gap(.3), gap(.55)) : 9, here = room(...p), tight = min(here, ahead), must = tight < tall * 1.01, need = must ? clamp((1 - (tight - .05) / tall) / .40, .3, 1.2) : 0;
       me.low = must; me.roof = must ? tight : null; const bend = max(rise ?? (input.crouch ? .82 : 0), need); me.crouch += clamp(bend - me.crouch, -dt * 4.5, dt * 6);
       // Vadear es terreno difícil; donde ya no da pie, se nada.
       const sea = level(p[0], p[2]), dry = me.wet; me.wet = sea === -Infinity ? 0 : max(0, sea - p[1]); if (dry < .1 && me.wet >= .1) say('moja', {force: clamp(me.speed / 7 + me.land * .8, .1, .8), at: [p[0], sea, p[2]]}); if (me.wet > tall * .72) { me.mode = 'swim'; me.pressed = 0; me.gulp = 0; me.diving = false; me.ducked = !!input.crouch; me.sunk = 0; stow(); say('nada', {}); return swim(dt, want, dx, dz, input); } if (me.wet > tall * .3 && me.lying) me.lying = false;
-      const beamed = me.balance > .5, top = (me.wet > tall * .22 ? .5 + .5 * clamp(1 - (me.wet / tall - .22) / .2, 0, 1) : 1) * (input.run && me.crouch < .3 && !beamed ? who.run : me.crouch > .3 ? who.sneak : who.walk) * (beamed ? .7 : 1) * (space.mire ? space.mire(me.pos, me) : 1) * (me.vigor ?? 1) * (me.burden ?? 1) * min(1, want) * (me.tight && sq.k < 1 ? min(1, who.walk * sq.k / max(.1, input.run && me.crouch < .3 ? who.run : who.walk)) : 1), a = me.floor.n[1] < .95 && want ? clamp(1 - (-(me.floor.n[0] * dx + me.floor.n[2] * dz)) * .9, .45, 1.15) : 1, k = min(1, dt * 11);
+      const beamed = me.balance > .5;
+      // Solo exploración humana en suelo: input.metricGait elige el paso a 30 pies por 6 s, escalado por k.
+      const gait = input.metricGait, factor = gait === 'walk' ? .5 : gait === 'jog' ? 1 : gait === 'run' ? 2 : 0;
+      const pace = me.crouch > .3 ? who.sneak
+        : factor && me.crouch < .3 && !beamed ? 30 * FT / 6 * (who.walk / WALK) * factor
+        : input.run && me.crouch < .3 && !beamed ? who.run : who.walk;
+      const top = (me.wet > tall * .22 ? .5 + .5 * clamp(1 - (me.wet / tall - .22) / .2, 0, 1) : 1) * pace * (beamed ? .7 : 1) * (space.mire ? space.mire(me.pos, me) : 1) * (me.vigor ?? 1) * (me.burden ?? 1) * min(1, want) * (me.tight && sq.k < 1 ? min(1, who.walk * sq.k / max(.1, input.run && me.crouch < .3 ? who.run : who.walk)) : 1), a = me.floor.n[1] < .95 && want ? clamp(1 - (-(me.floor.n[0] * dx + me.floor.n[2] * dz)) * .9, .45, 1.15) : 1, k = min(1, dt * 11);
       me.vel[0] += (dx * top * a - me.vel[0]) * k; me.vel[2] += (dz * top * a - me.vel[2]) * k; me.vel[1] = 0; ledge(dt, want, dx, dz, !!input.run); if (me.mode !== 'ground') return; const x0 = p[0], z0 = p[2]; p[0] += me.vel[0] * dt; p[2] += me.vel[2] * dt;
-      const h = H(), wall = space.push(p, sq.r, [.42, h * .5, h * .78, h - .07], undefined, true); let f = support(p[0], p[2], p[1] + .4);
+      if (bounded) clipHorizontal(p);
+      const h = H(), wall = space.push(p, sq.r, [.42, h * .5, h * .78, h - .07], undefined, true);
+      if (bounded) clipHorizontal(p);
+      let f = support(p[0], p[2], p[1] + .4);
       if (f.y > -1e8 && (f.n[1] < STEEP && !f.s && f.y > p[1] + .002)) { p[0] = x0; p[2] = z0; f = support(x0, z0, p[1] + .4); }
       me.speed = hypot(p[0] - x0, p[2] - z0) / max(dt, 1e-4); if (sq.yaw !== undefined) me.yaw = turn(me.yaw, sq.yaw, min(1, dt * 9)); else if (want) me.yaw = turn(me.yaw, atan2(dx, dz), min(1, dt * 10)); me.sidle = me.slim > 0 ? ((p[0] - x0) * Math.cos(me.yaw) - (p[2] - z0) * Math.sin(me.yaw)) / max(dt, 1e-4) : 0;
       if (p[1] - f.y > .42) { const l = !input.run && want && rungs(dx, dz); if (l?.top) { p[0] = x0; p[2] = z0; return descend(l.ladder); } me.mode = 'air'; me.peak = p[1]; me.jumped = null; const v = max(hypot(me.vel[0], me.vel[2]), .8); if (hypot(me.vel[0], me.vel[2]) > .2) { const l = hypot(me.vel[0], me.vel[2]); me.vel[0] *= v / l; me.vel[2] *= v / l; } return; }
@@ -266,9 +392,9 @@
       // Un tronco o una viga: camina despacio y con los brazos abiertos.
       let thin = 0; if (f.s) { const s = [dz || Math.cos(me.yaw), -(dx || Math.sin(me.yaw))], l = hypot(...s) || 1; thin = [1, -1].every(m => space.floorAt(p[0] + s[0] / l * .34 * m, p[2] + s[1] / l * .34 * m, p[1] + .1).y < p[1] - .5) ? 1 : 0; } me.balance += (thin - me.balance) * min(1, dt * 7);
       // Corriendo, la barda se toma antes de chocar con ella.
-      if (input.run && want > .5 && me.speed > 2 && rest <= 0 && !input.crouch && me.crouch < .2) { const o = probe(dx, dz, R + .50); if (o?.over && o.rise > .42 && o.rise < tall * .62 && o.room > tall * .55 && -(o.n[0] * dx + o.n[2] * dz) > .75) { me.pressed = 0; return over(o, true); } }
+      if (!f.s?.stairTread && input.run && want > .5 && me.speed > 2 && rest <= 0 && !input.crouch && me.crouch < .2) { const o = probe(dx, dz, R + .50); if (o?.over && o.rise > .42 && o.rise < tall * .62 && o.room > tall * .55 && -(o.n[0] * dx + o.n[2] * dz) > .75) { me.pressed = 0; return over(o, true); } }
       // Empujar contra algo bajo lo pasa solo; lo alto pide el botón.
-      if (!input.yielding && want > .5 && wall && wall.n[0] * dx + wall.n[2] * dz < -.55) { me.pressed += dt; const D = wall.s.door; if (D && !D.locked && abs(D.angle) < 1.2 && !D.busy && !D.spin && me.pressed > .08) { me.pressed = 0; return operate({act: 'Abrir', door: D}, input.run); } if (wall.s.ladder && me.pressed > .22) { const l = rungs(dx, dz); if (l) { me.pressed = 0; return mount(l.ladder); } } if (me.pressed > (input.run ? .03 : .16)) { const o = probe(dx, dz); if (o && o.rise < tall * .62 && o.room > tall * .55 && !input.crouch && !hollow(wall)) { me.pressed = 0; const w = window(dx, dz); w ? w.land && through(w, false) : o.over && o.rise > .42 ? over(o, input.run) : up(o); } } } else me.pressed = 0;
+      if (!input.yielding && want > .5 && wall && wall.n[0] * dx + wall.n[2] * dz < -.55) { me.pressed += dt; const D = wall.s.door; if (D && !D.locked && abs(D.angle) < 1.2 && !D.busy && !D.spin && me.pressed > .08) { me.pressed = 0; return operate({act: 'Abrir', door: D}, input.run); } if (wall.s.ladder && me.pressed > .22) { const l = rungs(dx, dz); if (l) { me.pressed = 0; return mount(l.ladder); } } if (!f.s?.stairTread && !noClimb(wall.s) && me.pressed > (input.run ? .03 : .16)) { const o = probe(dx, dz); if (o && o.rise < tall * .62 && o.room > tall * .55 && !input.crouch && !hollow(wall)) { me.pressed = 0; const w = window(dx, dz); w ? w.land && through(w, false) : o.over && o.rise > .42 ? over(o, input.run) : up(o); } } } else me.pressed = 0;
     }
     // Una tabla con aire abajo (mesa, repisa): chocar con ella no es querer subirse. Para eso está el botón.
     const hollow = w => w.s.lo[1] > me.pos[1] + .3 && w.s.hi[1] - w.s.lo[1] < .3 && space.floorAt(me.pos[0] - w.n[0] * (R + .3), me.pos[2] - w.n[2] * (R + .3), w.s.hi[1] + .1).y > w.s.hi[1] - .1 && !space.ray([me.pos[0], w.s.lo[1] - .08, me.pos[2]], [-w.n[0], 0, -w.n[2]], R + .25);
@@ -280,9 +406,19 @@
     function air(dt, want, dx, dz, input = {}) {
       me.airborne = (me.airborne || 0) + dt; if (me.clipped) me.aloft = false; else if (who.glide && !me.aloft && (input.act && me.airborne > .22 && me.vel[1] < 1.4)) { me.aloft = true; me.float = 0; say('vuelo', {fly: who.fly > 0}); } if (me.aloft) soar(dt, want, dx, dz, input);
       const p = me.pos; me.vel[1] -= G * dt; const c = want && !me.aloft ? 2.4 * dt : 0; me.vel[0] += dx * c; me.vel[2] += dz * c; const v = hypot(me.vel[0], me.vel[2]); const cap = me.aloft ? max(6.4, who.fly * 1.05) : 6.4; if (v > cap) { me.vel[0] *= cap / v; me.vel[2] *= cap / v; }
-      const was = [p[0], p[2]]; p[0] += me.vel[0] * dt; p[2] += me.vel[2] * dt; me.speed = v; me.peak = max(me.peak, p[1]); me.crouch = max(0, me.crouch - dt * 4); const wall = space.push(p, R, [.12, tall * .4, tall * .75, tall - .1]); if (!reachable([[was[0], p[1] + tall * .5, was[1]], [p[0], p[1] + tall * .5, p[2]]])) { p[0] = was[0]; p[2] = was[1]; me.vel[0] = me.vel[2] = 0; } if (wall) { const d = me.vel[0] * wall.n[0] + me.vel[2] * wall.n[2]; if (d < 0) { me.vel[0] -= wall.n[0] * d; me.vel[2] -= wall.n[2] * d; } }
+      const was = [p[0], p[2]]; p[0] += me.vel[0] * dt; p[2] += me.vel[2] * dt;
+      if (bounded) clipHorizontal(p);
+      me.speed = v; me.peak = max(me.peak, p[1]); me.crouch = max(0, me.crouch - dt * 4);
+      const wall = space.push(p, R, [.12, tall * .4, tall * .75, tall - .1]);
+      if (bounded) clipHorizontal(p);
+      if (!reachable([[was[0], p[1] + tall * .5, was[1]], [p[0], p[1] + tall * .5, p[2]]])) { p[0] = was[0]; p[2] = was[1]; me.vel[0] = me.vel[2] = 0; } if (wall) { const d = me.vel[0] * wall.n[0] + me.vel[2] * wall.n[2]; if (d < 0) { me.vel[0] -= wall.n[0] * d; me.vel[2] -= wall.n[2] * d; } }
+      if (bounded) {
+        // La normal de una pared oblicua puede volver a empujar hacia el borde.
+        clipHorizontal(p);
+        me.speed = hypot(me.vel[0], me.vel[2]);
+      }
       if (me.vel[1] > 0) { const up = room(...p); if (up < tall + me.vel[1] * dt) { me.vel[1] = 0; p[1] += max(0, up - tall - .01); } }
-      if (!me.aloft && rest <= 0 && me.vel[1] < 2.2) { const gx = want ? dx : Math.sin(me.yaw), gz = want ? dz : Math.cos(me.yaw), o = probe(gx, gz, R + .3); if (o) { if (o.rise > tall * .62 && o.rise <= who.reach + .06 && o.room > tall * .5) return hang(o); if (o.rise <= tall * .62 && o.rise > .35 && o.room > tall * .55 && me.vel[1] < 0) return up(o); if (o.grip && want && o.rise > who.reach && (passed.has(o.s) || who.free || 10 + who.athletics >= slick(o.grip, o).dc)) return void cling(o); } }
+      if (!me.aloft && rest <= 0 && me.vel[1] < 2.2 && !noClimb(wall?.s)) { const gx = want ? dx : Math.sin(me.yaw), gz = want ? dz : Math.cos(me.yaw), o = probe(gx, gz, R + .3); if (o) { if (o.rise > tall * .62 && o.rise <= who.reach + .06 && o.room > tall * .5) return hang(o); if (o.rise <= tall * .62 && o.rise > .35 && o.room > tall * .55 && me.vel[1] < 0) return up(o); if (o.grip && want && o.rise > who.reach && (passed.has(o.s) || who.free || 10 + who.athletics >= slick(o.grip, o).dc)) return void cling(o); } }
       const y = p[1] + me.vel[1] * dt, f = support(p[0], p[2], p[1] + .3), sea = level(p[0], p[2]); if (sea - f.y > tall * .72 && y < sea - tall * .4) { p[1] = y; return plunge(sea); } if (me.vel[1] <= 0 && y <= f.y) { p[1] = f.y; me.floor = f; me.mode = 'ground'; const drop = me.peak - f.y, feet = drop / FT; me.land = clamp(-me.vel[1] / 9, .12, 1); me.vel[1] = 0; rest = .12; me.lift = 0; if (feet >= 10) say('caida', {feet: Math.round(feet), dice: min(20, floor(feet / 10))}); else say('aterriza', {force: me.land}); } else p[1] = y;
     }
     function climb(dt, want, dx, dz) {
@@ -293,15 +429,16 @@
       const q = [p[0] + side[0] * me.move[0] * dt, p[1] + me.move[1] * dt, p[2] + side[2] * me.move[0] * dt], see = h => space.ray([q[0] + n[0] * .35, q[1] + h, q[2] + n[2] * .35], [-n[0], 0, -n[2]], 1.35, {want: s => !!s.grip || !s.ghost}), chest = see(tall * .62), head = see(tall * .98), foot = see(tall * .16);
       // Un alero o un piso que sobresale: se suelta la pared y se cuelga de su orilla.
       if (rise > 0 && (room(p[0], p[1], p[2]) < tall * 1.04 || head && !GRIPS[head.s?.grip] || chest && !GRIPS[chest.s?.grip])) { const o = eave(p, n); if (o) return hang(o); }
-      const hit = chest || foot; if (rise > 0 && !head) { const o = edge(q, n, w); if (o && o.rise <= tall * 1.02) { if (o.room > tall * .5) { me.wall = {...w, ...o}; return up(me.wall); } return; } }
+      const hit = chest || foot; if (rise > 0 && !head) { const o = edge(q, n, w); if (o && o.rise <= tall * 1.02) { if (o.room > tall * .5) return up({...w, ...o}); return; } }
+      if (noClimb(hit?.s)) return;
       if (!hit || !GRIPS[hit.s?.grip]) { if (rise < 0 && space.floorAt(p[0], p[2], p[1] + .3).y > p[1] - .1) return down(); if (abs(slip) > .1 || !hit || abyss() > HURTS) return; me.mode = 'air'; me.peak = p[1]; return; }
       if (rise > 0 && room(q[0], q[1], q[2]) < tall) return; const l = hypot(hit.n[0], hit.n[2]); if (l < .3) return; const m = [hit.n[0] / l, 0, hit.n[2] / l], k = min(1, dt * 9), N = [lerp(n[0], m[0], k), 0, lerp(n[2], m[2], k)], z = hypot(N[0], N[2]); w.n = [N[0] / z, 0, N[2] / z]; if (hit.s !== w.s) { w.s = hit.s; w.grip = GRIPS[hit.s.grip]; }
       // El cuerpo queda a un brazo de la pared, medido a la altura del pecho.
       const off = .33; me.pos = [lerp(q[0], hit.p[0] + m[0] * off, min(1, dt * 14)), q[1], lerp(q[2], hit.p[2] + m[2] * off, min(1, dt * 14))]; me.beat += hypot(((me.pos[0] - x0) * side[0] + (me.pos[2] - z0) * side[2]) * 1.9, me.pos[1] - y0) / me.armful; w.lean = foot && chest ? (chest.p[0] - foot.p[0]) * -m[0] + (chest.p[2] - foot.p[2]) * -m[2] : 0; me.yaw = turn(me.yaw, atan2(-w.n[0], -w.n[2]), min(1, dt * 9)); me.crouch = max(0, me.crouch - dt * 4);
       if (rise < 0) { const f = support(me.pos[0], me.pos[2], me.pos[1] + .3); if (f.y >= me.pos[1] - .02) { me.pos[1] = f.y; me.floor = f; down(); } }
     }
-    function eave(p, n) { for (let h = tall * .8; h <= who.reach + .35; h += .09) { const v = space.ray([p[0] + n[0] * 1.5, p[1] + h, p[2] + n[2] * 1.5], [-n[0], 0, -n[2]], 1.75); if (!v || v.s?.grip) continue; const f = space.floorAt(v.p[0] - n[0] * .1, v.p[2] - n[2] * .1, p[1] + who.reach + .6), top = f.y, up = space.roomAbove(v.p[0] - n[0] * .1, top + .03, v.p[2] - n[2] * .1); if (f.n[1] < .5 || top < v.p[1] - .02 || top - p[1] > who.reach + .4 || up < tall * .5) continue; return {n, p: [v.p[0], top, v.p[2]], top, s: v.s, grip: null, rise: top - p[1], room: up}; } return null; }
-    function edge(q, n, w) { for (const h of [.95, .8, .62, .45, .28]) { const v = space.ray([q[0] + n[0] * .35, q[1] + h * tall, q[2] + n[2] * .35], [-n[0], 0, -n[2]], 1.3); if (!v) continue; const x = v.p[0] - n[0] * .14, z = v.p[2] - n[2] * .14, f = space.floorAt(x, z, q[1] + tall * 1.3); if (f.y < v.p[1] - .05 || f.n[1] < .5) continue; return {p: [v.p[0], f.y, v.p[2]], top: f.y, rise: f.y - q[1], room: space.roomAbove(x, f.y + .03, z), up: [v.p[0] - n[0] * .32, space.floorAt(v.p[0] - n[0] * .32, v.p[2] - n[2] * .32, f.y + .35).y, v.p[2] - n[2] * .32], n}; } return null; }
+    function eave(p, n) { for (let h = tall * .8; h <= who.reach + .35; h += .09) { const v = space.ray([p[0] + n[0] * 1.5, p[1] + h, p[2] + n[2] * 1.5], [-n[0], 0, -n[2]], 1.75); if (!v || noClimb(v.s) || v.s?.grip) continue; const f = space.floorAt(v.p[0] - n[0] * .1, v.p[2] - n[2] * .1, p[1] + who.reach + .6), top = f.y, up = space.roomAbove(v.p[0] - n[0] * .1, top + .03, v.p[2] - n[2] * .1); if (noClimb(f.s) || f.n[1] < .5 || top < v.p[1] - .02 || top - p[1] > who.reach + .4 || up < tall * .5) continue; return {n, p: [v.p[0], top, v.p[2]], top, s: v.s, grip: null, rise: top - p[1], room: up}; } return null; }
+    function edge(q, n, w) { for (const h of [.95, .8, .62, .45, .28]) { const v = space.ray([q[0] + n[0] * .35, q[1] + h * tall, q[2] + n[2] * .35], [-n[0], 0, -n[2]], 1.3); if (!v || noClimb(v.s)) continue; const x = v.p[0] - n[0] * .14, z = v.p[2] - n[2] * .14, f = space.floorAt(x, z, q[1] + tall * 1.3); if (noClimb(f.s) || f.y < v.p[1] - .05 || f.n[1] < .5) continue; return {p: [v.p[0], f.y, v.p[2]], top: f.y, rise: f.y - q[1], room: space.roomAbove(x, f.y + .03, z), up: [v.p[0] - n[0] * .32, space.floorAt(v.p[0] - n[0] * .32, v.p[2] - n[2] * .32, f.y + .35).y, v.p[2] - n[2] * .32], n}; } return null; }
     function down() { me.mode = 'ground'; me.latch = false; me.vel = [0, 0, 0]; rest = .2; const f = support(me.pos[0], me.pos[2], me.pos[1] + .35); me.pos[1] = f.y; me.floor = f; }
     function hanging(dt, want, dx, dz, input) {
       const w = me.wall, n = w.n, side = left(n), rise = held(want, input.v ?? -(dx * n[0] + dz * n[2]) * want, false), slip = (dx * side[0] + dz * side[2]) * want, v = who.pace(GRIPS.roca) * .7; me.move = [0, 0]; me.speed = 0; still += dt; if (w.t < .16) { w.t = min(.16, w.t + dt); const k = w.t / .16, g = below(w); me.pos = g.map((v, i) => lerp(w.from[i], v, k * (2 - k))); if (w.t < .16) return; }
@@ -309,12 +446,33 @@
       // Abajo: si sabe bajar por la pared, baja; si el salto no lastima, se suelta; si lastima, hay que insistir.
       if (rise > -.6) dread = 0; else if (!brave(w) && abyss() > HURTS) { const before = dread; dread += dt; if (dread < 1.2 || me.latch === 'down') { if (before <= 0) say('aviso', {text: `Son ${Math.round(abyss() / FT)} pies hasta el suelo: no te sueltas. Suelta el control y mantén abajo si de verdad quieres caer`}); return; } }
       if (rise < -.6 && still > .3) { still = 0; dread = 0; if (w.grip && (brave(w) ? abyss() > .9 : abyss() > HURTS)) { me.pos[1] -= .25; if (cling(w)) return; } me.mode = 'air'; me.peak = me.pos[1]; me.vel = [n[0] * .6, 0, n[2] * .6]; rest = .6; return; }
-      if (abs(slip) > .3) { const dir = Math.sign(slip), x = w.p[0] + side[0] * dir * (v * dt + .3), z = w.p[2] + side[2] * dir * (v * dt + .3), f = space.floorAt(x - n[0] * .14, z - n[2] * .14, w.top + .2), hit = space.ray([x + n[0] * .5, w.top - .12, z + n[2] * .5], [-n[0], 0, -n[2]], .9); if (hit && abs(f.y - w.top) < .18) { const s = v * dt * dir; w.p = [w.p[0] + side[0] * s, w.top += clamp(f.y - w.top, -dt * .5, dt * .5), w.p[2] + side[2] * s]; me.pos = below(w); me.move = [slip * v, 0]; me.speed = abs(slip * v); } }
+      if (abs(slip) > .3) { const dir = Math.sign(slip), x = w.p[0] + side[0] * dir * (v * dt + .3), z = w.p[2] + side[2] * dir * (v * dt + .3), f = space.floorAt(x - n[0] * .14, z - n[2] * .14, w.top + .2), hit = space.ray([x + n[0] * .5, w.top - .12, z + n[2] * .5], [-n[0], 0, -n[2]], .9); if (hit && !noClimb(hit.s) && !noClimb(f.s) && abs(f.y - w.top) < .18) { const s = v * dt * dir; w.p = [w.p[0] + side[0] * s, w.top += clamp(f.y - w.top, -dt * .5, dt * .5), w.p[2] + side[2] * s]; me.pos = below(w); me.move = [slip * v, 0]; me.speed = abs(slip * v); } }
     }
     function scripted(dt) {
       const s = me.script, A = s.arc; s.t += dt; const done = min(1, s.t / s.dur); s.u = s.rev ? 1 - done : done; const n = s.path.length - 1, x = done * n, i = min(n - 1, floor(x)), k = x - i, P = j => s.path[clamp(j, 0, n)], a = P(i - 1), b = P(i), c = P(i + 1), d = P(i + 2);
       me.pos = [0, 1, 2].map(m => .5 * (2 * b[m] + (c[m] - a[m]) * k + (2 * a[m] - 5 * b[m] + 4 * c[m] - d[m]) * k * k + (3 * b[m] - a[m] - 3 * c[m] + d[m]) * k * k * k)); if (A) { const u = s.u, rise = clamp((u - A.up) / (A.mid - A.up), 0, 1), fall = clamp((u - A.mid) / (A.down - A.mid), 0, 1), from = s.path[0], to = s.path[1], top = max(A.top, from[1] + .12, to[1] + .12); me.pos = [lerp(from[0], to[0], u), u < A.mid ? lerp(from[1], top, 1 - (1 - rise) * (1 - rise)) : lerp(top, to[1], fall * fall), lerp(from[2], to[2], u)]; } const aim = s.back && s.u > .42 ? s.yaw + PI : s.yaw; me.yaw = turn(me.yaw, aim, min(1, dt * 12)); me.crouch += clamp((s.low ? .85 : 0) - me.crouch, -dt * 3, dt * 3);
-      if (done >= 1) { me.pos = [...s.path[n]]; me.script = null; me.yaw = aim; if (s.then) return s.then(); me.mode = 'ground'; const f = support(me.pos[0], me.pos[2], me.pos[1] + .35); if (me.pos[1] - f.y < .5) { me.pos[1] = f.y; me.floor = f; } else { me.mode = 'air'; me.peak = me.pos[1]; } const v = (s.keep || 0) * who.run * .7; me.vel = [-s.n[0] * v, 0, -s.n[2] * v]; rest = .1; me.land = A ? .34 : .16; me.lift = 0; }
+      if (done < 1) return;
+      const landing = s.fromMode && mantleLanding(s.path[n]);
+      if (s.fromMode && (!landing || landing.low && !s.low)) {
+        me.pos = [...s.path[0]];
+        me.mode = s.fromMode;
+        me.script = null;
+        rest = .2;
+        return say('aviso', {text: 'Arriba no cabes'});
+      }
+      me.pos = [...s.path[n]];
+      me.script = null;
+      me.yaw = aim;
+      if (s.then) return s.then();
+      me.mode = 'ground';
+      const f = landing?.floor || support(me.pos[0], me.pos[2], me.pos[1] + .35);
+      if (me.pos[1] - f.y < .5) { me.pos[1] = f.y; me.floor = f; }
+      else { me.mode = 'air'; me.peak = me.pos[1]; }
+      const v = (s.keep || 0) * who.run * .7;
+      me.vel = [-s.n[0] * v, 0, -s.n[2] * v];
+      rest = .1;
+      me.land = A ? .34 : .16;
+      me.lift = 0;
     }
     // ---- escalera de mano: un riel. Solo se sube o se baja, un peldaño a la vez; a los lados no hay nada que pisar.
     // Quien llega empujando el control (de un tejado, de una ventana) no sube ni se suelta hasta que lo soltó una vez o pidió bajar.
@@ -343,10 +501,10 @@
 
     // ---- ventanas: un hueco con antepecho y dintel. Se busca en las piezas mismas, así que sirve cualquier hueco donde quepa el cuerpo.
     function window(dx, dz, from) {
-      const p = me.pos, base = from ? from.top - tall * .5 : p[1]; let hit = null; for (const h of from ? [.46] : [.3, .5, .62]) { const v = space.ray([p[0], base + h * tall, p[2]], [dx, 0, dz], R + .6); if (v && abs(v.n[1]) < .3 && !v.s.door && (!hit || v.t < hit.t)) hit = v; } if (!hit) return null;
+      const p = me.pos, base = from ? from.top - tall * .5 : p[1]; let hit = null; for (const h of from ? [.46] : [.3, .5, .62]) { const v = space.ray([p[0], base + h * tall, p[2]], [dx, 0, dz], R + .6); if (v && abs(v.n[1]) < .3 && !v.s.door && (!hit || v.t < hit.t)) hit = v; } if (!hit || noClimb(hit.s) || hit.s?.stairTread) return null;
       const l = hypot(hit.n[0], hit.n[2]), n = [hit.n[0] / l, 0, hit.n[2] / l], s = left(n); if (n[0] * dx + n[2] * dz > -.6) return null; const at = (k, m = 0) => [hit.p[0] - n[0] * k + s[0] * m, hit.p[2] - n[2] * k + s[2] * m];
       // Se centra en el hueco: la persona no tiene que atinarle al medio.
-      let sill = null, mid = 0; for (const m of [0, .15, -.15, .3, -.3]) { const c = at(.16, m), f = space.floorAt(...c, base + tall * .8), high = space.roomAbove(c[0], f.y + .02, c[1]); if (f.y - base > .3 && f.y - base < tall * .8 && high > .7 && high < 2.4) { sill = {y: f.y, high}; mid = m; break; } } if (!sill) return null;
+      let sill = null, mid = 0; for (const m of [0, .15, -.15, .3, -.3]) { const c = at(.16, m), f = space.floorAt(...c, base + tall * .8), high = space.roomAbove(c[0], f.y + .02, c[1]); if (!noClimb(f.s) && f.y - base > .3 && f.y - base < tall * .8 && high > .7 && high < 2.4) { sill = {y: f.y, high}; mid = m; break; } } if (!sill) return null;
       const y = sill.y + .35, q = at(-.2, mid), side = m => space.ray([at(.16, mid)[0], y, at(.16, mid)[1]], [s[0] * m, 0, s[2] * m], 1.2), a = side(1), b = side(-1); if (!a || !b || a.t + b.t < .55 || space.ray([q[0], y, q[1]], [-n[0], 0, -n[2]], 1.1)) return null; mid += (a.t - b.t) / 2;
       const c = at(.16, mid); let far = .2; while (far < .75 && space.floorAt(...at(far, mid), sill.y + .05).y > sill.y - .1) far += .04; if (far >= .75) return null;
       const e = at(far + .42, mid), f = space.floorAt(...e, sill.y + .1), land = sill.y - f.y < tall * .85 && room(e[0], f.y, e[1]) > tall * .6 ? [e[0], f.y, e[1]] : null, near = at(-.34, mid), edge = at(far, mid);
@@ -364,14 +522,21 @@
     function doorway(dx, dz) {
       const p = me.pos; let best = null; for (const d of space.doors) { if (d.busy || d.spin || abs(p[1] - d.y) > .9) continue; const x = d.center[0] - p[0], z = d.center[2] - p[2], l = hypot(x, z); if (l > 1.7) continue; const across = abs((p[0] - d.hinge[0]) * d.n[0] + (p[2] - d.hinge[1]) * d.n[1]), along = (p[0] - d.hinge[0]) * d.dir[0] + (p[2] - d.hinge[1]) * d.dir[1], h = d.handle(d.face(p)), f = l > .2 ? (x * dx + z * dz) / l : 0, fh = ((h[0] - p[0]) * dx + (h[2] - p[2]) * dz) / (hypot(h[0] - p[0], h[2] - p[2]) || 1);
         if (d.open) { const ajar = abs(d.angle) < 1.2, hd = hypot(h[0] - p[0], h[2] - p[2]); const near = offLeaf(d, p, d.angle); if ((hd < 1.35 || near < 1.5) && (fh > .35 || f > .35 && l > .3 || near < .45) && (!best || l < best.l)) best = {act: abs(d.angle) < .6 ? 'Abrir' : 'Cerrar', door: d, l, hint: 'empuja o jala'}; continue; }
-        if (across > 1.35 || along < -.2 || along > d.w + .2 || f < .45 || best && best.l < l) continue; const key = d.locked && !!me.keys?.(d), pick = d.locked && !key && who.tools !== null && who.tools >= who.athletics; best = {key, hint: d.locked ? '' : !d.only ? 'empuja o jala' : d.only === d.face(p) ? 'se jala' : 'se empuja', act: d.locked ? key ? 'Abrir con llave' : pick ? 'Abrir cerradura' : 'Forzar' : 'Abrir', door: d, l, pick, dc: d.locked && !key ? d.lock : undefined, mod: pick ? who.tools : who.athletics}; } return best;
+        if (across > 1.35 || along < -.2 || along > d.w + .2 || f < .45 || best && best.l < l) continue; const desdeDentro = d.privateHome && d.face(p) === d.face([d.house.center[0], d.y, d.house.center[1]]), key = d.locked && (desdeDentro || !!me.keys?.(d)), pick = d.locked && !key && who.tools !== null && who.tools >= who.athletics; best = {key, hint: d.locked ? '' : !d.only ? 'empuja o jala' : d.only === d.face(p) ? 'se jala' : 'se empuja', act: d.locked ? desdeDentro ? 'Quitar el cerrojo' : key ? 'Abrir con llave' : pick ? 'Abrir cerradura' : 'Forzar' : 'Abrir', door: d, l, pick, dc: d.locked && !key ? d.lock : undefined, mod: pick ? who.tools : who.athletics}; } return best;
     }
     /* Se toma la manija que se tiene más cerca, desde donde se esté, y se empuja o se jala. Un toque la abre o la cierra por completo; «manual»: quien juega
      * la mueve (input.swing, radianes) mientras mantiene el botón. Pasada cierta velocidad ya no se acompaña: sigue por su cuenta. */
+    function unlock(e, name, dc) {
+      const d = roll(), total = d + e.mod, ok = total >= dc;
+      say('tirada', {skill: e.pick ? 'Herramientas de ladrón' : 'Atletismo', d, mod:e.mod, total, dc, ok, name,
+        good:e.shutter ? 'El postigo cede.' : e.pick ? 'La cerradura cede.' : 'La puerta cede.', bad:'No cede.'});
+      if (!ok) tired = 1.2;
+      return ok;
+    }
     function operate(e, run, manual = false) {
       const d = e.door, shut = e.act === 'Cerrar', p = me.pos, f = d.face(p); let force = false;
       if (manual && !shut && !d.locked) d.cancelDeferred?.();
-      if (d.locked) { manual = false; if (tired > 0) return; const sum = 10 + e.mod; let ok = e.key || sum >= d.lock; if (!ok) { const r = roll(), total = r + e.mod; ok = total >= d.lock; say('tirada', {skill: e.pick ? 'Herramientas de ladrón' : 'Atletismo', d: r, mod: e.mod, total, dc: d.lock, ok, name: 'Puerta con llave', good: e.pick ? 'La cerradura cede.' : 'La puerta cede.', bad: 'No cede.'}); } force = !e.pick && !e.key; if (ok) { d.locked = false; say('puerta', {ok, pick: e.pick}); } else tired = 1.2; e.ok = ok; } else e.ok = true;
+      if (d.locked) { manual = false; if (tired > 0) return; const ok = e.key || unlock(e, 'Puerta con llave', d.lock); force = !e.pick && !e.key; if (ok) { d.locked = false; say('puerta', {ok, pick: e.pick}); } e.ok = ok; } else e.ok = true;
       // La mano es la que queda de ese lado, así el brazo no cruza el cuerpo. Si esa lleva el arma, la otra.
       const h = d.handle(f), {m} = d.frame(), off = (h[0] - p[0]) * -m[1] * f + (h[2] - p[2]) * m[0] * f, hand = spare() || (abs(off) < .06 ? f > 0 ? 'L' : 'R' : off > 0 ? 'L' : 'R'), way = d.way || d.only || -f;
       me.mode = 'door'; me.vel = [0, 0, 0]; me.crouch = min(me.crouch, .82); d.busy = me;
@@ -480,9 +645,20 @@
       if (!me.armed) return; const calm = me.mode === 'script' || me.mode === 'door' ? 0 : 1; me.draw = clamp(me.draw + (me.drawn ? 1 : -1) * dt / (me.armed.time || .8) * calm, 0, 1);
       if (me.after && me.draw <= 0) { const a = me.after; me.after = null; if (me.mode === 'ground') act(a.want, a.dx, a.dz, a.run); }
     }
+    // Otros modos (guiones, nado, escalera...) también pueden desplazar o sustituir pos.
+    function edges(start, dt) {
+      if (bounded) {
+        const [x, , z] = me.pos;
+        clipHorizontal(me.pos);
+        if (x !== me.pos[0] || z !== me.pos[2])
+          me.speed = hypot(me.pos[0] - start[0], me.pos[2] - start[2]) / max(dt, 1e-4);
+        return;
+      }
+      const m = who.bound; if (m) { me.pos[0] = clamp(me.pos[0], -m, m); me.pos[2] = clamp(me.pos[2], -m, m); }
+    }
     // input: x,z hacia dónde (de -1 a 1, en el mundo), v (subir o bajar en escalera, sin importar la cámara), run, crouch, act (mantener o soltar: cuenta al apretar), swing (cuánto se mueve la puerta que se tiene agarrada).
-    const edges = () => { const m = who.bound; if (m) { me.pos[0] = clamp(me.pos[0], -m, m); me.pos[2] = clamp(me.pos[2], -m, m); } };
     function step(dt, input = {}) {
+      const start = bounded && [...me.pos];
       // Si se interrumpe el piloto por conversación, peligro o cambio de plan, ceder el turno.
       if (me.doorTurn && (me.doorTurn.absent += dt) > .6) me.doorTurn.cancel();
       // Las coordenadas de ruta se mantienen en el piso. El cuerpo sube por peldaños.
@@ -530,7 +706,7 @@
         act(go, fx, fz, !!input.run, input.swing !== undefined);
         if (input.tidy && me.task?.shut) me.task.tidy = true;
       }
-      if (me.mode === 'ground') ground(dt, go, dx, dz, input); else if (me.mode === 'air') air(dt, go, dx, dz, input); else if (me.mode === 'climb') climb(dt, me.armed && me.draw > 0 ? 0 : go, dx, dz); else if (me.mode === 'ladder') ladder(dt, go, dx, dz, input); else if (me.mode === 'door') dooring(dt, input, go, dx, dz); else if (me.mode === 'swim') swim(dt, go, dx, dz, input); else if (me.mode === 'rest') resting(dt, go); else if (me.mode === 'hang') me.armed && me.draw > 0 ? hanging(dt, 0, 0, 0, {}) : hanging(dt, go, dx, dz, input); else scripted(dt); edges();
+      if (me.mode === 'ground') ground(dt, go, dx, dz, input); else if (me.mode === 'air') air(dt, go, dx, dz, input); else if (me.mode === 'climb') climb(dt, me.armed && me.draw > 0 ? 0 : go, dx, dz); else if (me.mode === 'ladder') ladder(dt, go, dx, dz, input); else if (me.mode === 'door') dooring(dt, input, go, dx, dz); else if (me.mode === 'swim') swim(dt, go, dx, dz, input); else if (me.mode === 'rest') resting(dt, go); else if (me.mode === 'hang') me.armed && me.draw > 0 ? hanging(dt, 0, 0, 0, {}) : hanging(dt, go, dx, dz, input); else scripted(dt); edges(start, dt);
       if (me.mode !== 'air') { me.aloft = false; me.airborne = 0; } if (me.mode !== 'ground') me.balance = max(0, me.balance - dt * 5); me.offer = offer(fx, fz); return me;
     }
     me.releaseDoor = () => {
@@ -540,7 +716,7 @@
       me.task = null; me.backing = false;
       if (me.mode === 'door') me.mode = 'ground';
     };
-    me.step = step; me.sheathe = sheathe; me.busyHand = () => busy() ? me.armed.side : null; me.offerAt = offer; me.sit = sit; me.rise = rise; me.rug = rug; me.shore = shore; me.put = (p, y = me.yaw) => { me.releaseDoor(); O.release(me); me.approach = null; if (me.rest) { me.rest.seat.by = null; me.rest = null; } me.wet = me.sunk = 0; me.under = me.diving = false; me.pos = [...p]; me.yaw = y; me.vel = [0, 0, 0]; me.mode = 'ground'; me.script = me.tight = me.nook = null; me.lying = false; me.prone = me.slim = me.lean = me.tilt = 0; const f = support(p[0], p[2], p[1] + .5); me.pos[1] = f.y; me.floor = f; me.peak = f.y; me.lift = 0; };
+    me.step = step; me.sheathe = sheathe; me.busyHand = () => busy() ? me.armed.side : null; me.offerAt = offer; me.sit = sit; me.rise = rise; me.rug = rug; me.shore = shore; me.put = (p, y = me.yaw) => { me.releaseDoor(); O.release(me); me.approach = null; if (me.rest) { me.rest.seat.by = null; me.rest = null; } me.wet = me.sunk = 0; me.under = me.diving = false; me.pos = [...p]; me.yaw = y; me.vel = [0, 0, 0]; if (bounded) clipHorizontal(me.pos); me.mode = 'ground'; me.script = me.tight = me.nook = null; me.lying = false; me.prone = me.slim = me.lean = me.tilt = 0; const f = support(me.pos[0], me.pos[2], me.pos[1] + .5); me.pos[1] = f.y; me.floor = f; me.peak = f.y; me.lift = 0; };
     me.put(at); return me;
   }
 

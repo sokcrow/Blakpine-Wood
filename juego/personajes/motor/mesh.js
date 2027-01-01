@@ -17,12 +17,12 @@ export class Part{
  q(f,uv,chart,tag,flip){ if(flip){f=[...f].reverse();uv=[...uv].reverse()} this.F.push({f,uv,chart,tag}) }
  normals(){
   const N=this.P.map(()=>[0,0,0]);
-  for(const{f}of this.F){const n=cross(sub(this.P[f[2]],this.P[f[0]]),sub(this.P[f[3]??f[1]],this.P[f[1]]));
+  for(const{f}of this.hid?[...this.F,...this.hid]:this.F){const n=cross(sub(this.P[f[2]],this.P[f[0]]),sub(this.P[f[3]??f[1]],this.P[f[1]]));
    for(const i of f)N[i]=add(N[i],n)}
   return N.map(n=>len(n)>1e-14?norm(n):[0,1,0])}
  // outline direction: angle-weighted, lengthened at sharp corners so the ink line keeps its width around hems and tips
  ink(){const N=this.P.map(()=>[0,0,0]),L=this.P.map(()=>[]);
-  for(const{f}of this.F){const c=cross(sub(this.P[f[2]],this.P[f[0]]),sub(this.P[f[3]],this.P[f[1]]));if(len(c)<1e-14)continue;const n=norm(c);f.forEach((v,i)=>{const a=norm(sub(this.P[f[(i+1)%4]],this.P[v])),b=norm(sub(this.P[f[(i+3)%4]],this.P[v]));N[v]=add(N[v],mul(n,Math.acos(clamp(dot(a,b),-1,1))));L[v].push(n)})}
+  for(const{f}of this.hid?[...this.F,...this.hid]:this.F){const c=cross(sub(this.P[f[2]],this.P[f[0]]),sub(this.P[f[3]],this.P[f[1]]));if(len(c)<1e-14)continue;const n=norm(c);f.forEach((v,i)=>{const a=norm(sub(this.P[f[(i+1)%4]],this.P[v])),b=norm(sub(this.P[f[(i+3)%4]],this.P[v]));N[v]=add(N[v],mul(n,Math.acos(clamp(dot(a,b),-1,1))));L[v].push(n)})}
   return N.map((n,i)=>{if(len(n)<1e-9)return[0,0,0];n=norm(n);let m=1;for(const q of L[i])m=Math.min(m,dot(n,q));return mul(n,(this.inkW?.[i]??1)/Math.max(.6,m))})}
  boundary(){const m=new Map();for(const{f}of this.F)f.forEach((a,i)=>{const b=f[(i+1)%f.length];m.set(a+','+b,[a,b])});
   return[...m.values()].filter(([a,b])=>!m.has(b+','+a))}
@@ -51,7 +51,7 @@ export class Part{
     o.q([a,E.get(key(a,b)).i,c,E.get(key(z,a)).i],[F.uv[j],m(F.uv[j],F.uv[(j+1)%n]),uc,m(F.uv[(j+n-1)%n],F.uv[j])],F.chart,F.tag)})});
   return o}
  stats(){const e=new Map(),val=new Map();let q=0,bad=0;
-  for(const{f}of this.F){if(f.length==4)q++;f.forEach((a,i)=>{const b=f[(i+1)%f.length],k=a+','+b;if(e.has(k)||a==b)bad++;e.set(k,1)})}
+  for(const{f}of this.F){if(f.length==4)q++;f.forEach((a,i)=>{const b=f[(i+1)%f.length],k=a+','+b;if(a==b)return;/* a triangle kept as a quad */if(e.has(k))bad++;e.set(k,1)})}
   let open=0;const bv=new Set();for(const k of e.keys()){const[a,b]=k.split(',');if(!e.has(b+','+a)){open++;bv.add(a);bv.add(b)}}
   const seen=new Set();for(const k of e.keys()){const[a,b]=k.split(',').map(Number),u=a<b?a+','+b:b+','+a;if(seen.has(u))continue;seen.add(u);val.set(a,(val.get(a)||0)+1);val.set(b,(val.get(b)||0)+1)}
   let r=0,t=0;for(const[v,n]of val)if(!bv.has(String(v))){t++;if(n==4)r++}

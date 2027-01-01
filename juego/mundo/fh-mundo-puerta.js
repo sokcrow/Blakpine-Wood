@@ -14,10 +14,10 @@
 
   /* hinge: [x,z] de la bisagra; dir: hacia dónde queda la hoja cerrada; y: el umbral; lock: CD para abrirla sin llave (0, sin llave);
    * only: hacia qué lado gira (1 o −1, el signo de su ángulo); 0, hacia los dos. */
-  function create(space, {hinge, dir, y = 0, w = 1.09, h = 2.1, only = 0, lock = 0, tint = '#7d5432'}) {
+  function create(space, {hinge, dir, y = 0, w = 1.09, h = 2.1, only = 0, lock = 0, inner = false, tint = '#7d5432'}) {
     const n = [dir[1], -dir[0]], door = {hinge, dir, n, y, w, h, tint, only, lock, locked: lock > 0, angle: 0, piece: null, busy: null, spin: 0, way: 0, thrower: null};
     const along = a => [dir[0] * cos(a) + n[0] * sin(a), dir[1] * cos(a) + n[1] * sin(a)], yawOf = d => atan2(-d[1], d[0]);
-    function set(a) { const d = along(a), next = F.box(hinge[0] + d[0] * w / 2, y, hinge[1] + d[1] * w / 2, w, h, THICK, yawOf(d), {mat: 'tabla', tint, hidden: true, door}); if (door.piece) space.drop(door.piece); space.add(next); door.piece = next; door.angle = a || 0; if (!door.angle && door.relock) { door.locked = true; door.relock = false; door.deferredClose = false; } }
+    function set(a) { const d = along(a), next = F.box(hinge[0] + d[0] * w / 2, y, hinge[1] + d[1] * w / 2, w, h, THICK, yawOf(d), {mat: 'tabla', tint, hidden: true, door, ...(inner && {climbable: false})}); if (door.piece) space.drop(door.piece); space.add(next); door.piece = next; door.angle = a || 0; if (!door.angle && door.relock) { door.locked = true; door.relock = false; door.deferredClose = false; } }
     // Gira hasta «a» si no hay nadie en medio. who: quien la mueve, que ya se aparta solo.
     function clear(a, who) {
       const d = along(a); for (const b of space.bodies?.() || []) { if (b === who || b.pos[1] > y + h || b.pos[1] + b.height < y) continue; const x = b.pos[0] - hinge[0], z = b.pos[2] - hinge[1], t = min(w, max(0, x * d[0] + z * d[1])); if (hypot(x - d[0] * t, z - d[1] * t) < .28) return false; }
@@ -68,9 +68,20 @@
     set(0); return door;
   }
   // La hoja para dibujar, medida desde su bisagra: tablas, dos herrajes y manija por ambos lados.
-  function leaf({w, h, tint}) {
+  function leaf({w, h, tint, house, room, lock}) {
     const iron = {mat: 'yeso', tint: '#3b3835'}, out = [], n = 5; for (let i = 0; i < n; i++) out.push(F.box(w * (i + .5) / n, 0, 0, w / n, h, THICK - (i % 2 ? .012 : 0), 0, {mat: 'madera', tint}));
-    for (const y of [.3, h - .42]) out.push(F.box(w * .44, y, 0, w * .84, .09, THICK + .025, 0, iron)); out.push(F.box(w - .11, HANDLE - .09, 0, .07, .18, THICK + .02, 0, iron), F.box(w - .11, HANDLE - .02, 0, .035, .035, .2, 0, iron)); for (const s of [-1, 1]) out.push(F.box(w - .15, HANDLE - .025, s * .1, .13, .045, .03, 0, iron)); return out;
+    for (const y of [.3, h - .42]) out.push(F.box(w * .44, y, 0, w * .84, .09, THICK + .025, 0, iron)); out.push(F.box(w - .11, HANDLE - .09, 0, .07, .18, THICK + .02, 0, iron), F.box(w - .11, HANDLE - .02, 0, .035, .035, .2, 0, iron)); for (const s of [-1, 1]) out.push(F.box(w - .15, HANDLE - .025, s * .1, .13, .045, .03, 0, iron));
+    if (lock || room || house?.privateWindows) {
+      const brass = {mat:'metal', tint:'#c79749'}, keyhole = {mat:'metal', tint:'#271e19'};
+      for (const side of [-1,1]) {
+        const x = w-.115, y = HANDLE-.255, z = side*(THICK/2+.018);
+        out.push(F.box(x,y,z,.13,.15,.035,0,iron),
+          F.box(x,y+.014,z+side*.02,.092,.122,.013,0,brass),
+          F.box(x,y+.072,z+side*.031,.039,.04,.012,0,keyhole),
+          F.box(x,y+.036,z+side*.031,.019,.045,.012,0,keyhole));
+      }
+    }
+    return out;
   }
   return {create, leaf, din, OPEN, HANDLE, FLING};
 });

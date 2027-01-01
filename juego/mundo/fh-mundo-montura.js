@@ -12,7 +12,9 @@
  function bodyFree(space,who,x,y,z,r){
    return !(space.bodies?.()||[]).some(b=>b!==who&&b?.pos&&abs(b.pos[1]-y)<2.0&&hypot(b.pos[0]-x,b.pos[2]-z)<r+.29);
  }
- function create(place,saved={}){
+ function create(place,saved={},options={}){
+   const profile=options?.metricProfile,speeds=profile==='draft'?[1.016,2.032,4.064]:profile==='riding'?[1.524,3.048,6.096]:null;
+   const gaits=speeds?GAITS.map((g,i)=>({...g,speed:speeds[i]})):GAITS;
    const space=place.space,list=place.animals||[],homes=new Map(list.map(h=>[h.id,{x:h.x,y:h.y,z:h.z,yaw:h.yaw}]));let ride=null;
    const own=(h,s)=>h.solids?.includes(s),want=h=>s=>!s.ghost&&!own(h,s);
    function clear(h,p,who=null,height=1.75,mounted=true,from=null,ignore=null,margin=0){
@@ -190,7 +192,7 @@
      const q=landing(ride.h,me);if(!q)return {ok:false,why:'No hay sitio seguro a los lados para desmontar.'};
      ride.phase='desmontando';ride.end=q;ride.side=q.side;ride.t=0;ride.speed=0;return {ok:true};
    }
-   function change(){if(!ride||ride.phase!=='montado')return null;ride.gear=(ride.gear+1)%GAITS.length;return GAITS[ride.gear];}
+   function change(){if(!ride||ride.phase!=='montado')return null;ride.gear=(ride.gear+1)%gaits.length;return gaits[ride.gear];}
    function update(me,dt,input={}){
      if(!ride||ride.who!==me)return null;
      if(me.mode!=='mounted'){ride.h.ridden=false;delete me.mount;ride=null;return null;}
@@ -208,7 +210,7 @@
      const back=l>.07&&(alignment<-.63||r.speed<-.03&&alignment<-.26);
      const aim=heading+(back?PI:0),dyaw=l>.07?turn(h.yaw,aim):0;
      const rate=mix(2.7,1.2,clamp(abs(r.speed)/5.5,0,1)),yaw=h.yaw+clamp(dyaw,-dt*rate,dt*rate);
-     let ask=l>.07?(back?-REVERSE:GAITS[r.gear].speed)*l*max(0,cos(turn(yaw,aim))):0;
+     let ask=l>.07?(back?-REVERSE:gaits[r.gear].speed)*l*max(0,cos(turn(yaw,aim))):0;
      // Antes de invertir el sentido, frenar; la marcha atrás siempre es paso.
      if(ask*r.speed<0)ask=0;
      const delta=ask-r.speed,accel=abs(ask)>abs(r.speed)?3.4:7;
@@ -239,7 +241,7 @@
    function pose(me,bob){if(ride&&ride.who===me)sync(me,bob);}
    function save(){return Object.fromEntries(list.map(h=>[h.id,{x:+h.x.toFixed(3),y:+h.y.toFixed(3),z:+h.z.toFixed(3),yaw:+h.yaw.toFixed(4)}]));}
    function safePlayer(me){return ride?.who===me?(landing(ride.h,me)?.pos||ride.lastSafe):null;}
-   return {near,recoveryNear,mountedRecovery,action,recover,cartBodies,start,stop,change,update,pose,save,safePlayer,get current(){return ride;},get gait(){return ride?GAITS[ride.gear]:null;}};
+   return {near,recoveryNear,mountedRecovery,action,recover,cartBodies,start,stop,change,update,pose,save,safePlayer,get current(){return ride;},get gait(){return ride?gaits[ride.gear]:null;}};
  }
  return {create,GAITS,REVERSE,SEAT,solid,offset};
 });

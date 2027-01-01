@@ -17,7 +17,7 @@ export class Shape extends Part{
   this.F.push({f,uv:P.map(p=>side?[-p[2],p[1]]:[p[0],p[1]]),chart:typeof chart=='string'?chart+k:chart.name,tag});return this.F.at(-1)}
  // rows of vertex ids, top to bottom; columns run front -> +x -> back -> -x
  loft(rows,chart,o={}){const N=rows[0].length,c=o.open?N-1:N;for(let r=0;r<rows.length-1;r++)for(let i=0;i<c;i++){if(o.skip?.(r,i))continue;const j=(i+1)%N,a=rows[r],b=rows[r+1],q=[a[i],b[i],b[j],a[j]];if(new Set(q).size<4)continue;
-   const F=this.face(q,o.strip?{name:o.strip}:chart,{r,i,...o.tag},o.flip);if(o.strip){const R=rows.length-1,v0=o.v?o.v[r]:r/R,v1=o.v?o.v[r+1]:(r+1)/R,u0=o.u?o.u[i]:i/c,u1=o.u?o.u[i+1]:(i+1)/c;F.uv=o.flip?[[u1,v0],[u1,v1],[u0,v1],[u0,v0]]:[[u0,v0],[u0,v1],[u1,v1],[u1,v0]]}}}
+   const F=this.face(q,o.strip?{name:o.strip}:chart,{r:r+(o.r0||0),i,...o.tag},o.flip);if(o.strip){const R=rows.length-1,v0=o.v?o.v[r]:r/R,v1=o.v?o.v[r+1]:(r+1)/R,u0=o.u?o.u[i]:i/c,u1=o.u?o.u[i+1]:(i+1)/c;F.uv=o.flip?[[u1,v0],[u1,v1],[u0,v1],[u0,v0]]:[[u0,v0],[u0,v1],[u1,v1],[u1,v0]]}}}
  // close an even ring with a strip of quads (8 -> 3 quads, 4 -> 1)
  cap(r,chart,flip,tag){const n=r.length;for(let i=0;i<n/2-1;i++)this.face([r[i],r[i+1],r[n-2-i],r[n-1-i]],chart,tag,flip)}
  // 12-ring closed with a 3x3 grid whose corners are columns 0,3,6,9; inner = 4 px points [front,+x,back,-x]

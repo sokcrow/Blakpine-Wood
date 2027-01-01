@@ -29,5 +29,32 @@
     if (plain(ok.captive) && typeof ok.captive.by === 'string') me.captive = {by: ok.captive.by, tries: num(ok.captive.tries) ? ok.captive.tries : 0};
     me.happen = e => { me.events.push({who: [], text: '', where: '', ...e}); if (me.events.length > 200) me.events.shift(); }; me.save = () => ({v: 1, at: me.at, yaw: me.yaw, fates: me.fates, encounters: me.encounters, events: me.events, jobs: me.jobs, stash: me.stash, captive: me.captive, debt: me.debt, bienes: me.bienes}); return me;
   }
-  return {pack, read, load, place, sum};
+  const WORLD_ACTIVE = 'lumen.mundo.abierto.activo';
+  const worldKey = id => 'lumen.mundo.abierto.' + sum(id);
+  function worldRead(store, id) {
+    try {
+      id ??= store.getItem(WORLD_ACTIVE);
+      if (!id) return null;
+      const record = JSON.parse(store.getItem(worldKey(id)));
+      return record?.worldId === id ? record : null;
+    } catch { return null; }
+  }
+  function worldSave(store, record, active = true) {
+    const key = worldKey(record.worldId);
+    let previous;
+    try {
+      previous = store.getItem(key);
+      store.setItem(key, JSON.stringify(record));
+      if (active) store.setItem(WORLD_ACTIVE, record.worldId);
+      return true;
+    } catch (error) {
+      console.warn('[Lumen partida] Guardado mundial local rechazado', {worldId: record.worldId, name: error.name, message: error.message});
+      if (previous !== undefined) try {
+        if (previous === null) store.removeItem(key);
+        else store.setItem(key, previous);
+      } catch { /* El guardado no está disponible en este navegador. */ }
+      return false;
+    }
+  }
+  return {pack, read, load, place, sum, worldRead, worldSave, WORLD_ACTIVE};
 });

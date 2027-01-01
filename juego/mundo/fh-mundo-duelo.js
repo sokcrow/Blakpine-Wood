@@ -9,6 +9,8 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (Rules, Gear, Goap) {
   'use strict';
   const {floor, max, min, ceil} = Math, FT = .3048, mod = v => floor(((v ?? 10) - 10) / 2), SLACK = .55; // SLACK: lo que ocupan los dos cuerpos, en metros
+  // Sin flechas, el arco sirve para pegar: arma improvisada, 1d4 y fuerza, sin competencia.
+  const improvised = h => arm('golpe', 'Golpe con el arma', mod(h.str), 1, 4, mod(h.str), 'contundente', {str: true});
   const arm = (id, name, bonus, count, die, plus, type, more = {}) => Object.freeze({id, name, bonus, count, die, mod: plus, type, reach: 5, ...more});
   // reach: pies que alcanza. far: pies a los que llega con desventaja. times: cuántas veces por acción.
   const FOES = Object.freeze({
@@ -138,5 +140,5 @@
   }
   // La hoja de una criatura, lista para pelear.
   const foe = (id, more = {}) => ({...(FOES[id] || FOES.commoner), prof: 2, ...more});
-  return {OUTS, sound, share, FOES, POWERS, SPELLS, FT, SLACK, touch, stepIn, create, hero, vida, foe, gap, inReach, spellsOf, slotsOf, levelOf, mod};
+  return {improvised, OUTS, sound, share, FOES, POWERS, SPELLS, FT, SLACK, touch, stepIn, create, hero, vida, foe, gap, inReach, spellsOf, slotsOf, levelOf, mod};
 });

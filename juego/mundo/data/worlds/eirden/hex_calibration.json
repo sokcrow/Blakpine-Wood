@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "worldId": "eirden",
+  "atlasVersion": "1",
+  "metersPerAtlasUnit": 1814.22351233672,
+  "origin": { "x": 80, "y": 72 },
+  "orientation": 0,
+  "centerSpacingMeters": 4828.032,
+  "source": {
+    "file": "world_map.json",
+    "atlas": "Eirden V2.1",
+    "approvedBy": "Sok",
+    "axes": "+x este, +y hacia +z sur"
+  },
+  "extent": {
+    "basis": "La anchura global se mide entre los asentamientos extremos del atlas (nodes), no por la costa ni por el continente completo.",
+    "nodeCount": 1621,
+    "minX": 80,
+    "maxX": 1458,
+    "minY": 72,
+    "maxY": 965,
+    "widthAtlasUnits": 1378,
+    "widthMeters": 2500000,
+    "heightMeters": 1620101.596516691
+  },
+  "note": "Los kilómetros de las rutas se mantienen por separado y sin cambios."
+}

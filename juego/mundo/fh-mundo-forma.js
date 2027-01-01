@@ -66,18 +66,50 @@
     function drop(list) { for (const s of [].concat(list)) if (all.delete(s)) { if (s.ladder) ladders.delete(s.ladder); over(s, k => { const z = zones.get(k); z?.splice(z.indexOf(s), 1); }); } }
     function near(x, z, r, f) { stamp++; for (let i = at(x - r); i <= at(x + r); i++) for (let j = at(z - r); j <= at(z + r); j++) { const l = zones.get(key(i, j)); if (l) for (const s of l) if (s.seen !== stamp && s.lo[0] <= x + r && s.hi[0] >= x - r && s.lo[2] <= z + r && s.hi[2] >= z - r) { s.seen = stamp; f(s); } } }
     // El primer golpe de un rayo. want(s) deja fuera piezas (hojas, telas…). El terreno se tantea a pasos.
-    function ray(o, d, far, {want = s => !s.ghost, land = false} = {}) {
+    // stableWant exige un predicado puro y estable durante el rayo, sin consultas anidadas.
+    function ray(o, d, far, {want = s => !s.ghost, land = false, stableWant = false} = {}) {
       let best = null, limit = far; stamp++; const mark = stamp; const steps = max(1, Math.ceil(far * hypot(d[0], d[2]) / (cell * .5)));
-      let last = null; for (let k = 0; k <= steps; k++) { const t = far * k / steps, zone = key(at(o[0] + d[0] * t), at(o[2] + d[2] * t)); if (zone === last) continue; last = zone; const l = zones.get(zone); if (l) for (const s of l) if (s.seen !== mark && want(s)) { s.seen = mark; const h = pierce(s, o, d, limit); if (h && h.t < limit) { best = h; limit = h.t; } } if (best && best.t < t - cell) break; }
-      // Los rayos en diagonal pueden rozar la esquina de una zona vecina.
-      if (steps > 1) for (let k = 0; k < steps; k++) { const t = far * (k + .5) / steps; if (t > limit + cell) break; const x = o[0] + d[0] * t, z = o[2] + d[2] * t; for (const [i, j] of [[cell * .3, 0], [-cell * .3, 0], [0, cell * .3], [0, -cell * .3]]) { const l = zones.get(key(at(x + i), at(z + j))); if (l) for (const s of l) if (s.seen !== mark && want(s)) { s.seen = mark; const h = pierce(s, o, d, limit); if (h && h.t < limit) { best = h; limit = h.t; } } } }
+      if (stableWant) {
+        const visited = new Set();
+        function scan(zone) {
+          if (visited.has(zone)) return;
+          visited.add(zone);
+          const l = zones.get(zone);
+          if (l) for (const s of l) if (s.seen !== mark) {
+            s.seen = mark;
+            if (!want(s)) continue;
+            const h = pierce(s, o, d, limit);
+            if (h && h.t < limit) { best = h; limit = h.t; }
+          }
+        }
+        let last = null;
+        for (let k = 0; k <= steps; k++) {
+          const t = far * k / steps, zone = key(at(o[0] + d[0] * t), at(o[2] + d[2] * t));
+          if (zone === last) continue;
+          last = zone;
+          scan(zone);
+          if (best && best.t < t - cell) break;
+        }
+        if (steps > 1) for (let k = 0; k < steps; k++) {
+          const t = far * (k + .5) / steps;
+          if (t > limit + cell) break;
+          const x = o[0] + d[0] * t, z = o[2] + d[2] * t;
+          for (const [i, j] of [[cell * .3, 0], [-cell * .3, 0], [0, cell * .3], [0, -cell * .3]]) {
+            scan(key(at(x + i), at(z + j)));
+          }
+        }
+      } else {
+        let last = null; for (let k = 0; k <= steps; k++) { const t = far * k / steps, zone = key(at(o[0] + d[0] * t), at(o[2] + d[2] * t)); if (zone === last) continue; last = zone; const l = zones.get(zone); if (l) for (const s of l) if (s.seen !== mark && want(s)) { s.seen = mark; const h = pierce(s, o, d, limit); if (h && h.t < limit) { best = h; limit = h.t; } } if (best && best.t < t - cell) break; }
+        // Los rayos en diagonal pueden rozar la esquina de una zona vecina.
+        if (steps > 1) for (let k = 0; k < steps; k++) { const t = far * (k + .5) / steps; if (t > limit + cell) break; const x = o[0] + d[0] * t, z = o[2] + d[2] * t; for (const [i, j] of [[cell * .3, 0], [-cell * .3, 0], [0, cell * .3], [0, -cell * .3]]) { const l = zones.get(key(at(x + i), at(z + j))); if (l) for (const s of l) if (s.seen !== mark && want(s)) { s.seen = mark; const h = pierce(s, o, d, limit); if (h && h.t < limit) { best = h; limit = h.t; } } } }
+      }
       if (land) { const n = max(2, Math.ceil(limit / .6)); let y = o[1] - ground(o[0], o[2]).y; for (let k = 1; k <= n; k++) { const t = limit * k / n, g = ground(o[0] + d[0] * t, o[2] + d[2] * t), v = o[1] + d[1] * t - g.y; if (v < 0 && y >= 0) { const u = limit * (k - 1 + y / (y - v)) / n; best = {t: u, n: g.n, s: null}; break; } y = v; } }
       if (best) best.p = [o[0] + d[0] * best.t, o[1] + d[1] * best.t, o[2] + d[2] * best.t]; return best;
     }
     // El piso bajo un punto, sin contar lo que quede por encima de «from».
     function floorAt(x, z, from = 1e9, want = s => !s.ghost) {
       const g = ground(x, z); let y = g.y <= from ? g.y : -1e9, n = g.n, s = null;
-      near(x, z, .001, q => { if (!want(q)) return; let top = 1e9, bottom = -1e9, N = null; for (const P of q.planes) { const w = P[3] - P[0] * x - P[2] * z; if (abs(P[1]) < 1e-9) { if (w < 0) return; continue; } const h = w / P[1]; if (P[1] > 0) { if (h < top) { top = h; N = P; } } else bottom = max(bottom, h); } if (!N || top < bottom || top > from || top <= y) return; y = top; n = [N[0], N[1], N[2]]; s = q; }); return {y, n, s};
+      near(x, z, .001, q => { if (q.walkable === false || !want(q)) return; let top = 1e9, bottom = -1e9, N = null; for (const P of q.planes) { const w = P[3] - P[0] * x - P[2] * z; if (abs(P[1]) < 1e-9) { if (w < 0) return; continue; } const h = w / P[1]; if (P[1] > 0) { if (h < top) { top = h; N = P; } } else bottom = max(bottom, h); } if (!N || top < bottom || top > from || top <= y) return; y = top; n = [N[0], N[1], N[2]]; s = q; }); return {y, n, s};
     }
     // Cuánto espacio libre hay hacia arriba desde y. lid(): también qué pieza es la que tapa.
     const roomAbove = (x, y, z, far = 4) => lid(x, y, z, far).r;
