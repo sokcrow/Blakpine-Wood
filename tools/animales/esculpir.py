@@ -116,19 +116,20 @@ def hacer(name):
                 h = AT[nm + 'L'][1]; w = (.30, .20, .09, .06)[i] * L if not s.ave else .018; k = mine if i == 0 else mine * step(-y, -h - w * .5, -h + w * .5)
                 for e in 'LR': over(nm + e, k * (lado == e))
         return W
+    Z, Y_, Cz = A.get('Z', lambda z: z), A.get('Y', lambda y: y), A.get('C', lambda y, z: (y, z)); CC = lambda P: [(x, *Cz(y, z)) for x, y, z in P]; zz = lambda q, r: (np.array([q[0], Y_(q[1]), Z(q[2])]), np.array([r[0], r[1], (Z(q[2] + r[2]) - Z(q[2] - r[2])) / 2]))
     v, f = s.medio(); c = [PELO] * len(f)
     if not s.ave:
         v, f, c = cut(v, f, c, lambda v: np.where(v[:, 1] < A['pezuna'] * 2, v[:, 1] - A['pezuna'] - .10 * (np.where(v[:, 2] > 0, AT['FHoofL'][2], AT['HoofL'][2]) - v[:, 2]), 1), lambda r: PEZUNA)
         if name != 'cerdo': v, f, c = cut(v, f, c, lambda v: np.where(v[:, 1] < A['pezuna'] * 5, v[:, 1] - A['pezuna'] * 3.4 - .02 * np.sin(v[:, 2] * 60), 1), keep(CALCETA))
         m0 = {'vaca': .76, 'toro': .78, 'cerdo': .955}[name]; v, f, c = cut(v, f, c, lambda v: m0 - along(v) / largo + .25 * np.abs(v[:, 0]) * (name != 'cerdo'), keep(HOCICO))
-        if A['tetas']: v, f, c = cut(v, f, c, lambda v: np.maximum(np.sqrt(((v[:, 0]) / .15) ** 2 + ((v[:, 1] - .59) / .115) ** 2 + ((v[:, 2] + .42) / .19) ** 2) - 1, -9), keep(UBRE))
+        if A['tetas']: v, f, c = cut(v, f, c, lambda v: np.maximum(np.sqrt(((v[:, 0]) / .15) ** 2 + ((v[:, 1] - Y_(.59)) / .115) ** 2 + ((v[:, 2] - Z(-.42)) / .165) ** 2) - 1, -9), keep(UBRE))
     n = s.normal(v); n[v[:, 0] == 0, 0] = 0; n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-6); k = len(v); m = v[:, 0] != 0; back = np.where(m, k + np.cumsum(m) - 1, np.arange(k)); v = np.vstack([v, mirror(v[m])]); f = np.vstack([f, back[f][:, ::-1]]); c = c + c
     a = np.array
     if name == 'vaca':
-        for q, r, w in ((a([.28, 1.10, .28]), a([.34, .42, .30]), MANCHA), (a([-.26, 1.20, -.02]), a([.36, .36, .26]), MANCHA), (a([.12, 1.25, -.66]), a([.42, .34, .26]), MANCHA), (a([-.30, .95, -.62]), a([.2, .30, .22]), MANCHA2), (a([.0, 1.20, .78]), a([.5, .40, .20]), MANCHA2)): v, f, c = cut(v, f, c, lambda v: blob(v, q, r), keep(w, (PELO,)))
-        v, f, c = cut(v, f, c, lambda v: np.where(v[:, 2] > .98, .5 * .1 - np.abs(v[:, 0]) + .018 * np.sin(v[:, 2] * 24) - .010, 1) * -1 if False else np.where((v[:, 2] > .99), np.abs(v[:, 0]) - .040 - .016 * np.sin(v[:, 2] * 22), 1), keep(MANCHA, (PELO, MANCHA2)))
+        for q, r, w in ((a([.28, 1.10, .28]), a([.34, .42, .30]), MANCHA), (a([-.26, 1.20, -.02]), a([.36, .36, .26]), MANCHA), (a([.12, 1.25, -.66]), a([.42, .34, .26]), MANCHA), (a([-.30, .95, -.62]), a([.2, .30, .22]), MANCHA2), (a([.0, 1.20, .78]), a([.5, .40, .20]), MANCHA2)): v, f, c = cut(v, f, c, lambda v: blob(v, *zz(q, r)), keep(w, (PELO,)))
+        v, f, c = cut(v, f, c, lambda v: np.where((v[:, 2] > nuca[1] - .02), np.abs(v[:, 0]) - .040 - .016 * np.sin(v[:, 2] * 22), 1), keep(MANCHA, (PELO, MANCHA2)))
     if name == 'cerdo':
-        for q, r, w in ((a([.15, .62, -.30]), a([.2, .20, .17]), MANCHA), (a([-.2, .55, .12]), a([.15, .17, .13]), MANCHA), (a([.08, .62, .55]), a([.11, .15, .12]), MANCHA2)): v, f, c = cut(v, f, c, lambda v: blob(v, q, r, .16), keep(w, (PELO,)))
+        for q, r, w in ((a([.15, .62, -.30]), a([.2, .20, .17]), MANCHA), (a([-.2, .55, .12]), a([.15, .17, .13]), MANCHA), (a([.08, .62, .55]), a([.11, .15, .12]), MANCHA2)): v, f, c = cut(v, f, c, lambda v: blob(v, *zz(q, r), .16), keep(w, (PELO,)))
     if s.ave:
         v, f, c = cut(v, f, c, lambda v: .335 - v[:, 1] + .010 * np.sin(np.arctan2(v[:, 0], v[:, 2] - .11) * 7), keep(MANCHA)); v, f, c = cut(v, f, c, lambda v: np.sqrt((v[:, 0] / .07) ** 2 + ((v[:, 1] - .20) / .075) ** 2 + ((v[:, 2] - .02) / .12) ** 2) - 1, keep(MANCHA2, (PELO,)))
         v, f, c = cut(v, f, c, lambda v: v[:, 1] - .137 + .0, lambda r: PATA)
@@ -153,18 +154,18 @@ def hacer(name):
         for i in range(3): np.add.at(N_, F[:, i], Q)
         N_ /= np.maximum(np.linalg.norm(N_, axis=1, keepdims=True), 1e-9); V = V + N_ * .004 * (1 if name != 'cerdo' else .7); M.add(put(V), flip(F), cols, solo(len(V), 'Ear' + e), n=put(N_), ink=.7)
         if name in ('vaca', 'toro'):
-            if name == 'vaca': P_ = curva([(.060, 1.400, 1.030), (.135, 1.432, 1.035), (.190, 1.490, 1.065), (.188, 1.560, 1.085)], 7); R_ = [.026, .025, .023, .020, .016, .011, .003]
-            else: P_ = curva([(.085, 1.355, 1.085), (.190, 1.370, 1.100), (.275, 1.405, 1.165), (.272, 1.475, 1.245)], 7); R_ = [.040, .039, .036, .031, .025, .016, .004]
+            if name == 'vaca': P_ = curva(CC([(.060, 1.400, 1.030), (.135, 1.432, 1.035), (.190, 1.490, 1.065), (.188, 1.560, 1.085)]), 7); R_ = [.026, .025, .023, .020, .016, .011, .003]
+            else: P_ = curva(CC([(.085, 1.355, 1.085), (.190, 1.370, 1.100), (.275, 1.405, 1.165), (.272, 1.475, 1.245)]), 7); R_ = [.040, .039, .036, .031, .025, .016, .004]
             V, F = tubo(P_, R_, 6); M.add(put(V), flip(F), [CUERNO if max(t) < 5 * 6 else PUNTA for t in F], solo(len(V), 'Head'), ink=.8)
         # hoyo de la nariz
-        if name == 'cerdo': q = np.array([.020, .418, cara['hocico'][1] + .0]); z = np.linspace(.90, .65, 300); g = s.look(s.T, np.c_[np.full(300, q[0]), np.full(300, q[1]), z]); p = np.array([q[0], q[1], z[np.argmax(g < 0)]]); rr = .0105
+        if name == 'cerdo': q = np.array([.020, Cz(.418, .78)[0], 0]); z = np.linspace(hoc[1] + .12, hoc[1] - .13, 300); g = s.look(s.T, np.c_[np.full(300, q[0]), np.full(300, q[1]), z]); p = np.array([q[0], q[1], z[np.argmax(g < 0)]]); rr = .0105
         else: p = s.onto(np.array([[.046, hoc[0] + .016, hoc[1] + .030]]))[0]; rr = .014 * (1.2 if name == 'toro' else 1)
         nn = s.normal(p[None])[0]; up = unit(np.array([0, 1, 0]) - nn * nn[1]); ax = np.cross(up, nn); disco(p - nn * .001, rr * .8, rr * 1.25, .003, 6, OJO, 'Head')
     if A['tetas']:
         for y_, y, z in [(t[0], t[1], t[2]) for t in A['tetas']]:
             for k in (1, -1): V, F = tubo([(k * y_, y + .035, z), (k * y_ * 1.05, y - .012, z), (k * y_ * 1.05, y - .032, z)], [.018, .016, .009], 5); M.add(V, F, UBRE, solo(len(V), 'Pelvis'), ink=.5)
     if A['cola']:
-        T_ = [AT[f'Tail{i}'] for i in range(4)]; fin = T_[3] + (T_[3] - T_[2]) * .9; P_ = curva([T_[0] + [0, .0, .04], *T_, fin] if name != 'cerdo' else [(0, .630, -.535), (0, .672, -.572), (.022, .700, -.606), (.0, .672, -.632), (-.020, .645, -.615), (.004, .640, -.590)], 12); g = A['cola']['grueso']; R_ = [g * (1.5 - .08 * i) for i in range(4)] + [g * (1.05 - .06 * i) for i in range(8)]
+        T_ = [AT[f'Tail{i}'] for i in range(4)]; fin = T_[3] + (T_[3] - T_[2]) * .9; P_ = curva([T_[0] + [0, .0, .04], *T_, fin] if name != 'cerdo' else [(x, Y_(y), Z(z)) for x, y, z in [(0, .630, -.535), (0, .672, -.572), (.022, .700, -.606), (.0, .672, -.632), (-.020, .645, -.615), (.004, .640, -.590)]], 12); g = A['cola']['grueso']; R_ = [g * (1.5 - .08 * i) for i in range(4)] + [g * (1.05 - .06 * i) for i in range(8)]
         V, F = tubo(P_, R_, 5); W = np.zeros((len(V), nb)); js = np.linspace(0, 3.6, 12)
         for i in range(12): q = min(3, int(js[i])); u = js[i] - q; W[i * 5:i * 5 + 5, ID[f'Tail{q}']] = 1 - u if q < 3 else 1; W[i * 5:i * 5 + 5, ID[f'Tail{min(3, q + 1)}']] += u if q < 3 else 0
         W[:5] = solo(5, 'Pelvis'); M.add(V, F, MANCHA if name == 'vaca' else PELO, W, ink=.7)

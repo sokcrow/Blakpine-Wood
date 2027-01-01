@@ -57,4 +57,27 @@ GALLINA = ave(h=.0042, tris=640, k=.022,
     huesos=[('Root', None, (0, 0, 0)), ('Pelvis', 'Root', (0, .235, -.02)), ('Ribs', 'Pelvis', (0, .245, .02)), ('Neck', 'Pelvis', (0, .275, .085)), ('Poll', 'Neck', (0, .345, .114)), ('Head', 'Poll', (0, .405, .126)), ('Jaw', 'Head', (0, .411, .152)), ('Tail0', 'Pelvis', (0, .285, -.120)),
             *[b for s, k in (('L', -1), ('R', 1)) for b in (('Lid' + s, 'Head', (k * .0235, .424, .142)), ('Wing' + s, 'Pelvis', (k * .068, .285, .055)), ('Tip' + s, 'Wing' + s, (k * .082, .270, -.030)), ('Thigh' + s, 'Pelvis', (k * .045, .215, .0)), ('Shin' + s, 'Thigh' + s, (k * .045, .165, .030)), ('Cannon' + s, 'Shin' + s, (k * .045, .112, -.020)), ('Hoof' + s, 'Cannon' + s, (k * .045, .016, .006)), ('Toes' + s, 'Hoof' + s, (k * .045, .007, .022)))]],
     cara=dict(nuca=(.418, .112), hocico=(.413, .166), ojo=(.424, .1405, .0062)), cola=None, pezuna=0)
+def compacta(D, tramos, pecho, cadera, cara, grueso=1.0, alza=0.0, panza=1.0, patas=None):
+    """Encoge el cuerpo a lo largo sin tocar la altura. tramos: (z de antes, z de ahora), de la cola a la nuca; pecho y cadera: la z de antes de donde cuelgan mano y pie,
+    que se mudan enteros. cara: cuánto queda de la cabeza desde la nuca. grueso: más ancho de lado a lado. alza: sube la cabeza. panza: cuánto más baja."""
+    a, b = zip(*tramos); Z = lambda z: z + b[0] - a[0] if z < a[0] else z + b[-1] - a[-1] if z > a[-1] else next(q0 + (z - p0) * (q1 - q0) / (p1 - p0) for (p0, q0), (p1, q1) in zip(tramos, tramos[1:]) if z <= p1)
+    ny, nz = D['cara']['nuca']; dm, dp = Z(pecho) - pecho, Z(cadera) - cadera; C = lambda y, z: (round(ny + alza + (y - ny) * cara, 4), round(Z(nz) + (z - nz) * cara, 4)); subir = lambda y, z: y + alza * max(0, min(1, (z - tramos[-3][0]) / (nz - tramos[-3][0])))
+    def hueso(n, q):
+        x, y, z = q
+        if n[:2] in ('FU', 'FL', 'FH'): return (x, y, z + dm)
+        if n[:-1] in ('Thigh', 'Shin', 'Cannon', 'Hoof'): return (x, y, z + dp)
+        if n[:3] in ('Hea', 'Jaw', 'Ear', 'Lid'): return (x, *C(y, z))
+        return q if n == 'Root' else (x, subir(y, z), Z(z))
+    def bola(c, r): k = (Z(c[2] + r[2]) - Z(c[2] - r[2])) / (2 * r[2]); return ((c[0], *C(c[1], c[2])), tuple(v * cara for v in r)) if c[1] > ny - .15 and c[2] > nz else ((c[0] * grueso, subir(c[1], c[2]), Z(c[2])), (r[0], r[1], r[2] * k))
+    R = dict(D, tronco=[(y, Z(z), w * grueso, u, d * panza) for y, z, w, u, d in D['tronco']], cuello=[(subir(y, z), Z(z), w * (1 + (grueso - 1) * .6), u, d) for y, z, w, u, d in D['cuello']], cabeza=[(*C(y, z), w, u * .97, d * .97) for y, z, w, u, d in D['cabeza']],
+        mano=(D['mano'][0], [(y, z + dm, *r) for y, z, *r in D['mano'][1]]), pie=(D['pie'][0], [(y, z + dp, *r) for y, z, *r in D['pie'][1]]), bolas=[bola(c, r) for c, r in D['bolas']], tetas=[(x, y, Z(z)) for x, y, z in D['tetas']], huesos=[(n, u, hueso(n, q)) for n, u, q in D['huesos']],
+        cara=dict(nuca=C(ny, nz), hocico=C(*D['cara']['hocico']), ojo=(*C(*D['cara']['ojo'][:2]), D['cara']['ojo'][2])), Z=Z, C=C)
+    if not patas: return dict(R, Y=lambda y: y)
+    # Patas más cortas: todo lo que está entre la pezuña y la panza se encoge y el resto baja igual.
+    lo, hi, falta = patas; Y = lambda y: y if y < lo else y - falta * (min(y, hi) - lo) / (hi - lo); C2 = lambda y, z: (lambda q: (Y(q[0]), q[1]))(C(y, z)); fila = lambda L: [(Y(q[0]), *q[1:]) for q in L]
+    return dict(R, tronco=fila(R['tronco']), cuello=fila(R['cuello']), cabeza=fila(R['cabeza']), mano=(R['mano'][0], fila(R['mano'][1])), pie=(R['pie'][0], fila(R['pie'][1])), bolas=[((c[0], Y(c[1]), c[2]), r) for c, r in R['bolas']], tetas=[(x, Y(y), z) for x, y, z in R['tetas']],
+        huesos=[(n, u, (q[0], Y(q[1]), q[2])) for n, u, q in R['huesos']], cara={k: (Y(q[0]), *q[1:]) for k, q in R['cara'].items()}, C=C2, Y=Y)
+VACA = compacta(VACA, [(-.86, -.63), (-.575, -.385), (.405, .305), (.58, .445), (.84, .63), (1.01, .755)], .405, -.575, .80, 1.08, .09, 1.06, (.17, .78, .09))
+TORO = compacta(TORO, [(-.84, -.62), (-.555, -.375), (.425, .325), (.66, .50), (.90, .68), (1.07, .80)], .425, -.555, .83, 1.03, .06, 1.03, (.18, .78, .06))
+CERDO = compacta(CERDO, [(-.56, -.395), (-.36, -.235), (.268, .175), (.40, .275), (.49, .345), (.53, .375)], .268, -.36, .76, 1.08, .03, 1.05, (.06, .36, .045))
 TODOS = dict(vaca=VACA, toro=TORO, cerdo=CERDO, gallina=GALLINA)
