@@ -55,3 +55,10 @@ Ejecutar desde la raíz, Node y Playwright/Chrome instalado:
 - `node tools/native-hex-owner-vista-browser-test.cjs --atlas` y `--forest`.
 
 Una prueba de geometría, una de integración, una revisión independiente. No llamar «jugable general» a la prueba nativa aislada.
+
+## Actualización del siguiente lote (PR 379)
+- Viaje métrico real confirmado: existe una ruta desde R01-04 hasta ribera seca W009/X001 de 4.627,786 m (57,511 minutos). La partida restaura exactamente el destino. Elegir punto dentro de HEX actual/adyacente es distinto de elegir su centro; las rutas anteriores no se cambiaron.
+- Selector de agua stock: admite únicamente la capacidad de fuente auténtica verificada del piloto W009/X001. No admite aparición terrestre dentro de agua; cámara 4 m, 2→3 desde tierra, nado nativo, 3→2 en tierra y regreso exacto. El jugador puede vadear/nadar y regresar a la misma orilla; el cruce completo fue probado en el Window nativo aparte. Sin puente de piedra inventado, sin avance del reloj de campaña. Usar la velocidad de ficha: cap0,875m/s cuando caminar1,75 y no hay swim; con20ft el cap1,1666667, corriente aparte. Verificación stock Chromium horizontal, no celular físico.
+- Hamlet real ampliado: 6 de 10 viviendas (30 camas,18 puertas,47.323 pasos), misma fuente W009 y parcela octogonal seca 1,0688ha. Las escaleras permitieron subir de 1→4→6 sin alterar agua/relieve/pintura del camino fuente. No se disparó la probabilidad de Hamlet ni se asignó censo. Faltan4; las reservas/frente, no sólo desnivel, son el bloqueo.
+- Fuente geométrica adicional seca códigos1 (cumbres),4 (desiertos/salares),7 (matorral),8 (estepa): identidad original y perfil de relieve proxy, seis HEX20/3999 verificados; materiales/vegetación aún no disponibles. No se activa automáticamente en juego hasta revisión de identidad/presentación.
+- Ruta de prueba Brynhallt61 no sustituye otros resultados ni declara completa población400. Propuesta técnica siguiente: empaquetar descriptores + fuente/owner cap, no malla JSON completa; preplanificar lotes/acceso antes de generar calles.
