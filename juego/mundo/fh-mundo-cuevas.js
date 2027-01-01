@@ -3,125 +3,202 @@
    pide una de las mecánicas que el cuerpo ya tiene (agacharse, pecho a tierra, pasar de lado, escalar). */
 (function (root, factory) {
   'use strict';
-  if (typeof module === 'object' && module.exports) module.exports = factory();
-  else root.FHMundoCuevas = factory();
-})(globalThis, function () {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./fh-mundo-encuentros.js'));
+  else root.FHMundoCuevas = factory(root.FHMundoEncuentros);
+})(globalThis, function (E) {
   'use strict';
   const {floor, round, min, max, abs, hypot, ceil} = Math, S = 2.4, LEVEL = 2.9, TALL = 2.8;
   // odds: de cada 100 cuevas. levels: pisos que puede tener. needs: pasos que lleva seguro; el resto sale de MORE.
+  // tiles: casillas por sala. lead: túnel antes y después de cada paso. drop: metros que hay del piso más bajo al fondo de las fosas (20, 30 y 40 pies: 2d6, 3d6 y 4d6 o más).
   const SIZES = Object.freeze({
-    chica: {odds: 55, label: 'Cueva chica', rooms: [3, 4], side: [2, 3], levels: 2, needs: 2, loops: 0},
-    mediana: {odds: 32, label: 'Cueva mediana', rooms: [6, 8], side: [2, 4], levels: 2, needs: 4, loops: 1},
-    grande: {odds: 13, label: 'Cueva grande', rooms: [11, 14], side: [2, 5], levels: 3, needs: 8, loops: 2}
+    chica: {odds: 55, label: 'Cueva chica', rooms: [3, 4], tiles: [5, 10], levels: 2, needs: 2, loops: 1, lead: [0, 2], spurs: 2, branch: 5, pits: 1, ponds: 1, fords: 0, drop: [6.2]},
+    mediana: {odds: 32, label: 'Cueva mediana', rooms: [6, 8], tiles: [5, 14], levels: 2, needs: 4, loops: 3, lead: [0, 3], spurs: 4, branch: 6, pits: 1, ponds: 2, fords: 1, drop: [6.2, 9.3]},
+    grande: {odds: 13, label: 'Cueva grande', rooms: [11, 14], tiles: [5, 18], levels: 3, needs: 8, loops: 6, lead: [1, 4], spurs: 7, branch: 8, pits: 3, ponds: 3, fords: 2, drop: [9.3, 12.4]}
   });
   const WAYS = Object.freeze({
-    libre: {long: [2, 4], roof: 2.3}, bajo: {long: [2, 3], roof: 1.3, say: 'El techo baja: se pasa agachado.'},
+    libre: {long: [2, 5], roof: 2.3}, bajo: {long: [2, 3], roof: 1.3, say: 'El techo baja: se pasa agachado.'},
     grieta: {long: [2, 2], roof: .78, say: 'Solo cabes pecho a tierra: mantén Agachar.'}, angosto: {long: [1, 1], roof: 2.3, gap: .56, say: 'Un paso angosto: se cruza de lado.'},
     subida: {long: [2, 3], roof: 2.3, say: 'Arriba sigue un túnel: la roca se puede escalar.'}, bajada: {long: [2, 3], roof: 2.3, say: 'El túnel termina en un desnivel: se baja por la roca.'}
   });
   const NEEDS = ['bajo', 'grieta', 'desnivel', 'angosto'], MORE = ['libre', 'libre', 'bajo', 'grieta', 'desnivel', 'angosto'], DIRS = [[1, 0], [0, 1], [-1, 0], [0, -1]];
 
-  function dice(seed) { let s = seed >>> 0 || 1; const r = () => { s ^= s << 13; s ^= s >>> 17; s ^= s << 5; return (s >>> 0) / 4294967296; }; for (let i = 0; i < 4; i++) r(); return Object.assign(r, {int: (a, b) => a + floor(r() * (b - a + 1)), one: l => l[floor(r() * l.length)], mix: l => { const o = l.slice(); for (let i = o.length - 1; i > 0; i--) { const k = floor(r() * (i + 1)); [o[i], o[k]] = [o[k], o[i]]; } return o; }}); }
+  function dice(seed) { let s = seed >>> 0 || 1; const r = () => { s ^= s << 13; s ^= s >>> 17; s ^= s << 5; return (s >>> 0) / 4294967296; }; for (let i = 0; i < 4; i++) r(); return Object.assign(r, {between: (a, b) => a + r() * (b - a), int: (a, b) => a + floor(r() * (b - a + 1)), one: l => l[floor(r() * l.length)], mix: l => { const o = l.slice(); for (let i = o.length - 1; i > 0; i--) { const k = floor(r() * (i + 1)); [o[i], o[k]] = [o[k], o[i]]; } return o; }}); }
   function sizeOf(seed) { let k = dice(seed ^ 0x5bd1e995)() * 100; for (const [id, v] of Object.entries(SIZES)) { k -= v.odds; if (k < 0) return id; } return 'chica'; }
 
+  // ¿Lo que queda de una mancha sigue siendo una sola?
+  const whole = (list, out = new Set()) => { const all = new Set(list.map(String).filter(k => !out.has(k))); if (!all.size) return false; const go = [[...all][0]], seen = new Set(go); while (go.length) { const [i, j] = go.pop().split(',').map(Number); for (const [a, b] of DIRS) { const k = (i + a) + ',' + (j + b); if (all.has(k) && !seen.has(k)) { seen.add(k); go.push(k); } } } return seen.size === all.size; };
+  /* Una cueva no tiene esquinas: cada sala es una mancha de casillas que crece al azar, los túneles dan vueltas, hay ramales
+     que no llevan a nada y atajos que regresan. base: a qué altura queda el piso más bajo; debajo solo llegan las fosas. */
   function draft(seed, size) {
-    const r = dice(seed), G = SIZES[size], want = r.int(...G.rooms), cells = new Map(), rooms = [], links = [], key = (i, j) => i + ',' + j;
-    const todo = []; while (todo.length < G.needs) todo.push(...r.mix(NEEDS)); todo.length = G.needs;
-    const near = (i, j, ok) => { for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) { const c = cells.get(key(i + a, j + b)); if (c && !ok(c, i + a, j + b)) return true; } return false; };
+    const r = dice(seed), G = SIZES[size], want = r.int(...G.rooms), cells = new Map(), rooms = [], links = [], spurs = [], pits = [], ponds = [], key = (i, j) => i + ',' + j, get = (i, j) => cells.get(key(i, j));
+    const todo = []; while (todo.length < G.needs) todo.push(...r.mix(NEEDS)); todo.length = G.needs; if (!todo.includes('desnivel') && G.levels > 1) todo[0] = 'desnivel';
+    const base = r.one(G.drop), F = level => base + level * LEVEL;
+    const near = (i, j, ok) => { for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) { const c = get(i + a, j + b); if (c && !ok(c, i + a, j + b)) return true; } return false; };
     const dig = (i, j, f, c, more) => cells.set(key(i, j), {i, j, f, c: f + c, ...more});
-    const start = G.levels > 2 ? 1 : 0, first = {id: 0, x: 0, z: 0, w: 3, d: 3, level: start, from: null}; rooms.push(first);
-    for (let b = 0; b < 3; b++) for (let a = 0; a < 3; a++) dig(a, b, start * LEVEL, TALL, {room: 0});
-    for (let k = 3; k < 6; k++) dig(1, k, start * LEVEL, 2.4, {mouth: k - 3}); // la boca, hacia el sur
-    function attach(kind, tries = 60) {
-      for (let t = 0; t < tries; t++) {
-        const p = r() < .62 ? rooms[rooms.length - 1 - floor(r() * min(2, rooms.length))] : r.one(rooms), [dx, dz] = r.one(DIRS); if (p.id === 0 && dz > 0) continue;
+    // Una mancha de n casillas desde una: crece más donde ya tiene vecinas, para que sea sala y no pasillo.
+    function blob(i0, j0, n, ok) {
+      const got = new Map([[key(i0, j0), [i0, j0]]]), lean = r() * 6.28, long = .25 + r() * .5;
+      while (got.size < n) {
+        const edge = new Map(); for (const [i, j] of got.values()) for (const [a, b] of DIRS) { const k = key(i + a, j + b); if (!got.has(k) && ok(i + a, j + b)) edge.set(k, [i + a, j + b]); }
+        if (!edge.size) break; let sum = 0; const l = [...edge.values()].map(([i, j]) => { let m = 0; for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) if (got.has(key(i + a, j + b))) m++; const u = (i - i0) * Math.cos(lean) + (j - j0) * Math.sin(lean), v = hypot(i - i0, j - j0) || 1, w = (m ** 1.3) * (1 + long * abs(u) / v) / (1 + .12 * v); sum += w; return [w, i, j]; });
+        let k = r() * sum; const c = l.find(q => (k -= q[0]) < 0) || l[0]; got.set(key(c[1], c[2]), [c[1], c[2]]);
+      }
+      return [...got.values()];
+    }
+    function open(level, tiles, from) {
+      const room = {id: rooms.length, level, from, tiles, tall: r.between(2.8, 4.2), x: 0, z: 0, w: 1, d: 1}, set = new Set(tiles.map(String));
+      // El centro: la casilla con más piso alrededor. Las cosas se miden desde ahí.
+      const wide = ([i, j]) => { let m = 0; for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) if (set.has(key(i + a, j + b))) m++; return m; }; [room.x, room.z] = tiles.reduce((a, b) => wide(b) > wide(a) ? b : a);
+      for (const [i, j] of tiles) dig(i, j, F(level) + r.between(0, .1), room.tall + r.between(-.2, .35), {room: room.id}); rooms.push(room); return room;
+    }
+    const start = G.levels > 2 ? 1 : 0; open(start, [[0, 0], [1, 0], [2, 0], [0, 1], [1, 1], [2, 1], [1, 2], ...r.mix([[0, 2], [2, 2], [0, -1], [1, -1], [2, -1], [-1, 0], [3, 1]]).slice(0, 3)], null);
+    for (let k = 3; k < 6; k++) dig(1, k, F(start), 2.4, {mouth: k - 3}); // la boca, hacia el sur
+    const mouthy = (i, j) => j > 1 && abs(i - 1) < 3;
+    /* Un camino que da vueltas: solo toca de dónde sale y a sí mismo por la punta. turns: qué tanto tuerce; rigid: casillas que van derechas. */
+    function wander(i, j, d, L, home, turns = .45, rigid = () => false) {
+      const path = []; let [dx, dz] = d;
+      for (let k = 0; k < L; k++) {
+        if (k > 1 && !rigid(k) && !rigid(k - 1) && r() < turns) { const m = r() < .5 ? 1 : -1, t = [-dz * m, dx * m]; [dx, dz] = t; }
+        i += dx; j += dz; if (get(i, j) || mouthy(i, j) || near(i, j, (c, a, b) => k === 0 && home(c, a, b)) || path.some(([a, b], n) => n < k - 1 && max(abs(a - i), abs(b - j)) < (n < k - 2 ? 2 : 1))) return null;
+        if (k === 0) for (const m of [-1, 1]) { const c = get(i - dz * m, j + dx * m); if (c) return null; }
+        path.push([i, j]);
+      }
+      return {path, dir: [dx, dz]};
+    }
+    const waySpan = way => [r.int(...G.lead), r.int(...WAYS[way].long), r.int(...G.lead)];
+    // Cava el tramo: lo de antes, lo especial y lo de después. Donde se escala, el techo de abajo sube hasta el del piso de arriba.
+    function carve(path, way, [n0, n1], low, high, tag, up, from, to) {
+      path.forEach(([i, j], k) => {
+        const special = k >= n0 && k < n0 + n1, W = WAYS[special ? way : 'libre'], f = way === 'subida' ? k < n0 ? low : high : way === 'bajada' ? k < n0 + n1 ? high : low : low, prev = path[k - 1] || from, next = path[k + 1] || to;
+        dig(i, j, f, W.roof + (special ? 0 : r.between(-.15, .5)), {...tag, ...(special && {way}), ...(special && W.gap && {gap: W.gap, along: prev[0] !== next[0] ? 'x' : 'z'})});
+      });
+      if (way === 'subida' || way === 'bajada') { const c = get(...(way === 'subida' ? path[n0 - 1] || from : path[n0 + n1] || to)); c.c = max(c.c, high + TALL); c.shaft = true; }
+    }
+    // De varios sitios posibles, el que deja la cueva más apretada: así los túneles se enredan en vez de alejarse.
+    function attach(kind, tries = 90) {
+      let best = null, found = 0; for (let t = 0; t < tries && found < 5; t++) {
+        const p = r() < .55 ? rooms[rooms.length - 1 - floor(r() * min(2, rooms.length))] : r.one(rooms);
         let way = kind; if (kind === 'desnivel') way = p.level + 1 < G.levels && (p.level === 0 || r() < .5) ? 'subida' : p.level > 0 ? 'bajada' : null; if (!way) continue;
-        const L = r.int(...WAYS[way].long), w = r.int(...G.side), d = r.int(...G.side), at = dx ? [dx > 0 ? p.x + p.w : p.x - 1, p.z + r.int(0, p.d - 1)] : [p.x + r.int(0, p.w - 1), dz > 0 ? p.z + p.d : p.z - 1];
-        const tunnel = Array.from({length: L}, (_, k) => [at[0] + dx * k, at[1] + dz * k]), end = [at[0] + dx * L, at[1] + dz * L], x = dx ? dx > 0 ? end[0] : end[0] - w + 1 : end[0] - r.int(0, w - 1), z = dz ? dz > 0 ? end[1] : end[1] - d + 1 : end[1] - r.int(0, d - 1);
-        const level = p.level + (way === 'subida' ? 1 : way === 'bajada' ? -1 : 0), last = [at[0] - dx, at[1] - dz];
-        // El túnel solo toca la sala de donde sale; la sala nueva no toca nada.
-        if (tunnel.some(([i, j], k) => cells.has(key(i, j)) || near(i, j, c => k === 0 && c.room === p.id))) continue;
-        let free = true; for (let b = z; free && b < z + d; b++) for (let a = x; a < x + w; a++) if (cells.has(key(a, b)) || near(a, b, () => false)) { free = false; break; } if (!free) continue;
-        const room = {id: rooms.length, x, z, w, d, level, from: p.id}, f = (way === 'subida' ? level : p.level) * LEVEL, link = {id: links.length, kind: way, a: p.id, b: room.id, dir: [dx, dz], from: last, tunnel, to: end};
-        tunnel.forEach(([i, j]) => dig(i, j, f, WAYS[way].roof, {link: link.id, ...(WAYS[way].gap && {gap: WAYS[way].gap, along: dx ? 'x' : 'z'})}));
-        for (let b = z; b < z + d; b++) for (let a = x; a < x + w; a++) dig(a, b, level * LEVEL, TALL, {room: room.id});
-        // Donde se escala, el techo de la casilla de abajo sube hasta el del piso de arriba.
-        const pit = way === 'subida' ? last : way === 'bajada' ? end : null; if (pit) { const c = cells.get(key(...pit)); c.c = max(c.c, f + TALL); c.shaft = true; }
-        rooms.push(room); links.push(link); return true;
+        const from = r.one(p.tiles), d = r.one(DIRS), span = waySpan(way), L = span[0] + span[1] + span[2], stiff = way === 'angosto' || way === 'grieta' ? k => k >= span[0] && k <= span[0] + span[1] : way === 'subida' || way === 'bajada' ? k => abs(k - span[0]) < 2 || abs(k - span[0] - span[1]) < 2 : () => false;
+        if (get(from[0] + d[0], from[1] + d[1]) || get(...from).shaft) continue; const w = wander(...from, d, L, c => c.room === p.id, .45, stiff); if (!w) continue;
+        const last = w.path[L - 1], to = [last[0] + w.dir[0], last[1] + w.dir[1]], mine = new Set(w.path.map(String)), free = (i, j) => !get(i, j) && !mine.has(key(i, j)) && !mouthy(i, j) && !near(i, j, () => false) && !w.path.some(([a, b], n) => max(abs(a - i), abs(b - j)) < 2 && !(n === L - 1 && (i === to[0] && j === to[1] || (i - to[0]) * w.dir[0] + (j - to[1]) * w.dir[1] > 0)));
+        if (!free(...to)) continue; const tiles = blob(...to, r.int(...G.tiles), (i, j) => free(i, j) && (i - to[0]) * w.dir[0] + (j - to[1]) * w.dir[1] >= 0 && !((i - to[0]) * w.dir[0] + (j - to[1]) * w.dir[1] === 0 && !(i === to[0] && j === to[1]) && max(abs(i - last[0]), abs(j - last[1])) < 2)); if (tiles.length < 4) continue;
+        const pull = tiles.reduce((a, [i, j]) => a + hypot(i - 1, j + 2), 0) / tiles.length + r() * 4; found++; if (!best || pull < best.pull) best = {pull, p, way, from, span, w, to, tiles};
+      }
+      if (best) {
+        const {p, way, from, span, w, to, tiles} = best, level = p.level + (way === 'subida' ? 1 : way === 'bajada' ? -1 : 0), room = open(level, tiles, p.id), link = {id: links.length, kind: way, a: p.id, b: room.id, from, tunnel: w.path, to, span: [span[0], span[1]]};
+        carve(w.path, way, span, F(min(p.level, level)), F(max(p.level, level)), {link: link.id}, 0, from, to); links.push(link); return true;
       }
       return false;
     }
     for (const kind of todo) attach(kind); for (let k = 0; rooms.length < want && k < want * 2; k++) attach(r.one(MORE));
-    // Atajos entre salas del mismo piso, para que las grandes no sean solo un árbol.
-    let loops = 0; for (let t = 0; t < 240 && loops < G.loops; t++) {
-      const p = r.one(rooms), [dx, dz] = r.one(DIRS), at = dx ? [dx > 0 ? p.x + p.w : p.x - 1, p.z + r.int(0, p.d - 1)] : [p.x + r.int(0, p.w - 1), dz > 0 ? p.z + p.d : p.z - 1], tunnel = []; if (p.id === 0 && dz > 0) continue;
-      for (let k = 0; k < 7; k++) { const c = [at[0] + dx * k, at[1] + dz * k], q = cells.get(key(...c)); if (q) { const o = rooms[q.room]; if (tunnel.length > 1 && o && o !== p && o.level === p.level && !links.some(l => l.a === p.id && l.b === o.id || l.b === p.id && l.a === o.id) && tunnel.every(([i, j], n) => !near(i, j, v => n === 0 && v.room === p.id || n === tunnel.length - 1 && v.room === o.id))) { const kind = tunnel.length === 2 ? 'grieta' : 'bajo', id = links.length; tunnel.forEach(([i, j]) => dig(i, j, p.level * LEVEL, WAYS[kind].roof, {link: id})); links.push({id, kind, a: p.id, b: o.id, dir: [dx, dz], from: [at[0] - dx, at[1] - dz], tunnel, to: c, loop: true}); loops++; } break; } tunnel.push(c); }
+    // Atajos: el camino más corto por roca sin tocar, entre dos sitios del mismo piso que no estaban unidos.
+    const same = (c, f) => c && !c.shaft && !c.gap && !c.way && c.mouth === undefined && abs(c.f - f) < .2, plain = c => c.link !== undefined && !c.way || c.room !== undefined;
+    let loops = 0; for (let t = 0; t < 160 && loops < G.loops; t++) {
+      const p = r.one(rooms), a = r.one(p.tiles), f = F(p.level); if (get(...a).shaft) continue; const back = new Map(), q = []; for (const d of r.mix(DIRS)) { const c = [a[0] + d[0], a[1] + d[1]]; if (!get(...c) && !mouthy(...c) && !near(...c, o => o.room === p.id) && ![1, -1].some(m => get(c[0] - d[1] * m, c[1] + d[0] * m))) { back.set(String(c), null); q.push(c); } }
+      let hit = null; for (let n = 0; n < q.length && n < 420 && !hit; n++) { const c = q[n]; let deep = 0; for (let b = back.get(String(c)); b; b = back.get(String(b))) deep++; if (deep > 14) continue;
+        for (const d of r.mix(DIRS)) { const e = [c[0] + d[0], c[1] + d[1]], o = get(...e); if (o) { if (deep > 1 && o.room !== undefined && o.room !== p.id && same(o, f) && !near(...c, v => v.room === o.room) && !links.some(l => l.a === p.id && l.b === o.room || l.b === p.id && l.a === o.room)) { hit = [c, e, o.room]; break; } continue; } const prev = back.get(String(c)); if (back.has(String(e)) || mouthy(...e) || near(...e, v => rooms[v.room] && v.room !== p.id && abs(v.f - f) < .2)) continue; back.set(String(e), c); q.push(e); } }
+      if (!hit) continue; const path = []; for (let c = hit[0]; c; c = back.get(String(c))) path.unshift(c); if (path.some(([i, j], n) => path.some(([a, b], m) => m < n - 1 && max(abs(a - i), abs(b - j)) < 2 && !(m === n - 2)))) continue;
+      const way = path.length > 3 ? r.one(['libre', 'bajo', 'grieta', 'libre']) : 'libre', n1 = way === 'libre' ? path.length : min(2, path.length - 2), n0 = way === 'libre' ? 0 : 1; if (way === 'grieta' && !(path[0][0] === path[2][0] || path[0][1] === path[2][1])) continue;
+      const link = {id: links.length, kind: way, a: p.id, b: hit[2], from: a, tunnel: path, to: hit[1], span: [n0, n1], loop: true}; carve(path, way, [n0, n1], f, f, {link: link.id}, 0, a, hit[1]); links.push(link); loops++;
     }
-    return {seed, size, cells: [...cells.values()], rooms, links, start};
+    // Ramales: salen de una sala o de un túnel, tuercen y se acaban. Algunos terminan en un hueco un poco más ancho.
+    for (let t = 0, n = 0; t < 200 && n < G.spurs; t++) {
+      const all = [...cells.values()].filter(c => plain(c) && !c.shaft && !c.spur), c = r.one(all), d = r.one(DIRS), at = [c.i, c.j], L = r.int(3, G.branch); if (get(c.i + d[0], c.j + d[1])) continue;
+      const w = wander(...at, d, L, v => v === c || c.room !== undefined && v.room === c.room || c.link !== undefined && v.link === c.link && max(abs(v.i - c.i), abs(v.j - c.j)) < 2, .5); if (!w) continue; const f = c.f, id = spurs.length; for (const [i, j] of w.path) dig(i, j, f, 2.25 + r.between(-.1, .6), {spur: id});
+      const end = w.path[L - 1], more = r() < .6 ? blob(...end, 3, (i, j) => !get(i, j) && !mouthy(i, j) && !near(i, j, v => v.spur === id && (v.i === end[0] && v.j === end[1] || v.i === w.path[L - 2][0] && v.j === w.path[L - 2][1]))).slice(1) : []; for (const [i, j] of more) dig(i, j, f, 2.5, {spur: id}); spurs.push({id, from: at, cells: w.path.concat(more), end: more.at(-1) || end, f}); n++;
+    }
+    /* Fosas: un pedazo del piso de una sala que no está. Caen hasta lo más hondo de la cueva, y abajo hay un hueco donde quedó
+       lo de quien cayó antes. Se sale escalando: el lado «salida» queda limpio. */
+    const ends = new Set(links.flatMap(l => [l.from, l.to]).concat(spurs.map(v => v.from)).map(String)), DIAG = (a, b) => max(abs(a[0] - b[0]), abs(a[1] - b[1]));
+    for (const q of r.mix(rooms.slice(1)).sort((a, b) => b.tiles.length - a.tiles.length)) {
+      if (pits.length >= G.pits) break; if (q.tiles.length < 7) continue;
+      const can = q.tiles.filter(k => !ends.has(String(k)) && !get(...k).shaft); let done = false;
+      for (let t = 0; t < 24 && !done && can.length; t++) {
+        const a = r.one(can), hole = [a], want2 = r.int(2, q.tiles.length > 11 ? 4 : 3); while (hole.length < want2) { const o = can.find(k => !hole.includes(k) && hole.some(h => abs(h[0] - k[0]) + abs(h[1] - k[1]) === 1)); if (!o) break; hole.push(o); } if (hole.length < 2) continue;
+        const out = new Set(hole.map(String)), rest = q.tiles.filter(k => !out.has(String(k))); if (rest.length < 4 || !whole(rest)) continue;
+        const wayOut = r.mix(hole.flatMap(h => DIRS.map(d => [h, [h[0] + d[0], h[1] + d[1]]]))).find(([, k]) => rest.some(o => String(o) === String(k))); if (!wayOut) continue;
+        // El hueco de abajo crece por la roca libre, pegado a la fosa. Puede pasar junto a la sala: quedan a distinta altura.
+        const low = new Set(out), cave = []; for (let n = 0; n < 40 && cave.length < 6; n++) { const from = r.one([...low]).split(',').map(Number), d = r.one(DIRS), k = [from[0] + d[0], from[1] + d[1]]; if (get(...k) || mouthy(...k) || near(...k, (c, i, j) => low.has(key(i, j)) || c.room === q.id)) continue; low.add(String(k)); cave.push(k); dig(...k, r.between(0, .12), 2.5 + r.between(0, .5), {pit: pits.length, under: true}); }
+        for (const k of hole) { const c = get(...k); delete c.room; Object.assign(c, {f: 0, pit: pits.length, of: q.id}); } q.tiles = rest; if (out.has(key(q.x, q.z))) [q.x, q.z] = rest[0];
+        pits.push({id: pits.length, room: q.id, cells: hole, cave, exit: wayOut, deep: F(q.level)}); done = true;
+      }
+    }
+    // Agua: pozas donde se nada, y túneles con el agua al tobillo. Lo de abajo junta más.
+    const dry = (cx, cz, rad, level, own) => [...cells.values()].every(c => own.has(key(c.i, c.j)) || c.f > level || hypot(max(0, abs(c.i + .5 - cx) - .5), max(0, abs(c.j + .5 - cz) - .5)) > rad);
+    const wet = (own, level, tag) => { const ks = own, cx = ks.reduce((a, k) => a + k[0] + .5, 0) / ks.length, cz = ks.reduce((a, k) => a + k[1] + .5, 0) / ks.length, rad = max(...ks.map(k => hypot(abs(k[0] + .5 - cx) + .62, abs(k[1] + .5 - cz) + .62))); if (rad > 7 || !dry(cx, cz, rad, level, new Set(ks.map(String))) || ponds.some(o => hypot(o.at[0] - cx, o.at[1] - cz) < o.r + rad && abs(o.level - level) < 3)) return false; ponds.push({id: ponds.length, at: [cx, cz], r: rad, level, cells: ks, ...tag}); return true; };
+    for (const q of r.mix(rooms.slice(1)).sort((a, b) => a.level - b.level)) {
+      if (ponds.length >= G.ponds) break; if (q.tiles.length < 6 || pits.some(o => o.room === q.id) || ponds.length && r() < .4) continue;
+      const can = q.tiles.filter(k => !ends.has(String(k)) && !get(...k).shaft && !(k[0] === q.x && k[1] === q.z)); for (let t = 0; t < 20 && can.length; t++) {
+        const pool = [r.one(can)], n = r.int(2, max(2, min(6, floor(q.tiles.length * .45)))); for (let g = 0; g < 30 && pool.length < n; g++) { const o = r.one(can); if (!pool.includes(o) && pool.some(h => abs(h[0] - o[0]) + abs(h[1] - o[1]) === 1)) pool.push(o); }
+        const out = new Set(pool.map(String)), rest = q.tiles.filter(k => !out.has(String(k))); if (pool.length < 2 || rest.length < 4 || !whole(rest)) continue; const f = F(q.level); if (!wet(pool, f - .2, {kind: 'poza', room: q.id})) continue;
+        for (const k of pool) { const c = get(...k); delete c.room; Object.assign(c, {f: f - 1.5, pond: ponds.length - 1, of: q.id}); } q.tiles = rest; break;
+      }
+    }
+    for (const l of r.mix(links)) { if (ponds.filter(o => o.kind === 'vado').length >= G.fords) break; if (l.kind !== 'libre' || l.tunnel.length < 3) continue; const f = get(...l.tunnel[0]).f; if (l.tunnel.some(k => near(...k, c => abs(c.f - f) < .3 || c.f > f)) || !wet(l.tunnel, f - .07, {kind: 'vado', link: l.id})) continue; for (const k of l.tunnel) Object.assign(get(...k), {f: f - .3, ford: true}); }
+    return {seed, size, cells: [...cells.values()], rooms, links, spurs, pits, ponds, start, base};
   }
-  // Entre varios trazos de la misma semilla, el primero que trae todos sus pasos y sus salas.
+  // Entre varios trazos de la misma semilla, el primero que trae todos sus pasos, sus salas, su fosa y su agua.
   function generate({seed, size = sizeOf(seed)}) {
     if (!Number.isSafeInteger(seed) || !Object.hasOwn(SIZES, size)) throw new RangeError('Cueva inválida');
-    const G = SIZES[size], score = p => min(p.rooms.length, G.rooms[0]) * 2 + new Set(p.links.map(l => l.kind === 'bajada' ? 'subida' : l.kind)).size; let best = null;
-    for (let k = 0; k < 24; k++) { const p = draft((seed ^ Math.imul(k, 0x9e3779b1)) >>> 0, size); if (!best || score(p) > score(best)) best = p; if (score(p) >= G.rooms[0] * 2 + min(G.needs, 4)) break; }
+    const G = SIZES[size], good = G.rooms[0] * 2 + min(G.needs, 4) + (G.pits ? 2 : 0) + 1 + (size === 'chica' ? 0 : 2), score = p => min(p.rooms.length, G.rooms[0]) * 2 + min(min(G.needs, 4), new Set(p.links.map(l => l.kind === 'bajada' ? 'subida' : l.kind)).size) + (p.pits.length ? 2 : 0) + (p.ponds.length ? 1 : 0) + (size === 'chica' ? 0 : min(2, p.links.filter(l => l.loop).length)); let best = null, top = -1;
+    for (let k = 0; k < 30 && top < good; k++) { const p = draft((seed ^ Math.imul(k, 0x9e3779b1)) >>> 0, size), v = score(p); if (v > top) { best = p; top = v; } }
     return {...best, seed};
   }
 
-  /* Quién vive en la cueva. Una sola banda por cueva; cuántos son sale del nivel de quien entra, con la experiencia
-     de un encuentro mediano de 5e para una persona sola (el de la sala del fondo es difícil). */
-  const MEDIUM = [50, 100, 150, 250, 500, 600, 750, 900, 1100, 1200], BANDS = Object.freeze([
-    {id: 'muertos', odds: 30, name: 'Los que no descansan', crew: [['skeleton', 50, 'Esqueleto'], ['zombie', 50, 'Zombi']], boss: ['ghoul', 200, 'Necrófago']},
-    {id: 'goblins', odds: 28, name: 'Una banda de goblins', crew: [['goblin', 50, 'Goblin']], boss: ['bugbear', 200, 'Osgo']},
-    {id: 'kobolds', odds: 24, name: 'Una camada de kobolds', crew: [['kobold', 25, 'Kobold']], boss: ['kobold', 25, 'Kobold mayor']},
-    {id: 'bandidos', odds: 18, name: 'Un escondite de bandidos', crew: [['bandit', 25, 'Bandido']], boss: ['veteran', 700, 'Cabecilla']}
-  ]), GROUPS = {chica: 1, mediana: 2, grande: 4}, CHESTS = {chica: 1, mediana: 2, grande: 3};
-  // Monedas en cobre. Cosas que ya existen en el juego; la mágica solo sale al fondo de una grande.
-  const COINS = {chica: [250, 700], mediana: [500, 1400], grande: [1000, 3000]}, USEFUL = ['antorcha', 'aceite', 'raciones', 'cuerda', 'vendas', 'hierbas', 'flecha', 'virote'], FINE = ['medallon', 'aretes', 'cuentas', 'diadema', 'daga', 'ganzuas', 'farol', 'pocion'], MAGIC = ['botas_elficas', 'guantes_trepar', 'anteojos_noche', 'bufanda_brasa', 'capa_proteccion'];
-
-  function dwellers(P, r, level, depth, deepest, free, size) {
-    const people = [], encounters = [], budget = MEDIUM[max(0, min(MEDIUM.length, level) - 1)]; let k = r() * 100; const band = BANDS.find(b => (k -= b.odds) < 0) || BANDS[0];
-    const rooms = P.rooms.filter(q => q.id && q !== deepest), lairs = [deepest, ...r.mix(rooms).sort((a, b) => depth.get(b.id) - depth.get(a.id))];
-    for (const q of lairs) {
-      if (encounters.length >= GROUPS[size]) break;
-      const last = q === deepest && size !== 'chica', id = 'sala-' + q.id, left = budget * (last ? 1.5 : 1), list = []; let xp = 0;
-      // 5e pesa más a los grupos, y todavía más contra una persona sola: 1.5 uno, 2 dos, 2.5 de tres en adelante.
-      const weigh = (sum, n) => sum * (n > 2 ? 2.5 : n > 1 ? 2 : 1.5); if (last && weigh(band.boss[1], 1) <= left) { list.push(band.boss); xp = band.boss[1]; }
-      while (list.length < 4) { const f = r.one(band.crew); if (list.length && weigh(xp + f[1], list.length + 1) > left) break; list.push(f); xp += f[1]; }
-      const spots = free(q, list.length); if (!spots.length) continue; const at = spots.map(s => s.at), mid = [0, 1].map(n => at.reduce((a, b) => a + b[n], 0) / at.length);
-      spots.forEach((s, n) => { const [being, , name] = list[n], pid = id + '-' + n; people.push({id: pid, name: spots.length > 1 && list.filter(v => v[2] === name).length > 1 ? `${name} ${n + 1}` : name, oficio: name, beingId: being, seed: `cueva-${P.seed}-${pid}`, foe: id, stream: true, bent: {codicia: 1, sana: 1, miedo: 1}, stats: [[1, being]], at: s.at, y: s.y, yaw: s.yaw, sheet: {str: 12, dex: 12}, dc: 13, darkvision: 18.3}); });
-      encounters.push({id, name: band.name, at: mid, r: 9, purse: round(xp * r.int(4, 8)), loot: {}, lead: id + '-0', size: spots.length, wild: true, won: 'La sala quedó en silencio.'});
+  /* Quién vive en la cueva sale de las tablas de fh-mundo-encuentros: primero la dueña de la cueva, luego lo que anda suelto
+     en otras salas. Muchas quedan vacías. Cada tirada es oculta. */
+  const GROUPS = {chica: [1, 1], mediana: [1, 3], grande: [3, 5]}, CHESTS = {chica: 1, mediana: 2, grande: 4};
+  function dwellers(P, r, level, depth, deepest, stand, size) {
+    const people = [], encounters = [], lairs = [], table = id => E.roll(r, id, {level, water: P.ponds.length > 0, size});
+    const owner = table('cueva'), [a, b] = GROUPS[size], want = r.int(a, b), rooms = [deepest, ...r.mix(P.rooms.filter(q => q.id && q !== deepest))].sort((x, y) => (y === deepest) - (x === deepest) || (x.pit || 0) - (y.pit || 0));
+    for (const q of rooms) {
+      if (encounters.length >= want) break; if (q !== deepest && P.pits.some(o => o.room === q.id) && r() < .7) continue;
+      // La dueña tiene su guarida al fondo; en las demás salas, a veces es su gente y a veces otra cosa que se metió.
+      const found = !lairs.length ? owner : r() < .6 ? E.again(r, owner, {level}) : table('suelto'); if (!found || !found.crew.length) continue;
+      const list = found.crew, id = 'sala-' + q.id, spots = stand(q, list.length); if (!spots.length) continue; const at = spots.map(s => s.at), mid = [0, 1].map(n => at.reduce((u, v) => u + v[n], 0) / at.length);
+      let xp = 0; spots.forEach((s, n) => { const {being, name, tall} = list[n], pid = id + '-' + n, many = list.filter(v => v.name === name); xp += list[n].xp; people.push({id: pid, name: many.length > 1 && spots.length > 1 ? `${name} ${many.indexOf(list[n]) + 1}` : name, oficio: name, beingId: being, seed: `cueva-${P.seed}-${pid}`, foe: id, stream: true, bent: {codicia: 1, sana: 1, miedo: 1}, stats: [[1, being]], at: s.at, y: s.y, yaw: s.yaw, sheet: {str: 12, dex: 12}, dc: 13, darkvision: 18.3}); if (tall) q.need = max(q.need || 0, tall); });
+      encounters.push({id, name: found.name, at: mid, r: 9, purse: found.loot.coins ? round(xp * r.int(...found.loot.coins)) : 0, loot: {}, lead: id + '-0', size: spots.length, wild: true, won: 'La sala quedó en silencio.'}); lairs.push({room: q, found});
     }
-    return {band: band.id, people, encounters};
-  }
-  function treasure(r, size, last) {
-    const [a, b] = COINS[size], bag = {}, add = (g, n = 1) => { bag[g] = (bag[g] || 0) + n; }; const useful = r.one(USEFUL); add(useful, ['flecha', 'virote'].includes(useful) ? r.int(6, 12) : r.int(1, 3)); if (r() < (last ? .9 : .35)) add(r.one(FINE)); if (last && size === 'grande' && r() < .15) add(r.one(MAGIC));
-    return {purse: r.int(a, b) * (last ? 1.5 : 1) | 0, bag};
+    return {owner, people, encounters, lairs};
   }
 
   // La ficha de lugar, con la misma forma que usa cualquier otro del juego.
   function place({seed, size, id = 'cueva', zone = 'templado', climateLocal = null, level = 1, done = []} = {}) {
     const P = generate({seed, ...(size && {size})}), r = dice(seed ^ 0x2545f491), I = P.cells.map(c => c.i), J = P.cells.map(c => c.j), i0 = min(...I), j0 = min(...J), i1 = max(...I) + 1, j1 = max(...J) + 1, mid = [(i0 + i1) / 2, (j0 + j1) / 2];
-    const X = i => (i - mid[0]) * S, Z = j => (j - mid[1]) * S, at = ([i, j]) => [X(i + .5), Z(j + .5)], land = 2 * ceil((max(i1 - i0, j1 - j0) * S / 2 + 16));
-    const cells = P.cells.map(c => ({x: X(c.i), z: Z(c.j), ...c})), things = [], CHUNK = 7;
+    const X = i => (i - mid[0]) * S, Z = j => (j - mid[1]) * S, at = ([i, j]) => [X(i + .5), Z(j + .5)], land = 2 * ceil((max(i1 - i0, j1 - j0) * S / 2 + 16)), map = new Map(P.cells.map(c => [c.i + ',' + c.j, c])), cell = k => map.get(String(k));
+    const things = [], CHUNK = 7, taken = new Set(P.links.flatMap(l => [l.from, l.to]).concat(P.spurs.map(v => v.from), [[1, 2]]).map(String)), depth = new Map([[0, 0]]); for (const q of P.rooms.slice(1)) depth.set(q.id, depth.get(q.from) + 1);
+    const deepest = P.rooms.reduce((a, b) => depth.get(b.id) > depth.get(a.id) ? b : a), used = [], over = new Set(done), R2 = dice(seed ^ 0x1b873593);
+    const open4 = k => DIRS.filter(d => { const c = cell([k[0] + d[0], k[1] + d[1]]), o = cell(k); return c && abs(c.f - o.f) < .5; }).length, clear = (p, y) => !used.some(u => abs(u[2] - y) < 1.5 && hypot(u[0] - p[0], u[1] - p[1]) < 1.6);
+    // Las casillas libres: lejos de los pasos, con aire alrededor, mirando a la entrada de su sala.
+    const pick = (list, door, n) => list.filter(k => !taken.has(String(k)) && !cell(k).shaft && open4(k) > 1 && clear(at(k), cell(k).f)).sort((u, v) => min(3, open4(v)) - min(3, open4(u)) || hypot(v[0] - door[0], v[1] - door[1]) - hypot(u[0] - door[0], u[1] - door[1])).reduce((l, k) => { if (l.length < n && clear(at(k), cell(k).f)) { const p = at(k), d = at(door), y = cell(k).f; used.push([...p, y]); l.push({at: p, y, yaw: Math.atan2(d[0] - p[0], d[1] - p[1])}); } return l; }, []);
+    const doorOf = q => P.links.find(l => l.b === q.id)?.to || [q.x, q.z], solid = new Set(), key_ = p => Math.floor(p[0] / S + mid[0]) + ',' + Math.floor(p[1] / S + mid[1]);
+    // Lo macizo (cofres, braseros) nunca tapa el único paso de una sala.
+    const free = (q, n) => { const l = pick(q.tiles.filter(k => whole(q.tiles, new Set([...solid, String(k)]))), doorOf(q), n); for (const s of l) solid.add(key_(s.at)); return l; };
+    const pack = dwellers(P, R2, level, depth, deepest, (q, n) => pick(q.tiles, doorOf(q), n), P.size), chests = [], stash = (cid, s, loot, look) => { if (!s) return; chests.push({id: cid, x: s.at[0], z: s.at[1], y: s.y, ...loot, look}); if (look === 'baul') things.push({kind: 'baul', id: cid, x: s.at[0], z: s.at[1], y: s.y, yaw: s.yaw}); else things.push({kind: 'costal', id: cid, x: s.at[0], z: s.at[1], y: s.y, yaw: s.yaw}, {kind: 'huesos', id: cid + '-huesos', x: s.at[0], z: s.at[1], y: s.y, yaw: s.yaw, seed: 1 + R2.int(0, 98)}); };
+    // El botín es de quien vive ahí: la banda guarda un cofre, la bestia solo deja los restos de quien se comió.
+    for (const {room, found} of pack.lairs) if (chests.length < CHESTS[P.size]) { const s = free(room, 1)[0]; stash('cofre-' + room.id, s, E.treasure(R2, found, {size: P.size, last: room === pack.lairs[0].room}), found.loot.chest ? 'baul' : 'restos'); }
+    for (const o of P.pits) { const list = o.cave.length ? o.cave : o.cells, k = list.at(-1), p = at(k); stash('fosa-' + o.id, {at: p, y: cell(k).f, yaw: R2() * 6.28}, E.treasure(R2, E.fallen, {size: P.size}), 'restos'); used.push([...p, cell(k).f]); }
+    for (const v of P.spurs) if (v.cells.length > 3 && R2() < .3) { const k = v.end, p = at(k), y = cell(k).f; if (!clear(p, y)) continue; used.push([...p, y]); stash('ramal-' + v.id, {at: p, y, yaw: R2() * 6.28}, E.treasure(R2, E.lost, {size: P.size}), 'restos'); }
+    // El techo sube donde vive algo grande.
+    for (const q of P.rooms) if (q.need) for (const k of q.tiles) { const c = cell(k); c.c = max(c.c, c.f + q.need); }
+    const cells = P.cells.map(c => ({x: X(c.i), z: Z(c.j), ...c})), pools = P.ponds.map(o => ({kind: 'poza', id: 'poza-' + o.id, x: X(o.at[0]), z: Z(o.at[1]), y: o.level, r: o.r * S, level: o.level, depth: o.kind === 'vado' ? .23 : 1.3}));
     const parts = new Map(); for (let j = j0 - 1; j <= j1; j++) for (let i = i0 - 1; i <= i1; i++) { const k = floor((i - i0 + 1) / CHUNK) + ',' + floor((j - j0 + 1) / CHUNK); if (!parts.has(k)) parts.set(k, [i, j]); }
-    for (const [i, j] of parts.values()) things.push({kind: 'caverna', id: 'caverna-' + i + '_' + j, x: X(0), z: Z(0), y: 0, s: S, seed: 1 + seed % 9973, cells: P.cells, part: [i, j, CHUNK]});
-    const taken = new Set(P.links.flatMap(l => [l.from, l.to].map(String))), depth = new Map([[0, 0]]); for (const q of P.rooms.slice(1)) depth.set(q.id, depth.get(q.from) + 1);
-    const deepest = P.rooms.reduce((a, b) => depth.get(b.id) > depth.get(a.id) ? b : a);
-    // Las casillas libres: lejos de los pasos, mirando a la entrada de su sala.
-    const used = [], R2 = dice(seed ^ 0x1b873593), over = new Set(done);
-    const free = (q, n) => { const door = at(P.links.find(l => l.b === q.id)?.to || [q.x, q.z]), list = []; for (let b = q.z; b < q.z + q.d; b++) for (let a = q.x; a < q.x + q.w; a++) { const p = at([a, b]); if (!taken.has(a + ',' + b) && !used.some(u => u[2] === q.level * LEVEL && hypot(u[0] - p[0], u[1] - p[1]) < 1)) list.push(p); } return list.sort((u, v) => hypot(v[0] - door[0], v[1] - door[1]) - hypot(u[0] - door[0], u[1] - door[1])).slice(0, n).map(p => { used.push([...p, q.level * LEVEL]); return {at: p, y: q.level * LEVEL, yaw: Math.atan2(door[0] - p[0], door[1] - p[1])}; }); };
-    const chests = [], far = P.rooms.slice(1).sort((a, b) => (b === deepest) - (a === deepest) || depth.get(b.id) - depth.get(a.id));
-    for (const q of far) { if (chests.length >= CHESTS[P.size]) break; const s = free(q, 1)[0]; if (!s) continue; const cid = 'cofre-' + q.id; chests.push({id: cid, x: s.at[0], z: s.at[1], y: s.y, ...treasure(R2, P.size, q === deepest)}); things.push({kind: 'baul', id: cid, x: s.at[0], z: s.at[1], y: s.y, yaw: s.yaw}); }
-    const pack = dwellers(P, R2, level, depth, deepest, free, P.size);
-    // Los adornos van al final, en las esquinas que sobran.
+    for (const [i, j] of parts.values()) things.push({kind: 'caverna', id: 'caverna-' + i + '_' + j, x: X(0), z: Z(0), y: 0, s: S, seed: 1 + seed % 9973, cells: P.cells, part: [i, j, CHUNK], exits: P.pits.map(o => o.exit)});
+    things.push(...pools);
+    // Lo que hay en cada sala dice quién vive ahí: fogata y paja, altar, huesos, hongos.
     for (const q of P.rooms) {
-      const y = q.level * LEVEL, corners = r.mix([[q.x, q.z], [q.x + q.w - 1, q.z], [q.x, q.z + q.d - 1], [q.x + q.w - 1, q.z + q.d - 1]]).filter(c => !taken.has(String(c)) && !(q.id === 0 && c[1] === 2) && !used.some(u => u[2] === y && hypot(u[0] - at(c)[0], u[1] - at(c)[1]) < 1)), put = (kind, more = {}) => { const c = corners.pop(); if (!c) return; const [x, z] = at(c); things.push({kind, x, z, y, yaw: r() * 6.28, seed: 1 + floor(r() * 99), ...more}); };
-      if (q === deepest) { put('altar'); put('brasero'); } else if (q.id === 0) put('brasero'); else if (r() < .3) { put('fogata'); put('heno'); } else if (r() < .35) put('barril_caido');
+      const lair = pack.lairs.find(l => l.room === q), put = (kind, more = {}) => { const s = free(q, 1)[0]; if (s) things.push({kind, x: s.at[0], z: s.at[1], y: s.y, yaw: r() * 6.28, seed: 1 + floor(r() * 99), ...more}); };
+      if (q.id === 0) put('brasero'); else if (lair) for (const k of lair.found.signs) put(k); else if (r() < .35) put(r.one(['huesos', 'hongos'])); else if (P.ponds.some(o => o.room === q.id)) put('hongos');
     }
-    const from = at([1, 4]), [ex, ez] = at([1, 5]), y = P.start * LEVEL;
+    for (const v of P.spurs) if (r() < .4) { const k = v.cells[v.cells.length >> 1], p = at(k); if (clear(p, cell(k).f)) things.push({kind: 'hongos', x: p[0] + .7, z: p[1], y: cell(k).f, yaw: 0, seed: 1 + floor(r() * 99)}); }
+    const from = at([1, 4]), [ex, ez] = at([1, 5]), y = P.base + P.start * LEVEL, hints = P.links.filter(l => WAYS[l.kind].say).map(l => { const all = [l.from, ...l.tunnel, l.to], A = all[l.span[0]], B = all[l.span[0] + l.span[1] + 1], low = l.kind === 'subida' ? A : B; return {kind: l.kind, say: WAYS[l.kind].say, ends: l.kind === 'subida' ? [at(A)] : l.kind === 'bajada' ? [at(all[l.span[0] + l.span[1]])] : [at(A), at(B)], y: cell(l.kind === 'bajada' ? all[l.span[0] + l.span[1]] : A).f}; });
+    // dc: qué tan difícil es notarla a tiempo.
+    const pits = P.pits.map(o => ({id: 'fosa-' + o.id, cells: o.cells.map(at), y: o.deep, feet: Math.round(o.deep / .3048 / 5) * 5, dc: 9 + R2.int(0, 6)}));
+    for (const o of P.ponds) if (o.kind === 'poza') hints.push({kind: 'agua', say: 'Agua quieta y honda: se puede nadar.', near: 2.4, ends: o.cells.map(at), y: o.level + .2});
     return {
       id, name: SIZES[P.size].label, zone, ...(climateLocal && {climateLocal}), refuge: {at: at([1, 3]), y, yaw: 0, name: 'la entrada de la cueva'}, encounters: pack.encounters.filter(e => !over.has(e.id)),
-      cave: {seed, size: P.size, band: pack.band, chests: chests.filter(c => !over.has(c.id)), rooms: P.rooms.length, levels: max(...P.rooms.map(q => q.level)) + 1, exit: {x: ex, z: ez, half: S / 2}, hints: P.links.filter(l => WAYS[l.kind].say).map(l => ({kind: l.kind, say: WAYS[l.kind].say, ends: l.kind === 'subida' ? [at(l.from)] : l.kind === 'bajada' ? [at(l.tunnel[l.tunnel.length - 1])] : [at(l.from), at(l.to)], y: (l.kind === 'subida' ? P.rooms[l.a].level : P.rooms[l.a].level) * LEVEL}))},
+      cave: {seed, size: P.size, band: pack.owner.id, chests: chests.filter(c => !over.has(c.id)), rooms: P.rooms.length, levels: new Set(P.rooms.map(q => q.level)).size, high: max(...P.cells.map(c => c.c)), exit: {x: ex, z: ez, half: S / 2}, hints, pits},
       land: {size: land, step: 1, seed: 1 + seed % 997, wave: 0, marks: [{kind: 'llano', x: 0, z: 0, w: land * 1.2, d: land * 1.2, y: 0, path: 1}]},
       things, people: pack.people.filter(p => !over.has(p.foe)), spots: {}, shops: {}, signs: [], routeExits: [], spawn: from, spawnY: y, yaw: Math.PI, plan: P, cells
     };

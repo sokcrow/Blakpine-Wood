@@ -89,6 +89,7 @@
         ['FHMundoHexOverlay', 'fh-mundo-hex-overlay.js'],
         ['FHMundoHexEscena', 'fh-mundo-hex-escena.js'],
         ['FHMundoHexLugares', 'fh-mundo-hex-lugares.js'],
+        ['FHMundoEncuentros', 'fh-mundo-encuentros.js'],
         ['FHMundoCuevas', 'fh-mundo-cuevas.js'],
         ['FHMundoHexMiniatura', 'fh-mundo-hex-miniatura.js']
       ]) {
@@ -2991,13 +2992,17 @@
     }
     // El terreno del HEX termina en una orilla sin muros: se avisa una vez, al llegar.
     let atEdge = false;
-    const hinted = new Set();
+    const hinted = new Set(), unseen = new Set();
+    if (map.cave?.pits) place.space.blind = who => who === me && [...unseen].some(f => me.pos[1] < f.y + 1.2 && f.cells.some(q => hypot(me.pos[0] - q[0], me.pos[2] - q[1]) < 3.2));
     function hexEdge() {
       if (combate?.on) return;
       const p = me.pos, near2 = (q, r) => abs(p[0] - q[0]) < r && abs(p[2] - q[1]) < r;
       if (map.cave) {
         const out = map.cave.exit; if (near2([out.x, out.z], out.half)) return hexContext.leave?.();
-        for (const h of map.cave.hints) if (!hinted.has(h) && abs(p[1] - h.y) < 1.2 && h.ends.some(q => near2(q, 1.5))) { hinted.add(h); say(h.say, 'ya'); }
+        // Las fosas se notan o no: Percepción pasiva contra lo bien que se esconde cada una. La que no viste no te frena en la orilla.
+        for (const f of map.cave.pits || []) if (!hinted.has(f) && abs(p[1] - f.y) < 1.2 && f.cells.some(q => near2(q, 4.6))) { hinted.add(f); if (wits(hero).passive >= f.dc) say(`El piso se corta: hay una fosa de ${f.feet} pies.`, 'ya'); else unseen.add(f); }
+        for (const f of unseen) if (p[1] < f.y - 2.5 && me.mode !== 'air') { unseen.delete(f); say('No viste la fosa.', 'bad'); }
+        for (const h of map.cave.hints) if (!hinted.has(h) && abs(p[1] - h.y) < 1.2 && h.ends.some(q => near2(q, h.near || 1.5))) { hinted.add(h); say(h.say, 'ya'); }
         return;
       }
       if (hexContext.enter && near2(map.lugar.cueva.at, 1.1)) return hexContext.enter();
@@ -3140,7 +3145,7 @@
     const emptied = new Set();
     function cofre() { return map.cave && me?.mode === 'ground' && !combate?.on ? map.cave.chests.find(c => !emptied.has(c.id) && abs(me.pos[1] - c.y) < 1 && hypot(me.pos[0] - c.x, me.pos[2] - c.z) < 1.5) || null : null; }
     function openChest(c) {
-      reach([c.x, c.y + .5, c.z], {grab: () => { if (emptied.has(c.id)) return; emptied.add(c.id); market.purse += c.purse; for (const g in c.bag) market.bag[g] = (market.bag[g] || 0) + c.bag[g]; mochila?.gather && stow(); say(`En el cofre hay ${T.coins(c.purse)} y ${Object.keys(c.bag).map(g => `${T.GOODS[g].name.toLowerCase()}${c.bag[g] > 1 ? ' ×' + c.bag[g] : ''}`).join(', ')}.`, 'good', {short: `Cofre · ${T.coins(c.purse)}`}); }});
+      reach([c.x, c.y + .5, c.z], {grab: () => { if (emptied.has(c.id)) return; emptied.add(c.id); market.purse += c.purse; for (const g in c.bag) market.bag[g] = (market.bag[g] || 0) + c.bag[g]; mochila?.gather && stow(); const got = [c.purse && T.coins(c.purse), ...Object.keys(c.bag).map(g => `${T.GOODS[g].name.toLowerCase()}${c.bag[g] > 1 ? ' ×' + c.bag[g] : ''}`)].filter(Boolean).join(', '), rest = c.look === 'restos'; say(`${rest ? 'Entre los restos hay' : 'En el cofre hay'} ${got || 'puro polvo'}.`, 'good', {short: `${rest ? 'Restos' : 'Cofre'} · ${c.purse ? T.coins(c.purse) : 'cosas'}`}); }});
     }
     const caveLog = () => [...emptied, ...Object.keys(estado.encounters).filter(k => estado.encounters[k] === 'gana')];
     // Lo ganado, gastado o perdido en una cueva, sobre la partida que esperaba arriba.
