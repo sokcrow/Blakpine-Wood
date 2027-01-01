@@ -224,7 +224,7 @@
     const colors = [];
     const outlines = [];
     const coast = source.coastFoam === true ? ribbonBatch(THREE, scene) : null;
-    let origin, gridX, gridZ, minimum;
+    let origin, gridX, gridZ, minimum, board;
 
     function read(i, j, cells) {
       const key = i + "," + j;
@@ -254,6 +254,7 @@
 
     function prepare(cells, anchor) {
       origin = anchor;
+      board = cells;
       gridX = -origin.x / spacing;
       gridZ = -origin.z / spacing;
       minimum = Infinity;
@@ -407,11 +408,29 @@
           const dz = (a.z + b.z) / 2 - tile.localZ;
           if (Math.max(2 * Math.abs(dx), Math.abs(dx) + Math.sqrt(3) * Math.abs(dz)) > 1 - 1e-9) {
             outlines.push(a.x, a.y + edgeEpsilon, a.z, b.x, b.y + edgeEpsilon, b.z);
+            if (source.boardEdge === true) skirt(tile, a, b, dx, dz);
           }
         }
       }
       tile.patches = null;
       return !!center;
+    }
+
+    // El canto de tierra de la maqueta, donde termina lo conocido.
+    function skirt(tile, a, b, dx, dz) {
+      const k = (Math.round(Math.atan2(dz, dx) / (Math.PI / 3)) + 6) % 6;
+      const [dq, dr] = [[1, 0], [0, 1], [-1, 1], [-1, 0], [0, -1], [1, -1]][k];
+      if (board.get((tile.q + dq) + "," + (tile.r + dr))?.known) return;
+      const flip = (b.x - a.x) * dz - (b.z - a.z) * dx < 0;
+      const [p, q] = flip ? [b, a] : [a, b];
+      const layers = [[0, 0.07, tile.water ? 0x2f6596 : 0x7d5a38], [0.07, 0.3, 0x553a26]];
+      for (const [top, bottom, rgb] of layers) {
+        const c = new THREE.Color().setHex(rgb);
+        for (const [v, drop] of [[p, top], [p, bottom], [q, top], [q, top], [p, bottom], [q, bottom]]) {
+          vertices.push(v.x, v.y - drop, v.z);
+          colors.push(c.r, c.g, c.b);
+        }
+      }
     }
 
     function finish(geometry, lines) {
@@ -674,13 +693,22 @@
         const tile = cells.get(axial.q + "," + axial.r);
         if (!tile?.known) continue;
         const type = row.type.trim().toLowerCase();
-        if (!["villa", "pueblo", "ciudad", "fort", "fortaleza", "port", "puerto", "posta"].includes(type)) continue;
-        const size = type === "posta" ? 0.095 : type === "ciudad" ? 0.225 : 0.175;
+        if (type === "barrio") {
+          const center = metricPoint(row.center) ? [(row.center.x - origin.x) / spacing, (row.center.z - origin.z) / spacing] : null;
+          sites.push({ x, z, tile, type, size: 0.36, rank: row.rank, sides: row.sides, center });
+          continue;
+        }
+        if (!["villa", "pueblo", "ciudad", "fort", "fortaleza", "port", "puerto", "posta",
+          "caserio", "abandonado", "ruina", "estanque", "cueva"].includes(type)) continue;
+        const size = found.has(type) ? 0.17 : type === "posta" ? 0.095 : type === "ciudad" ? 0.225 : 0.175;
         // La bandera de la posta llega a 0.119. Margen para redondeo en Float32.
         if (!visibleFootprint(cells, tile, x, z, Math.max(size, 0.12) + 1e-5)) continue;
         sites.push({ x, z, tile, type, size });
       }
-      if (!sites.length || walls && walls.instanceMatrix.count >= sites.length * 10) return;
+      const barrios = sites.reduce((n, site) => n + (site.type === "barrio"), 0);
+      const blocks = sites.length * 10 + barrios * 24;
+      const peaks = sites.length * 6 + barrios * 8;
+      if (!sites.length || walls && walls.instanceMatrix.count >= blocks && roofs.instanceMatrix.count >= peaks) return;
       if (walls) {
         for (const mesh of [walls, roofs]) {
           scene.remove(mesh);
@@ -689,25 +717,31 @@
           mesh.geometry.dispose();
         }
       }
-      const limit = Math.max(16, 2 ** Math.ceil(Math.log2(sites.length)));
-      walls = batch(new THREE.BoxGeometry(), limit * 10);
-      roofs = batch(new THREE.ConeGeometry(1, 1, 4), limit * 6);
+      const room = n => 2 ** Math.ceil(Math.log2(Math.max(16, n)));
+      walls = batch(new THREE.BoxGeometry(), room(Math.max(160, blocks)));
+      roofs = batch(new THREE.ConeGeometry(1, 1, 4), room(Math.max(96, peaks)));
       walls.count = roofs.count = 0;
       batches.push(walls, roofs);
     }
 
+    const found = new Set(["caserio", "abandonado", "ruina", "estanque", "cueva"]);
+
     // Símbolos volumétricos centrados en la coordenada publicada.
-    function settlement({ x, z, tile, type }) {
+    function settlement(site) {
+      const { x, z, tile, type } = site;
+      if (type === "barrio") return quarter(site);
       const y = ground(tile, x - tile.localX, z - tile.localZ);
       if (y === undefined) return;
       const stone = 0xbfae91;
       const timber = 0x704327;
+      // Los hallazgos son chicos de por sí: se agrandan para que se distingan en el teléfono.
+      const k = found.has(type) ? 1.55 : 1;
       function block(dx, dz, bottom, w, h, d, rgb) {
-        instance(walls, x + dx, y + bottom + h / 2, z + dz, w, h, d, 0, rgb, 1);
+        instance(walls, x + dx * k, y + (bottom + h / 2) * k, z + dz * k, w * k, h * k, d * k, 0, rgb, 1);
       }
       function house(dx, dz, w, h, rgb = 0xb24e32) {
         block(dx, dz, -0.025, w, h + 0.025, w, 0xeed4a2);
-        instance(roofs, x + dx, y + h + w * 0.4, z + dz, w * 0.86, w * 0.8, w * 0.86,
+        instance(roofs, x + dx * k, y + (h + w * 0.4) * k, z + dz * k, w * 0.86 * k, w * 0.8 * k, w * 0.86 * k,
           Math.PI / 4, rgb, 1);
       }
       switch (type) {
@@ -747,11 +781,85 @@
           house(-0.081, 0.047, 0.078, 0.075);
           house(0.081, 0.047, 0.078, 0.075);
           break;
+        case "caserio":
+          house(-0.06, 0.02, 0.066, 0.05, 0xc98a3c);
+          house(0.05, -0.035, 0.06, 0.046, 0xb9772f);
+          house(0.04, 0.065, 0.056, 0.042, 0xc98a3c);
+          break;
+        case "abandonado":
+          house(-0.05, 0, 0.066, 0.05, 0x5f6a5c);
+          block(0.045, -0.03, -0.02, 0.07, 0.06, 0.014, 0x8d8778);
+          block(0.076, 0.004, -0.02, 0.014, 0.045, 0.07, 0x8d8778);
+          block(0.02, 0.07, -0.02, 0.05, 0.035, 0.014, 0x8d8778);
+          break;
+        case "ruina":
+          for (const [dx, dz, h] of [[-0.07, -0.05, 0.13], [0, -0.07, 0.07], [0.07, -0.05, 0.16], [0.08, 0.03, 0.05], [-0.08, 0.03, 0.09]]) {
+            block(dx, dz, -0.03, 0.034, h + 0.03, 0.034, 0xb9b2a2);
+          }
+          block(0, 0.04, -0.02, 0.07, 0.035, 0.045, 0x9a9384);
+          break;
+        case "cueva":
+          block(0, -0.02, -0.03, 0.15, 0.11, 0.1, 0x8f8a80);
+          block(-0.055, 0.01, -0.03, 0.075, 0.07, 0.11, 0x857f76);
+          block(0.06, 0.015, -0.03, 0.07, 0.085, 0.1, 0x99948a);
+          block(0.004, 0.037, -0.03, 0.045, 0.078, 0.02, 0x1d1a18);
+          break;
+        case "estanque":
+          for (let i = 0; i < 3; i++) instance(walls, x, y + 0.006, z, 0.27, 0.03, 0.156, i * Math.PI / 3, 0x8b9a5f, 1);
+          for (let i = 0; i < 3; i++) instance(walls, x, y + 0.012, z, 0.22, 0.03, 0.127, i * Math.PI / 3, 0x407eb6, 1);
+          break;
         case "pueblo":
           house(-0.049, 0.012, 0.084, 0.076);
           house(0.049, -0.012, 0.084, 0.095, 0xcb6338);
           break;
       }
+    }
+
+    // Casas de una casilla de pueblo o ciudad, y su tramo de muralla si da al campo.
+    function quarter({ x, z, tile, rank, sides, center }) {
+      seed = Math.imul(tile.q, 73856093) ^ Math.imul(tile.r, 19349663) ^ 0x51f15e;
+      const grand = rank === "metropolis" ? 2 : rank === "ciudad_grande" ? 1 : 0;
+      const built = [];
+      for (let i = 0; i < 24 && built.length < (rank === "pueblo" ? 4 : 6 + grand); i++) {
+        const angle = random() * Math.PI * 2;
+        const far = 0.06 + Math.sqrt(random()) * 0.28;
+        const dx = Math.cos(angle) * far;
+        const dz = Math.sin(angle) * far;
+        const w = 0.07 + random() * 0.03;
+        if (center && Math.hypot(x + dx - center[0], z + dz - center[1]) < 0.2 + w ||
+            built.some(b => Math.hypot(b[0] - dx, b[1] - dz) < 0.115) || onRoad(tile, x + dx, z + dz, w * 0.6)) continue;
+        const y = ground(tile, dx, dz);
+        if (y === undefined) continue;
+        built.push([dx, dz]);
+        const h = 0.055 + random() * (0.035 + grand * 0.045);
+        const turn = random() * 0.6 - 0.3;
+        instance(walls, x + dx, y + h / 2 - 0.0125, z + dz, w, h + 0.025, w, turn, 0xeed4a2, 1);
+        instance(roofs, x + dx, y + h + w * 0.4, z + dz, w * 0.86, w * 0.8, w * 0.86, Math.PI / 4 + turn,
+          [0xb24e32, 0xcb6338, 0x9a4630][Math.floor(random() * 3)], 1);
+      }
+      if (rank === "pueblo" || !Array.isArray(sides)) return;
+      for (let k = 0; k < 6; k++) {
+        if (!sides[k]) continue;
+        const angle = k * Math.PI / 3;
+        const nx = Math.cos(angle);
+        const nz = Math.sin(angle);
+        for (let i = -1; i <= 1; i++) {
+          const t = i * 0.176;
+          const dx = nx * 0.455 - nz * t;
+          const dz = nz * 0.455 + nx * t;
+          if (onRoad(tile, x + dx, z + dz, 0.03)) continue; // la puerta: por donde entra el camino
+          const y = ground(tile, dx, dz);
+          if (y === undefined) continue;
+          instance(walls, x + dx, y + 0.02, z + dz, 0.18, 0.1 + grand * 0.015, 0.03, -angle - Math.PI / 2, 0xbfae91, 1);
+        }
+      }
+    }
+
+    function onRoad(tile, x, z, size) {
+      return corridors.some(({ ux, uz, start, end, across, half }) => {
+        const t = x * ux + z * uz;
+        return t >= start - size && t <= end + size && Math.abs(z * ux - x * uz - across) < half + size;
+      });
     }
 
     function corner(tile, i) {
@@ -952,13 +1060,13 @@
     const edgePositions = new THREE.BufferAttribute(new Float32Array(capacity * (relief ? 24 : 12) * 3), 3);
     edgeGeometry.setAttribute("position", edgePositions);
     const edgeMaterial = new THREE.LineBasicMaterial({
-      color: 0x302a22, transparent: true, opacity: detail ? 0.12 : relief ? 0.045 : 0.25, depthWrite: false
+      color: 0x302a22, transparent: true, opacity: terrainDetail?.boardEdge === true ? 0.34 : detail ? 0.12 : relief ? 0.045 : 0.25, depthWrite: false
     });
     const edges = new THREE.LineSegments(edgeGeometry, edgeMaterial);
     edges.frustumCulled = false;
     scene.add(edges);
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-    renderer.setClearColor(detail ? 0 : neutral);
+    renderer.setClearColor(terrainDetail?.boardEdge === true ? 0x1d2a30 : detail ? 0 : neutral);
     let disposed = false;
     let view;
     let anchor;

@@ -341,6 +341,7 @@ if (q && trial?.of === trialOf && trial.spec) { const g = Ab.gain(P, Ab.perks(tr
     root.addEventListener('resize', () => fill(), {signal: h.signal});
     // Con la mochila abierta las teclas son de la mochila.
     root.addEventListener('keydown', e => {
+      if (h.paused?.()) return;
       if (e.target.closest?.('input,select,textarea') || e.ctrlKey || e.metaKey || e.altKey) return; if (!open) { if ((e.code === 'KeyB' || e.code === 'KeyI') && !e.repeat) { toggle(true); e.preventDefault(); e.stopImmediatePropagation(); } return; } if (['Tab', 'Enter', 'Space'].includes(e.code)) { if (e.code === 'Space') e.stopImmediatePropagation(); return; } e.stopImmediatePropagation(); const t = target(), A = {ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1]}[e.code];
       if (['Escape', 'KeyB', 'KeyI'].includes(e.code)) { if (!e.repeat) toggle(false); } else if (e.code === 'KeyR') spinIt(); else if (e.code === 'KeyX' && t) leave(t, 1); else if (A && t) { const s = pack.spec(t.bag); let x1 = t.x + A[0], y1 = t.y + A[1]; while (x1 >= 0 && y1 >= 0 && x1 < s.w && y1 < s.h && !pack.can(t.good, t.n, t.bag, x1, y1, t.r, t)) { x1 += A[0]; y1 += A[1]; } if (x1 >= 0 && y1 >= 0 && x1 < s.w && y1 < s.h) shift(t.bag, x1, y1); } else return; e.preventDefault();
     }, {signal: h.signal, capture: true});
