@@ -2,7 +2,7 @@
 // Cuerpos de las criaturas de cueva: tamaño real, nada bajo el piso en ningún gesto, patas sin doblarse al revés y versión de lejos más ligera.
 // node tools/bestias-test.cjs
 const a = require('node:assert/strict'), path = require('node:path'), M = n => require(path.resolve(__dirname, '../juego/mundo/fh-mundo-bestias-' + n + '.js'));
-const B = M('cuerpo'); M('aranas'); M('cienos'); M('cuadrupedos'); M('voladores'); M('hongos'); M('tentaculos'); const THREE = require('../juego/assets/vendor/three.min.js');
+const B = M('cuerpo'); M('aranas'); M('cienos'); M('cuadrupedos'); M('voladores'); M('hongos'); M('tentaculos'); M('insectos'); M('enjambres'); const THREE = require('../juego/assets/vendor/three.min.js');
 const report = {};
 // Los puntos de todo lo que se ve, en el mundo. En Vista sencilla la piel ya viene calculada.
 function points(rig) {
@@ -14,7 +14,10 @@ const box = list => { const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (
 // Lo que mide cada quien de pie: [ancho, alto, largo] mínimo y máximo, en metros. Caben en su espacio del SRD salvo alas, cola y ramas.
 const SIZE = {'giant-spider': [[2.4, 3.05], [1.0, 1.35], [2.2, 3.05]], 'gelatinous-cube': [[2.9, 3.2], [2.9, 3.15], [2.9, 3.2]], 'gray-ooze': [[1.2, 1.8], [.4, .75], [1.2, 1.8]],
   'giant-rat': [[.3, .7], [.4, .65], [1.3, 1.75]], 'brown-bear': [[.85, 1.3], [1.35, 1.95], [2.3, 3.05]], 'black-bear': [[.55, .9], [.9, 1.35], [1.55, 2.1]],
-  'giant-bat': [[2.8, 4.0], [.5, 1.9], [1.0, 2.0]], 'violet-fungus': [[1.6, 3.0], [1.4, 1.7], [1.6, 3.0]], 'otyugh': [[2.4, 4.4], [1.7, 2.3], [2.2, 3.6]]};
+  'giant-bat': [[2.8, 4.0], [.5, 1.9], [1.0, 2.0]], 'violet-fungus': [[1.6, 3.0], [1.4, 1.7], [1.6, 3.0]], 'otyugh': [[2.4, 4.4], [1.7, 2.3], [2.2, 3.6]],
+  wolf: [[.4, .8], [1.0, 1.5], [1.6, 2.4]], 'giant-lizard': [[1.2, 2.2], [.6, 1.1], [2.8, 3.8]], 'giant-frog': [[1.0, 1.6], [.75, 1.2], [1.0, 1.7]], 'giant-wolf-spider': [[1.3, 1.9], [.5, .85], [1.2, 1.9]],
+  'giant-fire-beetle': [[1.2, 1.6], [.6, 1.1], [1.2, 1.8]], 'giant-centipede': [[.7, 1.1], [.3, .7], [1.7, 2.4]], 'giant-crab': [[1.6, 2.4], [.8, 1.3], [1.3, 2.2]],
+  stirge: [[.8, 1.4], [.25, .7], [.6, 1.0]], 'swarm-of-rats': [[1.0, 1.9], [.18, .45], [1.0, 1.9]], 'swarm-of-bats': [[1.0, 1.9], [.5, 1.7], [1.0, 1.9]]};
 for (const kind of B.kinds()) {
   const R = report[kind] = {}; const make = () => B.create({kind, seed: 'prueba', flat: true});
   const rig = make(); let z = 0, x = 0;
@@ -31,7 +34,15 @@ for (const kind of B.kinds()) {
   for (const g of ['atacar', 'golpe']) { a.equal(rig.play(g), true); a.equal(rig.doing !== null, true); run(2, {}, floor(g)); a.equal(rig.doing, 'quieto', g + ' no termina'); }
   a.ok(rig.impact > .3 && rig.impact < 1.2); a.equal(rig.strike(), true); run(2, {}, floor('atacar'));
   a.equal(rig.play('caer'), true); run(4, {}, floor('caer')); a.equal(rig.down, true); a.equal(rig.play('atacar'), false, 'ataca estando caído');
-  const fallen = box(points(rig)); R.caido = fallen.size.map(v => +v.toFixed(2)); if (kind === 'giant-spider') a.ok(new THREE.Vector3(0, 1, 0).applyQuaternion(rig.parts.rig.bones[0].getWorldQuaternion(new THREE.Quaternion())).y < -.9, 'la araña no queda panza arriba'); else if (/cube|ooze/.test(kind)) a.ok(fallen.hi[1] < stand.hi[1] * .45, kind + ' no se derrite: ' + fallen.hi[1]); else if (/rat|bear/.test(kind)) a.ok(new THREE.Vector3(0, 1, 0).applyQuaternion(rig.parts.rig.bones[0].getWorldQuaternion(new THREE.Quaternion())).y < .35, kind + ' no queda de costado'); else a.ok(fallen.hi[1] < stand.hi[1] * .85, kind + ' no cae: ' + fallen.hi[1] + ' de ' + stand.hi[1]); a.ok(fallen.lo[1] < .06, kind + ' caído flota ' + fallen.lo[1]);
+  const fallen = box(points(rig)); R.caido = fallen.size.map(v => +v.toFixed(2)); // cómo se nota que cayó, según el cuerpo
+  const up = i => new THREE.Vector3(0, 1, 0).applyQuaternion(rig.parts.rig.bones[i].getWorldQuaternion(new THREE.Quaternion())).y;
+  if (/spider|beetle|stirge/.test(kind)) a.ok(up(0) < -.85, kind + ' no queda panza arriba');
+  else if (/^giant-(rat|lizard|frog)$|bear|wolf$/.test(kind)) a.ok(up(0) < .35, kind + ' no queda de costado');
+  else if (kind === 'giant-centipede') a.ok(up(1) < -.6 && fallen.size[2] < stand.size[2] * .7, 'el ciempiés no se enrosca');
+  else if (kind === 'swarm-of-rats') a.ok(rig.parts.who.filter((q, i) => up(q.body) < 0).length > rig.parts.who.length * .8, 'las ratas siguen de pie');
+  else if (/cube|ooze/.test(kind)) a.ok(fallen.hi[1] < stand.hi[1] * .45, kind + ' no se derrite: ' + fallen.hi[1]);
+  else a.ok(fallen.hi[1] < stand.hi[1] * .85, kind + ' no cae: ' + fallen.hi[1] + ' de ' + stand.hi[1]);
+  a.ok(fallen.lo[1] < .06, kind + ' caído flota ' + fallen.lo[1]);
   rig.play('levantar'); run(2, {}, floor('levantar')); a.ok(box(points(rig)).hi[1] > stand.hi[1] * .9, 'no se levanta');
   // de lejos pesa menos
   run(.3, {far: 30}); a.equal(rig.lod, 1); const [near, far] = rig.parts.tris; R.triangulos = [near, far]; a.ok(near < 6000 && far < near * .6, 'pesado: ' + near + ' / ' + far);

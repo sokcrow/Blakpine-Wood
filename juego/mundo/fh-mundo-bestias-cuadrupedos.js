@@ -34,11 +34,47 @@
     coat: {fur: '#6b5568', dark: '#352840', belly: '#c3a596', muzzle: '#a07f85', nose: '#ff8f95', eye: '#ff3b24', claw: '#fff3d2', ear: '#f59a9e', tongue: '#d4485c', tail: '#eb9597', paw: '#f2a6a0'}
   };
 
+  const WOLF = {
+    pelvis: [0, .66, -.40], spine: [0, .69, -.12], chest: [0, .72, .18], neck: [0, .80, .42], head: [0, .94, .58], jaw: [0, .87, .66],
+    body: [[-.64, .66, .06, .07], [-.56, .67, .17, .19], [-.40, .67, .20, .22], [-.16, .67, .16, .17], [.06, .70, .24, .28], [.24, .74, .29, .34], [.40, .78, .23, .27], [.52, .84, .17, .19]],
+    skull: [[.46, .84, .17, .19], [.58, .95, .20, .19], [.70, .96, .18, .16], [.79, .92, .11, .095], [.86, .89, .075, .065], [1.02, .85, .050, .040]], snout: 3,
+    lower: [[.64, .82, .12, .05], [.84, .78, .075, .032], [1.00, .79, .034, .018]], nose: [1.04, .87, .048], eye: [.100, 1.00, .80, .030], ear: [.135, 1.18, .62, .085, .20],
+    teeth: [.95, .83, .045, .085], brows: true, mane: [[.06, .99, .11], [.20, 1.09, .15], [.34, 1.11, .16], [.46, 1.05, .12]],
+    front: [[.17, .66, .24], [.20, .36, .16], [.19, .11, .27], [.19, .045, .42]], hind: [[.16, .64, -.40], [.21, .40, -.24], [.19, .13, -.53], [.19, .045, -.35]],
+    legs: [.14, .085, .062, .075], claw: .055, tail: [[0, .74, -.60], [0, .74, -.78], [0, .68, -.94], [0, .56, -1.06], [0, .45, -1.14]], tailR: [.14, .03],
+    gait: {stride: 1.0, duty: .55, lift: .12, far: .42}, phase: [.5, 0, 0, .5], side: 1.45, swipe: false, brush: true,
+    coat: {fur: '#596275', dark: '#2a3042', belly: '#b9c0cc', muzzle: '#c9cdd6', nose: '#15121a', eye: '#ffd028', claw: '#f6ecd4', ear: '#c8868c', tongue: '#d4485c', tail: '#454d62', paw: '#3a4154'}
+  };
+  // el lagarto lleva las patas abiertas, con los codos hacia fuera
+  const LIZARD = {
+    pelvis: [0, .42, -.42], spine: [0, .44, -.06], chest: [0, .45, .32], neck: [0, .50, .60], head: [0, .54, .80], jaw: [0, .46, .86],
+    body: [[-.74, .39, .12, .11], [-.58, .42, .25, .20], [-.40, .43, .30, .24], [-.10, .42, .32, .23], [.20, .46, .38, .29], [.40, .47, .30, .24], [.58, .50, .22, .19], [.68, .52, .20, .18]],
+    skull: [[.62, .52, .21, .18], [.78, .58, .31, .20], [.94, .57, .29, .17], [1.08, .53, .21, .11], [1.18, .50, .16, .08], [1.38, .47, .09, .045]], snout: 4,
+    lower: [[.82, .43, .24, .07], [1.10, .40, .15, .045], [1.34, .42, .07, .025]], nose: [1.39, .49, .038], eye: [.225, .70, .92, .075], ear: null,
+    teeth: [1.28, .46, .06, .085], brows: true, mane: [[-.60, .58, .12], [-.42, .66, .15], [-.22, .66, .17], [-.02, .67, .18], [.18, .74, .18], [.38, .70, .15], [.55, .68, .12]],
+    front: [[.25, .42, .32], [.58, .40, .24], [.66, .10, .42], [.70, .04, .62]], hind: [[.24, .40, -.42], [.60, .40, -.50], [.68, .11, -.72], [.74, .04, -.52]],
+    legs: [.16, .11, .08, .11], claw: .08, tail: [[0, .40, -.70], [0, .30, -.98], [0, .18, -1.26], [0, .11, -1.54], [0, .07, -1.80], [0, .06, -2.04]], tailR: [.17, .015],
+    gait: {stride: .90, duty: .68, lift: .11, far: .36}, phase: [.5, 0, 0, .5], side: 2.9, swipe: false, brush: true, pole: [1, .9, -.15],
+    coat: {fur: '#3f9b62', dark: '#d9632a', belly: '#e8d38a', muzzle: '#5cb874', nose: '#16341f', eye: '#ffc021', claw: '#fff0cc', ear: '#3f9b62', tongue: '#d4485c', tail: '#2f7d55', paw: '#2c6a45'}
+  };
+  const FROG = {
+    pelvis: [0, .34, -.30], spine: [0, .40, -.12], chest: [0, .46, .08], neck: [0, .50, .22], head: [0, .54, .32], jaw: [0, .44, .30],
+    body: [[-.50, .30, .10, .09], [-.40, .33, .25, .20], [-.24, .38, .34, .27], [-.04, .43, .38, .30], [.14, .47, .36, .27], [.28, .51, .33, .21], [.36, .53, .31, .18]],
+    skull: [[.28, .52, .34, .19], [.40, .56, .42, .18], [.52, .55, .41, .15], [.62, .54, .34, .11], [.69, .53, .24, .075], [.73, .52, .12, .045]], snout: 9,
+    lower: [[.28, .38, .33, .12], [.52, .39, .37, .085], [.70, .45, .17, .045]], nose: [.74, .56, .03], eye: [.235, .76, .46, .125], ear: null,
+    teeth: null, spots: true, tongue: 1.15,
+    front: [[.27, .38, .16], [.46, .22, .10], [.42, .07, .28], [.44, .03, .46]], hind: [[.25, .32, -.30], [.60, .36, -.04], [.52, .08, -.44], [.62, .03, -.14]],
+    legs: [.17, .095, .065, .11], claw: .045, tail: [[0, .30, -.44], [0, .27, -.50], [0, .25, -.53]], tailR: [.07, .02],
+    gait: {stride: .80, duty: .50, lift: .16, far: .34}, phase: [0, .05, .5, .55], side: 2.9, swipe: false, hop: .16, pole: [1, .35, .5],
+    coat: {fur: '#5fae3c', dark: '#2f6b2a', belly: '#f0d878', muzzle: '#f0d878', nose: '#1d3a18', eye: '#ffb21c', claw: '#bfe27a', ear: '#5fae3c', tongue: '#e0506e', tail: '#4c9132', paw: '#e79a3c'}
+  };
+
   const stock = new Map();
   function models(D) {
     if (stock.has(D)) return stock.get(D);
     const S = B.skeleton(), C = D.coat, pelvis = S.bone('pelvis', D.pelvis), spine = S.bone('lomo', D.spine, pelvis), chest = S.bone('pecho', D.chest, spine), neck = S.bone('cuello', D.neck, chest), head = S.bone('cabeza', D.head, neck), jaw = S.bone('quijada', D.jaw, head);
-    const ears = [1, -1].map(m => S.bone(m > 0 ? 'oreja_i' : 'oreja_d', [m * D.ear[0], D.ear[1] - D.ear[3] * .5, D.ear[2]], head));
+    const tongue = D.tongue ? S.bone('lengua', [0, D.jaw[1] + .03, D.jaw[2]], head) : -1;
+    const ears = [1, -1].map(m => S.bone(m > 0 ? 'oreja_i' : 'oreja_d', D.ear ? [m * D.ear[0], D.ear[1] - D.ear[3] * .5, D.ear[2]] : D.head, head));
     const tail = []; for (let i = 0; i + 1 < D.tail.length; i++) tail.push(S.bone('cola_' + i, D.tail[i], i ? tail[i - 1] : pelvis));
     const legs = []; for (const front of [true, false]) for (const m of [1, -1]) { const pts = (front ? D.front : D.hind).map(p => [m * p[0], p[1], p[2]]), tag = (front ? 'mano_' : 'pata_') + (m > 0 ? 'i' : 'd'), a = S.bone(tag + '_1', pts[0], front ? chest : pelvis), b = S.bone(tag + '_2', pts[1], a), c = S.bone(tag + '_pie', pts[2], b); legs.push({front, m, pts, ids: [a, b, c]}); }
     // el tronco se dobla suave: cada punto sigue a dos piezas del lomo según dónde cae
@@ -46,17 +82,20 @@
     const build = fine => {
       const M = B.builder(), n = fine ? 10 : 6, ln = fine ? 7 : 4, thin = fine ? 1 : 2;
       const rings = D.body.map(([z, y, w, h]) => [0, y, z, w, h]);
-      M.loft((i, p) => along(p[2]), rings, fine ? 12 : 7, C.fur, {paint: (p, i) => p[1] < D.body[i < D.body.length ? i : 0][1] - D.body[min(i, D.body.length - 1)][3] * .55 ? C.belly : p[1] > D.body[min(i, D.body.length - 1)][1] + D.body[min(i, D.body.length - 1)][3] * .7 ? C.dark : C.fur});
+      M.loft((i, p) => along(p[2]), rings, fine ? 12 : 7, C.fur, {paint: (p, i) => D.spots && p[1] > .40 && sin(p[0] * 17 + p[2] * 9) + sin(p[2] * 19 - p[0] * 7) > 1.05 ? C.dark : p[1] < D.body[i < D.body.length ? i : 0][1] - D.body[min(i, D.body.length - 1)][3] * .55 ? C.belly : p[1] > D.body[min(i, D.body.length - 1)][1] + D.body[min(i, D.body.length - 1)][3] * .7 ? C.dark : C.fur});
       M.loft((i) => i === 0 ? [chest, neck, .5] : i === 1 ? neck : head, D.skull.map(([z, y, w, h]) => [0, y, z, w, h]), n, C.fur, {paint: (p, i) => i > D.snout ? C.muzzle : C.fur});
       M.loft(jaw, D.lower.map(([z, y, w, h]) => [0, y, z, w, h]), fine ? 8 : 5, C.muzzle, {paint: p => p[1] > D.lower[0][1] ? C.tongue : C.muzzle});
       M.ball(head, [0, D.nose[1], D.nose[0]], [D.nose[2], D.nose[2] * .8, D.nose[2] * .8], fine ? 7 : 4, fine ? 4 : 2, C.nose);
       for (const m of [1, -1]) {
-        const [x, y, z, r] = D.eye; M.ball(head, [m * x, y, z], [r, r, r], fine ? 6 : 4, fine ? 3 : 2, C.eye, {ink: .5}); if (fine) M.ball(head, [m * (x + r * .35), y + r * .5, z + r * .7], [r * .3, r * .3, r * .3], 4, 2, '#fff2da', {ink: 0});
+        const [x, y, z, r] = D.eye; M.ball(head, [m * x, y, z], [r, r, r], fine ? r > .06 ? 10 : 6 : 4, fine ? 3 : 2, C.eye, {ink: .5});
+        if (r > .06) M.ball(head, [m * (x + r * .25), y + r * .08, z + r * .86], [r * .18, r * .58, r * .2], 5, 2, '#120d10', {ink: 0}); // pupila rasgada
+        if (r > .10) M.loft(head, [[m * x * .6, y - r * .7, z - r * .4, r * .9, r * .5], [m * x, y - r * .45, z, r * 1.18, r * .8]], fine ? 8 : 5, C.fur); // el bulto del ojo if (fine) M.ball(head, [m * (x + r * .35), y + r * .5, z + r * .7], [r * .3, r * .3, r * .3], 4, 2, '#fff2da', {ink: 0});
         if (D.brows) M.loft(head, [[m * x * .35, y + r * .7, z + r * .9, r * .45, r * .35], [m * (x + r * .3), y + r * 1.5, z + r * .5, r * .65, r * .5], [m * (x + r * 1.8), y + r * 2.1, z - r * .7, r * .12, r * .12]], 4, C.dark, {ink: .6});
-        const [tz, ty, tx, len] = D.teeth; M.loft(head, [[m * tx, ty + len * .15, tz, len * .22, len * .22], [m * tx * .9, ty - len, tz + len * .25, len * .04, len * .04]], 4, C.claw, {ink: .4});
-        const [ex, ey, ez, ew, eh] = D.ear, id = ears[m > 0 ? 0 : 1]; M.loft(id, [[m * ex * .85, ey - eh * .7, ez, ew * .55, ew * .30], [m * ex, ey, ez, ew, ew * .34], [m * ex * 1.08, ey + eh * .55, ez - ew * .1, ew * .55, ew * .2]], ln, C.fur, {paint: p => p[2] > ez + ew * .12 ? C.ear : C.fur});
+        if (D.teeth) { const [tz, ty, tx, len] = D.teeth; M.loft(head, [[m * tx, ty + len * .15, tz, len * .22, len * .22], [m * tx * .9, ty - len, tz + len * .25, len * .04, len * .04]], 4, C.claw, {ink: .4}); }
+        if (D.ear) { const [ex, ey, ez, ew, eh] = D.ear, id = ears[m > 0 ? 0 : 1]; M.loft(id, [[m * ex * .85, ey - eh * .7, ez, ew * .55, ew * .30], [m * ex, ey, ez, ew, ew * .34], [m * ex * 1.08, ey + eh * .55, ez - ew * .1, ew * .55, ew * .2]], ln, C.fur, {paint: p => p[2] > ez + ew * .12 ? C.ear : C.fur}); }
         if (D.tufts && fine) for (const [z, y] of [[-.27, .45], [-.17, .52], [-.06, .50], [.05, .40]]) M.loft(along(z), [[m * .04, y - .04, z, .04, .03], [m * .08, y + .06, z - .10, .004, .004]], 3, C.dark, {ink: 0});
       }
+      if (D.tongue) M.loft(tongue, [[0, D.jaw[1] + .03, D.jaw[2], .07, .03], [0, D.jaw[1] + .03, D.jaw[2] + D.tongue * .75, .045, .025], [0, D.jaw[1] + .03, D.jaw[2] + D.tongue, .095, .06]], fine ? 7 : 4, C.tongue);
       // la crin: mechones en pico sobre la joroba
       for (const [z, y, len] of D.mane || []) for (const m of fine ? [-1, 0, 1] : [0]) M.loft(along(z), [[m * len * .55, y - len * .45 - abs(m) * len * .35, z + .04, len * .34, len * .34], [m * len * .85, y + len * .30 - abs(m) * len * .40, z - len * .75, .008, .008]], 4, C.dark, {ink: .8});
       const R = D.tailR; M.loft(i => i === 0 ? pelvis : i < tail.length ? [tail[i - 1], tail[i], .5] : tail[tail.length - 1], D.tail.map((p, i) => { const r = mix(R[0], R[1], i / (D.tail.length - 1)); return [p[0], p[1], p[2], r, r]; }), fine ? 7 : 4, C.tail);
@@ -69,14 +108,14 @@
       }
       const m = M.done(); m.cache = {}; return m;
     };
-    const out = {...S, pelvis, spine, chest, neck, head, jaw, ears, tail, legs, models: [build(true), build(false)]}; stock.set(D, out); return out;
+    const out = {...S, tongue, pelvis, spine, chest, neck, head, jaw, ears, tail, legs, models: [build(true), build(false)]}; stock.set(D, out); return out;
   }
 
   function make(D, {flat, r, floorAt, size}) {
     const S = models(D), rig = B.rigged(S, flat), at = rig.bones, settle = B.settler(rig, flat, floorAt); rig.group.scale.setScalar(size);
     const vec = p => V(p[0], p[1], p[2]), T = S.rest.map(vec);
     const legs = S.legs.map((L, i) => {
-      const pts = L.pts.map(vec), parent = L.front ? S.chest : S.pelvis, side = V(1, 0, 0), pole = V(0, 0, L.front ? -1 : 1), chain = B.chain(L.ids.map(id => at[id]), pts.map(p => p.clone().sub(T[parent])), side);
+      const pts = L.pts.map(vec), parent = L.front ? S.chest : S.pelvis, side = V(1, 0, 0), pole = D.pole ? V(L.m * D.pole[0], D.pole[1], D.pole[2] * (L.front ? -1 : 1)) : V(0, 0, L.front ? -1 : 1), chain = B.chain(L.ids.map(id => at[id]), pts.map(p => p.clone().sub(T[parent])), side);
       return {...L, i, pts, parent, chain, pole, l1: pts[0].distanceTo(pts[1]), l2: pts[1].distanceTo(pts[2]), paw: pts[3].clone().sub(pts[2]), x: pts[2].x, z: pts[2].z, phase: D.phase[i]};
     });
     const walk = B.stepper(legs, D.gait, floorAt, size, r()), tailPts = D.tail.map(vec), tailChain = B.chain(S.tail.map(i => at[i]), tailPts.map(p => p.clone().sub(T[S.pelvis])), V(1, 0, 0));
@@ -90,15 +129,16 @@
       rig.group.position.set(s.x, gy, s.z); rig.group.rotation.set(0, s.yaw, 0);
       const breath = sin(s.t * 1.7 + look), ph = dist * PI * 4, rear = g.rear || 0;
       // el tronco: al alzarse gira sobre las patas de atrás
-      at[S.pelvis].position.set(D.pelvis[0] + (g.x || 0), H + walking * H * .02 * sin(ph) + (g.y || 0), D.pelvis[2] + (g.z || 0));
+      at[S.pelvis].position.set(D.pelvis[0] + (g.x || 0), H + walking * H * (D.hop ? D.hop * abs(sin(ph / 2)) * 2 : .02 * sin(ph)) + (g.y || 0), D.pelvis[2] + (g.z || 0));
       rot(S.pelvis, pitch - rear * .42 + (g.pitch || 0), walking * .03 * sin(ph / 2), (g.roll || 0) + walking * .03 * cos(ph / 2));
       rot(S.spine, -rear * .12 + (g.arch || 0) + breath * .006, (g.bend || 0) - walking * .04 * sin(ph / 2), 0); rot(S.chest, -rear * .10, (g.bend || 0) * .6, 0);
       at[S.chest].scale.set(1 + breath * .012, 1 + breath * .016, 1);
       const idle = 1 - walking, sniff = s.acting ? 0 : idle * max(0, sin(s.t * .43 + look)), turn = s.acting ? 0 : idle * sin(s.t * .31 + look * 2) * .35;
       rot(S.neck, rear * .40 + (g.neck || 0) + sniff * .22 + walking * .05 * sin(ph + 1), turn * .5 - clamp(s.spin, -1.5, 1.5) * .1, 0); rot(S.head, rear * .18 + (g.head || 0) + sniff * .10 * (1 + .4 * sin(s.t * 9)), turn * .5 + (g.shake || 0), (g.shake || 0) * .6);
       rot(S.jaw, (g.jaw || 0) + .015 * max(0, breath));
+      if (D.tongue) { const out = clamp(g.tongue || 0); at[S.tongue].scale.set(.2 + .8 * out, .2 + .8 * out, .02 + .98 * out); }
       S.ears.forEach((id, k) => { const flick = arc(((s.t * .37 + k * .55 + look) % 3) / 3, 0, .12); rot(id, -(g.ears || 0) - flick * .35, 0, (k ? 1 : -1) * flick * .2); });
-      const sway = tailPts.map((p, i) => { const k = i / (tailPts.length - 1), q = p.clone().sub(T[S.pelvis]); q.x += sin(s.t * 1.9 - k * 3 + look) * k * k * (D.tufts ? .16 : .02) + walking * sin(ph / 2 - k * 2) * k * .06; q.y += (g.tail || 0) * k * .5; return q; }); tailChain(sway);
+      const sway = tailPts.map((p, i) => { const k = i / (tailPts.length - 1), q = p.clone().sub(T[S.pelvis]); q.x += sin(s.t * 1.9 - k * 3 + look) * k * k * (D.tufts || D.brush ? .16 : .02) + walking * sin(ph / 2 - k * 2) * k * .06; q.y += (g.tail || 0) * k * .5; return q; }); tailChain(sway);
       rig.group.updateMatrixWorld(true);
       for (const L of legs) {
         const parent = at[L.parent]; inv.copy(parent.matrixWorld).invert();
@@ -132,6 +172,18 @@
     golpe: hit(RAT), caer: fall(RAT)
   };
 
+  // el salto a morder, al tamaño de cada quien (k: 1 es la rata)
+  const leap = k => ({T: 1.05, hit: .52, at: u => { const crouch = ease(0, .30, u) * (1 - ease(.40, .52, u)), jump = ease(.38, .52, u) * (1 - ease(.66, 1, u)); return {y: (-.06 * crouch + .10 * jump) * k, z: (-.08 * crouch + .34 * jump) * k, pitch: .14 * crouch - .10 * jump, neck: .18 * crouch - .22 * jump, head: -.15 * jump, jaw: .65 * ease(.25, .42, u) * (1 - ease(.52, .6, u)), ears: .7, tail: .25 * jump}; }});
+  const WOLF_ACTS = {atacar: leap(2.1), golpe: hit(WOLF), caer: fall(WOLF)};
+  const LIZARD_ACTS = {atacar: leap(1.5), golpe: hit(LIZARD), caer: fall(LIZARD)};
+  const FROG_ACTS = {
+    atacar: {T: 1.15, hit: .52, at: u => { const back = ease(0, .30, u) * (1 - ease(.40, .52, u)), out = ease(.40, .52, u) * (1 - ease(.62, .82, u)); return {y: -.06 * back + .03 * out, z: -.08 * back + .14 * out, head: -.22 * back - .05 * out, jaw: .75 * ease(.22, .42, u) * (1 - ease(.74, .9, u)), tongue: out}; }},
+    golpe: hit(FROG), caer: fall(FROG)
+  };
+
+  B.register('wolf', {name: 'Lobo', height: 1.1, radius: .8, speed: 2.4, view: 6, actions: WOLF_ACTS, make: o => make(WOLF, o)});
+  B.register('giant-lizard', {name: 'Lagarto gigante', height: .82, radius: 1.5, speed: 1.5, view: 8, actions: LIZARD_ACTS, make: o => make(LIZARD, o)});
+  B.register('giant-frog', {name: 'Rana gigante', height: .9, radius: .75, speed: 1.4, view: 5.6, actions: FROG_ACTS, make: o => make(FROG, o)});
   B.register('giant-rat', {name: 'Rata gigante', height: .52, radius: .6, speed: 1.5, view: 4.8, actions: RAT_ACTS, make: o => make(RAT, o)});
   B.register('brown-bear', {name: 'Oso pardo', height: 1.5, radius: 1.3, speed: 2, actions: BEAR_ACTS, make: o => make(BEAR, o)});
   B.register('black-bear', {name: 'Oso negro', height: 1.02, radius: .9, speed: 2, view: 6.4, actions: BEAR_ACTS, make: o => make(BLACK, {...o, size: (o.size || 1) * .68})});

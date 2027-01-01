@@ -78,5 +78,57 @@
     caer: {T: 1.6, hit: 0, stays: true, at: (u, t) => ({limp: ease(0, .75, u), roll: .22 * ease(.3, .8, u) + .5 * sin(t * 14) * arc(u, 0, .6), pitch: .15 * ease(.5, .9, u), head: .25 * ease(.5, .9, u), jaw: .35 * ease(.5, .9, u), ears: .6, still: ease(.1, .5, u), lift: .6 * arc(u, 0, .6)})}
   };
 
+  /* ---- la estirge: bola peluda, dos ojazos, una trompa de aguja y cuatro alas. Menuda según el SRD 5.1. Diseño propio. */
+  const T = {fur: '#b8432f', dark: '#5e1f24', belly: '#e8a05c', web: '#d9728a', web2: '#a8466a', rod: '#5e1f24', eye: '#ffe14a', pupil: '#1c0f0c', beak: '#f3e3bc', leg: '#3c1a20'};
+  let tiny = null;
+  function sting() {
+    if (tiny) return tiny;
+    const S = B.skeleton(), body = S.bone('cuerpo', [0, .34, 0]), beak = S.bone('trompa', [0, .32, .17], body);
+    const wings = [1, -1].flatMap(m => [0, 1].map(k => ({m, k, id: S.bone(`ala_${m > 0 ? 'i' : 'd'}${k + 1}`, [m * .10, .43 - k * .05, .02 - k * .10], body)})));
+    const legs = []; [.08, -.02, -.12].forEach((z, i) => { for (const m of [1, -1]) legs.push({m, i, id: S.bone(`pata_${m > 0 ? 'i' : 'd'}${i + 1}`, [m * .09, .24, z], body)}); });
+    const build = fine => {
+      const M = B.builder(), n = fine ? 10 : 6;
+      M.loft(body, [[0, .33, -.24, .03, .03], [0, .33, -.18, .10, .10], [0, .34, -.05, .17, .17], [0, .35, .08, .15, .15], [0, .36, .17, .09, .09]], n, T.fur, {paint: p => p[1] < .27 ? T.belly : p[1] > .45 ? T.dark : T.fur});
+      for (const m of [1, -1]) { M.ball(body, [m * .085, .42, .15], [.075, .075, .065], fine ? 10 : 5, fine ? 5 : 2, T.eye, {ink: .7}); M.ball(body, [m * .095, .42, .212], [.028, .036, .012], 5, 2, T.pupil, {ink: 0}); }
+      M.loft(beak, [[0, .33, .15, .05, .05], [0, .30, .27, .022, .022], [0, .24, .44, .004, .004]], fine ? 7 : 4, T.beak, {paint: (p, i) => i ? T.beak : T.dark});
+      for (const W of wings) {
+        const {m, k, id} = W, long = k ? .72 : 1, y = .43 - k * .05, z = .02 - k * .10;
+        const pts = [[.10, y, z], [.34 * long, y + .02, z + .05], [.56 * long, y, z - .07], [.38 * long, y - .01, z - .12], [.36 * long, y - .01, z - .24], [.20, y - .01, z - .15]];
+        for (const [up, col] of [[.003, T.web], [-.003, T.web2]]) { const v = pts.map(([x, Y, Z]) => M.vert([m * x, Y + up, Z], col, id, 0)); for (let i = 1; i + 1 < v.length; i++) (up > 0) === (m > 0) ? M.tri(v[0], v[i], v[i + 1]) : M.tri(v[0], v[i + 1], v[i]); }
+        for (const [a, b, r] of [[0, 1, .018], [1, 2, .011], [1, 4, .007]]) M.loft(id, [[m * pts[a][0], pts[a][1], pts[a][2], r, r], [m * pts[b][0], pts[b][1], pts[b][2], r * .45, r * .45]], fine ? 5 : 3, T.rod, {ink: .5});
+      }
+      for (const L of legs) { const z = .08 - L.i * .10; M.loft(L.id, [[L.m * .09, .25, z, .022, .022], [L.m * .17, .18, z + .01, .016, .016], [L.m * .15, .09, z + .05, .004, .004]], fine ? 5 : 3, T.leg, {ink: .6}); }
+      const m = M.done(); m.cache = {}; return m;
+    };
+    return tiny = {...S, body, beak, wings, legs, models: [build(true), build(false)]};
+  }
+  function stirge({flat, r, floorAt, size}) {
+    const S = sting(), rig = B.rigged(S, flat), at = rig.bones, settle = B.settler(rig, flat, floorAt); rig.group.scale.setScalar(size);
+    const eu = new THREE.Euler(0, 0, 0, 'YXZ'), rot = (i, x, y = 0, z = 0) => at[i].quaternion.setFromEuler(eu.set(x, y, z, 'YXZ'));
+    let beat = r() * 6.28, alt = null, ground = 0, gy = null;
+    function step(dt, s) {
+      const g = s.g, limp = clamp(g.limp || 0), moving = clamp(s.v / 1.2);
+      ground += ((s.posado ? 1 : 0) - ground) * min(1, dt * 4); const air = (1 - ground) * (1 - limp) * (1 - (g.still || 0));
+      const want = s.posado ? 0 : clamp((s.techo ?? 4) - 1.4, .3, 1.1); alt = alt === null || s.jumped ? want : alt + (want - alt) * min(1, dt * 3);
+      const y0 = s.y ?? floorAt(s.x, s.z); gy = gy === null || s.jumped ? y0 : gy + (y0 - gy) * min(1, dt * 10);
+      beat += dt * (24 + 6 * moving);
+      const bob = .06 * sin(s.t * 4.1) * air;
+      rig.group.position.set(s.x, gy + (alt + bob) * (1 - ease(0, .8, limp)) + (g.y || 0), s.z); rig.group.rotation.set(0, s.yaw, 0);
+      at[S.body].position.set(g.x || 0, .34, g.z || 0);
+      rot(S.body, .15 * moving * air + (g.pitch || 0), .06 * sin(s.t * 2.3) * air, (g.roll || 0) + .06 * sin(s.t * 3.3) * air);
+      rot(S.beak, (g.beak || 0) + .05 * sin(s.t * 5) * (1 - limp));
+      for (const W of S.wings) rot(W.id, 0, W.m * (.15 + W.k * .25 + ground * .9), W.m * (air * (.75 * sin(beat - W.k * 1.4) + .15) - ground * .1 - limp * .35));
+      for (const L of S.legs) rot(L.id, .25 * sin(s.t * 6 + L.i * 2 + L.m) * (1 - limp) * (1 - ground) - (g.grab || 0) * .7, 0, L.m * ((g.grab || 0) * .4 + limp * .5 + ground * .15));
+      settle(dt, s.acting || s.posado ? {...s, acting: true} : s, s.down ? limp : s.posado ? 1 : 0);
+    }
+    return {node: rig.node, group: rig.group, rig, step, dispose: rig.dispose, tris: S.models.map(m => m.tris)};
+  }
+  const STIRGE_ACTS = {
+    atacar: {T: .95, hit: .55, at: u => { const back = ease(0, .32, u) * (1 - ease(.40, .55, u)), dive = ease(.40, .55, u) * (1 - ease(.72, 1, u)); return {z: -.15 * back + .55 * dive, y: .18 * back - .22 * dive, pitch: -.35 * back + .45 * dive, beak: -.25 * back - .30 * dive, grab: dive}; }},
+    golpe: {T: .65, hit: 0, at: (u, t) => { const k = arc(u, 0, .9); return {z: -.28 * k, y: -.12 * k, roll: .9 * sin(t * 20) * (1 - u), pitch: -.4 * k}; }},
+    caer: {T: 1.4, hit: 0, stays: true, at: (u, t) => ({limp: ease(0, .75, u), roll: PI * ease(.25, .8, u) + .4 * sin(t * 18) * arc(u, 0, .5), still: ease(0, .4, u), grab: .8 * ease(.5, 1, u)})}
+  };
+
+  B.register('stirge', {name: 'Estirge', height: .7, radius: .55, speed: 2.5, view: 3.9, look: .75, actions: STIRGE_ACTS, make: stirge});
   B.register('giant-bat', {name: 'Murciélago gigante', height: 1.2, radius: 1.4, speed: 3, view: 8, look: 1.45, actions: ACTIONS, make});
 });

@@ -16,6 +16,9 @@
     skin: '#4a3142', dark: '#2a1c28', leg: '#55364a', band: '#c79a62', mark: '#d4763a', eye: '#ff9d2e', fang: '#eadfc4'
   };
 
+  // Araña lobo: Mediana, más baja, parda y peluda, con dos ojazos.
+  const HUNTER = {...GIANT, skin: '#8a5a30', dark: '#33221a', leg: '#6e4526', band: '#e9b458', mark: '#f2cf7a', eye: '#a6f23c', fang: '#fff0cc', huge: true, fuzz: true};
+
   // Las dos mallas (cerca y lejos) se hacen una sola vez y las comparten todas.
   const stock = new Map();
   function models(D) {
@@ -38,13 +41,13 @@
       fangs.forEach((id, k) => { const m = k ? -1 : 1; M.loft(id, [[m * .11, .64, .46, .10, .10], [m * .12, .58, .60, .095, .095], [m * .11, .45, .66, .06, .06]], ln, D.dark); M.loft(id, [[m * .11, .46, .66, .038, .038], [m * .09, .34, .67, .022, .022], [m * .05, .27, .62, .004, .004]], fine ? 5 : 3, D.fang, {ink: .5}); });
       palps.forEach((id, k) => { const m = k ? -1 : 1; M.loft(id, [[m * .19, .58, .46, .055, .055], [m * .30, .60, .66, .06, .06], [m * .30, .44, .80, .05, .05], [m * .27, .32, .84, .018, .018]], ln, D.leg, {paint: (p, i) => i === 2 ? D.band : D.leg}); });
       // ocho ojos: dos grandes al frente y seis chicos alrededor
-      for (const m of [1, -1]) for (const [x, y, z, s] of [[.07, .745, .525, .058], [.17, .735, .475, .036], [.075, .825, .455, .032], [.19, .80, .40, .028]]) { if (!fine && s < .04) continue; M.ball(torax, [m * x, y, z], [s, s, s], fine ? 7 : 4, fine ? 4 : 2, D.eye, {ink: .6}); if (fine && s > .04) M.ball(torax, [m * x - .018, y + .022, z + s * .86], [.014, .014, .012], 4, 2, '#fff2d8', {ink: 0}); }
+      for (const m of [1, -1]) for (const [x, y, z, s] of [D.huge ? [.095, .77, .52, .095] : [.07, .745, .525, .058], [.17, .735, .475, .036], [.075, .825, .455, .032], [.19, .80, .40, .028]]) { if (!fine && s < .04) continue; M.ball(torax, [m * x, y, z], [s, s, s], fine ? 7 : 4, fine ? 4 : 2, D.eye, {ink: .6}); if (fine && s > .04) M.ball(torax, [m * x - .018, y + .022, z + s * .86], [.014, .014, .012], 4, 2, '#fff2d8', {ink: 0}); }
       for (const L of legs) {
         const h = L.hip, k = L.knee, a = L.ankle, f = L.foot, at = (p, q, t, w, c) => [mix(p.x, q.x, t), mix(p.y, q.y, t), mix(p.z, q.z, t), w, w, c], lg = D.leg, bd = D.band, [i0, i1, i2] = L.ids;
         M.loft(i0, [at(h, k, 0, .085), at(h, k, .18, .11), at(h, k, .55, .072), at(h, k, .88, .070), at(h, k, 1.03, .082)], ln, lg, {paint: (p, i) => i >= 3 ? bd : lg});
         M.loft(i1, [at(k, a, -.03, .080), at(k, a, .14, .070), at(k, a, .50, .050), at(k, a, .86, .043), at(k, a, 1.03, .050)], ln, lg, {paint: (p, i) => i === 1 ? D.dark : i >= 3 ? bd : lg});
         M.loft(i2, [at(a, f, -.04, .048), at(a, f, .45, .032), at(a, f, 1, D.tip * .8)], ln, D.dark);
-        if (fine) { const t = V().subVectors(k, h).normalize(); for (const u of [.40, .66]) { const p = V().lerpVectors(h, k, u); M.loft(i0, [[p.x, p.y + .05, p.z, .016, .016], [p.x + t.x * .07, p.y + .15, p.z + t.z * .07, .002, .002]], 3, D.dark, {ink: 0}); } }
+        if (fine) { const t = V().subVectors(k, h).normalize(); for (const u of D.fuzz ? [.25, .40, .54, .68, .82] : [.40, .66]) { const p = V().lerpVectors(h, k, u); M.loft(i0, [[p.x, p.y + .05, p.z, .016, .016], [p.x + t.x * .07, p.y + .15, p.z + t.z * .07, .002, .002]], 3, D.dark, {ink: 0}); } }
       }
       const m = M.done(); m.cache = {}; return m;
     };
@@ -136,5 +139,6 @@
     caer: {T: 1.8, hit: 0, stays: true, at: (u, t) => { const hurt = arc(u, 0, .35), over = ease(.18, .62, u); return {roll: PI * over + .06 * sin(t * 30) * hurt, y: .25 * arc(u, .18, .62) - .10 * hurt, pitch: -.25 * hurt, curl: ease(.25, .85, u), twitch: arc(u, .45, 1), claws: .5 * hurt, fang: .35 * ease(.3, .7, u), tail: .22 * over}; }}
   };
 
+  B.register('giant-wolf-spider', {name: 'Araña lobo gigante', height: .68, radius: .8, speed: 2.4, view: 5.2, actions: ACTIONS, make: o => make(HUNTER, {...o, size: (o.size || 1) * .58})});
   B.register('giant-spider', {name: 'Araña gigante', height: 1.18, radius: 1.3, actions: ACTIONS, make: o => make(GIANT, o)});
 });
