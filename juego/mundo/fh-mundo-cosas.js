@@ -145,7 +145,7 @@
   const vat = (tint = '#ffffff') => [lathe([[.20, 0, 'barro'], [.31, .14], [.355, .36], [.31, .60], [.255, .67], [.285, .72, 'corcho'], [.285, .735, 'barro'], [.245, .735], [.235, .66, 'cuero'], [.25, .12], [0, .12]], {n: 13, turns: 2, tint, ink: [0, 6]})];
   const at = o => ({x: o.x, y: o.y || 0, z: o.z, yaw: o.yaw || 0}), here = o => 'k' + Math.round(o.x * 10) + '·' + Math.round(o.z * 10);
   // Lo chico y lo blando no estorba: se pasa por encima o entre las hojas, sin chocar.
-  const LOOSE = ['costal', 'cubeta', 'vasija', 'canasta', 'arbusto'];
+  const LOOSE = ['brazada', 'costal', 'cubeta', 'vasija', 'canasta', 'arbusto'];
   // Caballo de tiro y carro de abasto. Pie de modelo en y=0, cabeza hacia +z.
   // Piezas visibles de bajo polígono; colisión simple separada, igual que el resto del catálogo.
   // Malla de anillos: mantiene volumen y silueta con pocas facetas.
@@ -468,7 +468,7 @@
     const board=(w,h,d,at)=>{const b=F.box(...at,w,h,d,0,{ghost:true,tint:'#ffffff'});return skin(F.solid(b.faces.filter((f,i)=>b.planes[i][1]>-.8 && (Math.abs(w-d)<.1||Math.abs(b.planes[i][w<d?2:0])<.8)),{ghost:true,tint:'#ffffff'}),'caja');};
     const p=[F.box(0,.25,0,1.68,1.30,2.65,0,{mat:'tabla',hidden:true}),slab(1.68,.13,2.65,'caja',{at:[0,.72,0]}),board(1.68,.52,.08,[0,.85,-1.28]),board(1.68,.36,.08,[0,.85,1.28])];
     for(const x of [-.82,.82]){
-      p.push(board(.08,.52,2.65,[x,.85,0]),stick([x,.71,1.13],[x*.40,.99,3.0],.095));
+      p.push(board(.08,.52,2.65,[x,.85,0]),stick([x,.71,1.13],o.detail?[x*.49,1.10,3.44]:[x*.40,.99,3.0],.095));
       for(const z of [-.91,.91]){
         const X=x*1.20,Y=.52,r=.50;
         // Una llanta de ocho lados con agujero real y cuatro radios.
@@ -494,12 +494,9 @@
     if(o.loaded!==false)p.push(...wagonCargo());
     if(o.horse!==false){
       p.push(...put(o.detail?detailedHorse(o.horseTint,rig,3.12,o.detail!=='medium'):draftHorse(o.horseTint,rig),{z:3.12}));
-      p.push(stick([-.39,1.01,2.75],[.39,1.01,2.75],.10,'cuero',{tint:'#4a3325'}));
-      if(o.detail)for(const side of [-1,1]){
-        // Tirantes de cuero: conectan el tiro al petral, no flotan junto al cuerpo.
-        p.push(stick([side*.39,1.01,2.75],[side*.30,1.30,3.67],.045,'cuero',{tint:'#4a3325',ink:false}));
-        p.push(stick([side*.30,1.30,3.67],[side*.19,1.63,3.79],.06,'cuero',{tint:'#4a3325',ink:false}));
-      }
+      // Las varas pasan a los lados del caballo y se amarran a las argollas de su collera (TiroL y TiroR del GLB).
+      if(o.detail)for(const side of [-1,1])p.push(stick([side*.40,1.10,3.42],[side*.34,1.21,3.60],.045,'cuero',{tint:'#4a3325',ink:false}));
+      else p.push(stick([-.39,1.01,2.75],[.39,1.01,2.75],.10,'cuero',{tint:'#4a3325'}));
     }
     return p;
   }
@@ -554,6 +551,7 @@
     arbusto: o => put([...bush(o.r, o.h, o.flor, o.tint)], at(o)),
     banco: o => { const w = o.w || 1.5, c = o.tint || '#4f9aa6', leg = m => slab(.11, .38, .38, 'mango', {at: [m * (w / 2 - .16), 0, -.01], tint: '#c9b48c'}), slat = (y, z, d, t) => slab(w, .05, d, 'pintada', {at: [0, y, z], tint: t}); return put([F.box(0, 0, 0, w, .45, .38, 0, {mat: 'tabla', hidden: true}), leg(-1), leg(1), slat(.40, .10, .17, c), slat(.40, -.09, .17, mix(c, .93)), ...[-1, 1].map(m => slab(.09, .52, .07, 'mango', {at: [m * (w / 2 - .16), .4, -.235], tint: '#c9b48c'})), ...[0, 1].map(i => slab(w, .17, .045, 'pintada', {at: [0, .54 + i * .21, -.19], tint: mix(c, 1 - i * .06)}))], at(o)); },
     heno: o => { const r = o.r || .9; return put([F.post(0, 0, 0, r * .8, r * .7, {mat: 'paja', hidden: true}, 8), lathe([[r, 0, 'heno'], [r * .92, r * .4], [r * .6, r * .85], [r * .2, r * 1.06], [0, r * 1.08]], {n: 11, turns: 3})], at(o)); },
+    brazada: o => put([lathe([[.44, 0, 'heno'], [.38, .07], [.24, .15], [.08, .20], [0, .205]], {n: 9, turns: 2})], at(o)),
     paca: o => put([slab(.95, .5, .55, 'heno', {ghost: false}), ...[-.25, .25].map(k => slab(.04, .51, .56, 'soga', {at: [k, .003, 0], ink: false}))], at(o)),
     lena: o => { const out = [F.box(0, 0, 0, 1.3, .6, .5, 0, {mat: 'corteza', hidden: true})]; for (let j = 0; j < 3; j++) for (let i = 0; i < 6 - j; i++) out.push(...put(log(.5, .1, (i + j) % 2 ? '#ffffff' : '#e6d2bb'), {x: (i - (5 - j) / 2) * .205, y: j * .175})); return put(out, at(o)); },
     tocon: o => put([F.post(0, 0, 0, .27, .46, {mat: 'corteza', hidden: true}, 8), lathe([[.32, 0, 'mango'], [.26, .12], [.26, .46, 'corte'], [0, .46]], {n: 9, turns: 2, tint: '#a98d74', ink: [0, 2]}), ...(o.solo ? [] : put(log(.3, .085), {y: .46, tip: PI / 2, z: 0}).length ? [lathe([[.085, .46, 'mango'], [.085, .74, 'corte'], [0, .74]], {n: 7, turns: 1, ink: [0, 1]})] : [])], at(o)),

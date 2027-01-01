@@ -76,7 +76,7 @@
     if (mode === 'ladder') { let best = null, k = 1.6; for (const l of space.ladders || []) { const d = hypot(l.at[0] - s.pos[0], l.at[1] - s.pos[2]); if (d < k && s.pos[1] > l.y0 - 1 && s.pos[1] < l.y1 + 1) { best = l; k = d; } } if (best) w.ladder = best; else mode = 'climb'; }
     w.pos = [...s.pos]; w.yaw = s.yaw; w.lift = 0; w.mode = mode; w.speed = s.speed; w.floor = floor; w.vel = [f[0] * s.speed, mode === 'air' ? s.rise : 0, f[2] * s.speed]; w.crouch = s.crouch; w.prone = s.prone; w.lying = s.prone > .5; w.slim = s.slim; w.draw = w.armed ? s.draw : 0; w.drawn = w.draw > .5; w.script = null; w.task = null;
     w.rest = mode === 'rest' ? {...s.rest, a: undefined} : null; if (mode === 'climb' || mode === 'hang' || mode === 'ladder') { w.wall = {n: [-f[0], 0, -f[2]]}; w.move = [0, s.rise]; w.armful = w.height * .3; w.beat = (w.beat || 0) + abs(s.rise) * dt / w.armful; }
-    if (mode === 'mounted') { const r = s.ride; w.drawn = false; w.draw = 0; w.floor = {y: horse.y, n: [0, 1, 0], s: null}; w.mount = {blend: r.k, seatY: r.pos[1] + seat.y, seatZ: seat.z, horseScale: seat.scale, horseY: r.pos[1], center: [horse.x, horse.z], yaw: horse.yaw, gait: r.gait, speed: s.speed, reversing: r.back, phase: 'montado', side: r.side}; } else delete w.mount;
+    if (mode === 'mounted') { const r = s.ride; w.drawn = false; w.draw = 0; w.floor = {y: horse.y, n: [0, 1, 0], s: null}; w.mount = {blend: r.k, seatY: r.pos[1] + seat.y, seatZ: seat.z, horseScale: seat.scale, horseY: r.pos[1], center: [horse.x, horse.z], yaw: horse.yaw, gait: r.gait, speed: s.speed, reversing: r.back, phase: 'montado', side: r.side, saddle: seat.saddle, rise: seat.rise}; } else delete w.mount;
     return w;
   }
 

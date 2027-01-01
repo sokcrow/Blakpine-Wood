@@ -237,37 +237,49 @@
  // El GLB de Codex se carga como mejora opcional, nunca como requisito
  // para abrir el mundo. En vista sencilla se deforma la misma malla en CPU.
  const horseURL=typeof document!=='undefined' && document.currentScript?.src
-   ? new URL('../../forest-horror/biblioteca/modelos_glb/caballo.glb',document.currentScript.src).href : null;
- // Dimensiones en metros: GLB 2.126 m de oreja, escala uniforme .96
- // (2.041 m); la malla auxiliar y aparejo, a .86 de su tamaño anterior.
+   ? new URL('../../forest-horror/biblioteca/modelos_glb/caballo.glb?v=20270101b',document.currentScript.src).href : null;
+ // Dimensiones en metros del GLB (tools/caballo/esculpir.py): 2.18 m de oreja, escala uniforme .96;
+ // la malla de respaldo y su aparejo, a .86. El de la carreta va a escala 1: es de tiro, un poco más grande.
  const HORSE_RIG_SCALE=.86,GLB_SCALE=.96;
+ // Metros por ciclo, cuánto dura el apoyo, cuánto se levanta el casco y cuándo pisa cada pata.
  const GLB_GAITS=[
-   {meters:.96*GLB_SCALE,stance:.62,lift:.115,starts:[.25,.75,0,.50]},
-   {meters:1.76*GLB_SCALE,stance:.47,lift:.19,starts:[0,.50,.50,0]},
-   {meters:2.93*GLB_SCALE,stance:.31,lift:.30,starts:[.34,.53,0,.14]}
+   {meters:1.58*GLB_SCALE,stance:.61,lift:.070,starts:[.25,.75,0,.50],far:.12},
+   {meters:2.15*GLB_SCALE,stance:.43,lift:.115,starts:[0,.50,.50,0],far:.22},
+   {meters:3.70*GLB_SCALE,stance:.26,lift:.210,starts:[.36,.51,0,.14],far:.46}
  ];
  function glbFootPhase(index,state,i){
    const d=GLB_GAITS[i],u=((state.distance/d.meters-d.starts[index])%1+1)%1,half=d.meters*d.stance*.5;
-   if(u<d.stance)return {z:half-d.meters*u,lift:0,pitch:0,stance:true};
+   if(u<d.stance)return {z:half-d.meters*u,lift:0,pitch:0,stance:true,late:u/d.stance};
    const t=(u-d.stance)/(1-d.stance),smooth=t*t*(3-2*t);
-   return {z:-half+2*half*smooth,lift:d.lift*sin(PI*t)**2,pitch:(state.reverse?-1:1)*.42*sin(2*PI*t)*sin(PI*t),stance:false};
+   // El casco no va y viene como pistón: sale hacia atrás, se recoge, se estira adelante y ya viene de regreso cuando pisa.
+   const far=state.reverse?0:d.meters*(1-d.stance)*d.far*(index<2?t>.5?1.3:.8:1)*t*(1-t)*(1-2*t);
+   return {z:-half+2*half*smooth-far,lift:d.lift*sin(PI*t**(index<2?1.12:.80))**2*(index<2?1:.8),pitch:(state.reverse?.35:.95+.5*d.far)*sin(PI*Math.min(1,t*1.12))**2*(1-.7*t),stance:false,late:t<.5?1:0};
+ }
+ // Una pata son tres tramos en el plano del caballo, en (y,z). Se doblan juntos, cada articulación hacia
+ // su lado, hasta dar la distancia; luego todo apunta al pie. Devuelve el giro de cada tramo.
+ const turned2=(a,v)=>{const c=Math.cos(a),s=sin(a);return [v[0]*c-v[1]*s,v[0]*s+v[1]*c];};
+ function legAngles(seg,front,y,z,x=0){
+   const k1=front?-.75:1,k2=front?.95:-.15,d=hypot(y,z,x);let lo=front?0:-.42,hi=front?1.7:1.15,ey=0,ez=0,m=0;
+   for(let i=0;i<15;i++){m=(lo+hi)/2;const b=turned2(k1*m,seg[1]),c=turned2(k2*m,seg[2]);ey=seg[0][0]+b[0]+c[0];ez=seg[0][1]+b[1]+c[1];if(hypot(ey,ez)>d)lo=m;else hi=m;}
+   const t=atan2(z,y)-atan2(ez,ey);return [t,t+k1*m,t+k2*m];
  }
  function makeGLBFeet(rig,scene,skinned){
    const V=()=>new THREE.Vector3(),Q=()=>new THREE.Quaternion(),M=()=>new THREE.Matrix4();
-   const root=rig.node,bones=skinned[0].skeleton.bones,by=new Map(bones.map(b=>[b.name,b])), origin=by.get('Root');
+   const root=rig.node,bones=skinned[0].skeleton.bones,by=new Map(bones.map(b=>[b.name,b])),origin=by.get('Root'),home=origin?.position.clone();
    root.updateMatrixWorld(true);
-   const rootQ=root.getWorldQuaternion(Q()),invRoot=rootQ.clone().invert(),up=new THREE.Vector3(0,1,0),axes=[
+   const rootQ=root.getWorldQuaternion(Q()),invRoot=rootQ.clone().invert(),up=new THREE.Vector3(0,1,0),X=new THREE.Vector3(1,0,0),axes=[
      ['ShoulderL','ForearmL','CarpusL','ForeHoofL'],['ShoulderR','ForearmR','CarpusR','ForeHoofR'],
      ['ThighL','ShinL','HockL','HindHoofL'],['ThighR','ShinR','HockR','HindHoofR']
    ];
+   const local=b=>root.worldToLocal(b.getWorldPosition(V()));
    const feet=axes.map((names,index)=>{
      const chain=names.map(n=>by.get(n));if(chain.some(b=>!b))throw Error('Esqueleto del caballo incompleto: '+names.join('/'));
      const foot=chain[3],pos=foot.getWorldPosition(V()),vertices=[];
-     // La suela real del GLB: no confundir el pivote (0.189 m) con el suelo.
+     // La suela real del GLB: no confundir la articulación (0.205 m) con el suelo.
      for(const n of skinned){
        const g=n.geometry.attributes,a=g.position,j=g.skinIndex,w=g.skinWeight;if(!j||!w)continue;
        for(let i=0;i<a.count;i++){
-         let total=0;for(let k=0;k<4;k++)if(n.skeleton.bones[j.array[i*4+k]]===foot)total+=w.array[i*4+k];
+         let total=0;for(let k=0;k<4;k++)if(n.skeleton.bones[j.getComponent?.(i,k)??j.array[i*4+k]]===foot)total+=[w.getX(i),w.getY(i),w.getZ(i),w.getW(i)][k]/(w.normalized?255:1);
          if(total<.80)continue;
          const v=V().fromBufferAttribute(a,i).applyMatrix4(n.matrixWorld);
          if(v.y<pos.y)vertices.push(v);
@@ -275,61 +287,83 @@
      }
      const minY=Math.min(...vertices.map(v=>v.y));if(!Number.isFinite(minY))throw Error('Suela sin geometría: '+foot.name);
      const soleVertices=vertices.filter(v=>v.y<=minY+.005),sole=soleVertices.reduce((v,p)=>v.add(p),V()).multiplyScalar(1/soleVertices.length);
-     const lengths=chain.slice(0,3).map((b,i)=>b.getWorldPosition(V()).distanceTo(chain[i+1].getWorldPosition(V())));
-     return {index,chain,foot,lengths,span:lengths.reduce((a,b)=>a+b,0),soleLocal:foot.worldToLocal(sole.clone()),soleRig:root.worldToLocal(sole.clone()),
-       restQ:invRoot.clone().multiply(foot.getWorldQuaternion(Q())),target:V(),sole:V(),normal:up.clone(),q:Q(),stance:true};
+     const at=chain.map(local),seg=[0,1,2].map(i=>[at[i+1].y-at[i].y,at[i+1].z-at[i].z]),half=chain.slice(0,3).map(b=>invRoot.clone().multiply(b.getWorldQuaternion(Q())));
+     const lengths=seg.map(s=>hypot(...s)*root.getWorldScale(V()).y);
+     return {index,front:index<2,chain,foot,seg,half,lengths,span:lengths.reduce((a,b)=>a+b,0),soleLocal:foot.worldToLocal(sole.clone()),soleRig:root.worldToLocal(sole.clone()),
+       restQ:invRoot.clone().multiply(foot.getWorldQuaternion(Q())),restAt:chain[0].position.clone(),home:at[3],plant:null,air:0,from:V(),clipAt:V(),clipQ:Q(),slip:V(),target:V(),sole:V(),normal:up.clone(),q:Q(),stance:true};
    });
    const anchors=['Spine','Head'].map((name,i)=>{const b=by.get(name),aux=rig.armature.bones.find(q=>q.id===(i?'cabeza':'lumbar'));
      return {b,aux,rest:M().copy(root.matrixWorld).invert().multiply(b.matrixWorld).invert()};});
    const setWorldQ=(b,q)=>{b.quaternion.copy(b.parent.getWorldQuaternion(Q()).invert().multiply(q));b.updateMatrixWorld(true);};
    const point=(b)=>b.getWorldPosition(V());
-   // FABRIK de tres segmentos desde la pose dibujada en el GLB: conserva
-   // longitudes, respeta el pliegue del carpo/corvejón y termina en la pezuña.
-   function solve(f){
-     const chain=f.chain,p=chain.map(point),base=p[0].clone();
-     if(base.distanceTo(f.target)>=f.span-.0001){
-       const d=f.target.clone().sub(base).normalize();for(let i=1;i<4;i++)p[i].copy(p[i-1]).addScaledVector(d,f.lengths[i-1]);
-     }else{
-       for(let it=0;it<22;it++){
-         p[3].copy(f.target);for(let i=2;i>=0;i--)p[i].copy(p[i+1].clone().addScaledVector(p[i].clone().sub(p[i+1]).normalize(),f.lengths[i]));
-         p[0].copy(base);for(let i=1;i<4;i++)p[i].copy(p[i-1].clone().addScaledVector(p[i].clone().sub(p[i-1]).normalize(),f.lengths[i-1]));
-         if(p[3].distanceToSquared(f.target)<1e-8)break;
-       }
-     }
-     for(let i=0;i<3;i++){
-       const b=chain[i],cur=point(chain[i+1]).sub(point(b)).normalize(),aim=p[i+1].clone().sub(p[i]).normalize();
-       setWorldQ(b,Q().setFromUnitVectors(cur,aim).multiply(b.getWorldQuaternion(Q())));
-     }
-     // La orientación no depende de la última articulación: en apoyo la
-     // cara inferior es tangente al terreno, en vuelo puede flexionarse.
+   function solve(f,yaw){
+     const a=local(f.chain[0]),t=root.worldToLocal(f.target.clone()),turn=legAngles(f.seg,f.front,t.y-a.y,t.z-a.z,t.x-a.x);
+     for(let i=0;i<3;i++)setWorldQ(f.chain[i],yaw.clone().multiply(Q().setFromAxisAngle(X,turn[i])).multiply(f.half[i]));
+     // Lo que falte de costado (piso ladeado) se corrige girando la pata entera, sin estirarla.
+     const top=f.chain[0],p=point(top),cur=point(f.foot).sub(p).normalize(),aim=f.target.clone().sub(p).normalize();
+     setWorldQ(top,Q().setFromUnitVectors(cur,aim).multiply(top.getWorldQuaternion(Q())));
+     // En apoyo la suela es tangente al terreno; en vuelo el casco se dobla hacia atrás.
      setWorldQ(f.foot,f.q);
      f.actual=f.foot.localToWorld(f.soleLocal.clone());f.error=f.actual.distanceTo(f.sole);
    }
-   function step(state,speed){
-     root.updateMatrixWorld(true);
-     const yaw=root.getWorldQuaternion(Q()),forward=new THREE.Vector3(0,0,1).applyQuaternion(yaw),right=new THREE.Vector3(1,0,0).applyQuaternion(yaw);
+   let wasStill=null,sunk=0;
+   // add(k): lo que el caballo agrega a la animación (mirar, orejas, aliento, peso al frenar); va antes de acomodar las patas.
+   function step(state,speed,dt=0,add=null,pace=1,calm=1){
+     origin.position.copy(home);for(const f of feet)f.chain[0].position.copy(f.restAt);root.updateMatrixWorld(true);
+     const yaw=root.getWorldQuaternion(Q()),inv=yaw.clone().invert(),forward=new THREE.Vector3(0,0,1).applyQuaternion(yaw),right=new THREE.Vector3(1,0,0).applyQuaternion(yaw);
      const g=state.reverse?0:mixGait(state),i=Math.min(1,Math.floor(g)),blend=g-i,halt=speed<.05,stride=halt?0:state.stride;
+     if(halt)for(const f of feet){f.clipAt.copy(local(f.foot)).sub(f.home);f.clipQ.copy(inv).multiply(f.foot.getWorldQuaternion(Q()));if(calm<1){f.clipAt.multiplyScalar(calm*calm);f.clipQ.slerp(f.restQ,1-calm*calm);}}
+     add?.();root.updateMatrixWorld(true);
+     // Un casco que pisa se queda donde pisó, aunque el cuerpo avance, gire o frene. Lo que se haya corrido
+     // respecto a la marcha se corrige en el aire, y si ya no alcanza da un paso extra.
+     if(wasStill!==halt){for(const f of feet)if(f.plant===null||wasStill===null)f.plant=null;else{if(halt)f.plant=f.sole.clone();f.off=null;f.fresh=!halt;}wasStill=halt;}
+     const busy=feet.filter(f=>f.air>0),hurry=Math.min(1.7,1+Math.abs(rig.drive.turn||0)*.5);let next=null,far=.055;
      for(const f of feet){
-       const a=glbFootPhase(f.index,state,i),b=glbFootPhase(f.index,state,i+1);
-       const z=(a.z+(b.z-a.z)*blend)*stride,lift=(a.lift+(b.lift-a.lift)*blend)*stride,pitch=(a.pitch+(b.pitch-a.pitch)*blend)*stride;
-       f.stance=halt||(blend<.001?a.stance:blend>.999?b.stance:a.stance&&b.stance);
-       f.sole.copy(root.localToWorld(f.soleRig.clone())).addScaledVector(forward,z);
+       let lift=0,pitch=0;
+       if(halt){
+         const lead=(rig.drive.turn||0)*.16,out=f.soleRig.clone().applyAxisAngle(up,lead),aim=root.localToWorld(out).addScaledVector(forward,f.clipAt.z*root.scale.z),up_=Math.max(0,f.clipAt.y*root.scale.y);f.acts=up_>.012;
+         if(!f.plant||f.plant.distanceTo(aim)>1.1){f.plant=aim.clone();f.air=0;}
+         if(f.acts&&!f.air)f.plant.lerp(aim,Math.min(1,dt*14));
+         if(f.air>0){f.air=Math.min(1,f.air+dt*hurry/.32);const t=f.air,e=t*t*(3-2*t),d=f.from.distanceTo(aim);f.plant.lerpVectors(f.from,aim,e);lift=(.035+.16*Math.min(.5,d))*sin(PI*t);pitch=.5*sin(PI*t)*(1-t);if(t>=1)f.air=0;}
+         else{const d=hypot(f.plant.x-aim.x,f.plant.z-aim.z);if(!f.acts&&d>far&&!busy.some(o=>o.front===f.front||(o.index%2)===(f.index%2))){far=d;next=f;}}
+         f.sole.copy(f.plant);f.stance=!f.air&&!f.acts;lift+=f.acts?up_:0;
+       }else{
+         const a=glbFootPhase(f.index,state,i),b=glbFootPhase(f.index,state,i+1);
+         const z=(a.z+(b.z-a.z)*blend)*pace;lift=(a.lift+(b.lift-a.lift)*blend)*Math.max(.6,stride);pitch=(a.pitch+(b.pitch-a.pitch)*blend)*Math.max(.6,stride);
+         const on=blend<.001?a.stance:blend>.999?b.stance:a.stance&&b.stance,reach=GLB_GAITS[i].meters*GLB_GAITS[i].stance*.5*pace+.05+speed*dt*1.3;
+         // En curva, pisa donde va a estar el cuerpo y no donde está: así la pata no se abre ni se cruza.
+         const bend=clamp((rig.drive.turn||0)*z/Math.max(.5,speed),-.40,.40)*(state.reverse?-1:1),aim=root.localToWorld(f.soleRig.clone().applyAxisAngle(up,bend)).addScaledVector(forward,z).addScaledVector(right,z*bend*.5);f.acts=false;f.late=(a.late||0)+((b.late||0)-(a.late||0))*blend;
+         if(f.plant===null){f.plant=aim.clone();f.air=0;}if(!f.off)f.off=f.plant.clone().sub(aim).setY(0);if(f.fresh){f.fresh=false;if(!on&&!f.air){f.air=.001;f.from.copy(f.plant);}}
+         if(f.air>0){f.air=Math.min(1,f.air+dt/.27);const t=f.air,e=t*t*(3-2*t);f.sole.lerpVectors(f.from,aim,e);lift=lift*e+.07*sin(PI*t)*(1-e*.6);pitch*=e;f.stance=false;if(t>=1)f.air=0;f.plant.copy(f.sole);f.off=V();}
+         else if(on){
+           f.sole.copy(f.plant);f.off=f.plant.clone().sub(aim).setY(0);f.stance=true;
+           const d=f.sole.clone().sub(root.localToWorld(f.soleRig.clone())),w=Math.abs(d.dot(right)),l=d.dot(forward)*(state.reverse?-1:1);if(l<-reach||l>reach+.1||w>.19){f.air=.001;f.from.copy(f.plant);}
+         }else{
+           f.off.multiplyScalar(Math.exp(-dt*9));f.sole.copy(aim).add(f.off);lift+=Math.min(.07,f.off.length()*.3);f.stance=false;f.plant.copy(f.sole);
+         }
+       }
        const ground=rig.floorAt?.(f.sole.x,f.sole.z);
        const y=Number.isFinite(ground?.y)?ground.y:root.getWorldPosition(V()).y;
        f.normal.fromArray(ground?.n||[0,1,0]).normalize();
-       f.sole.y=y+lift;
-       f.q.copy(Q().setFromUnitVectors(up,f.normal)).multiply(yaw).multiply(f.restQ);
-       if(!f.stance)f.q.premultiply(Q().setFromAxisAngle(right,pitch));
-       const footScale=f.foot.getWorldScale(V());f.target.copy(f.sole).sub(f.soleLocal.clone().multiply(footScale).applyQuaternion(f.q));
+       f.sole.y=y+lift;f.high=lift;f.groundY=y;f.plant.y=y;
+       f.q.copy(Q().setFromUnitVectors(up,f.normal)).multiply(yaw).multiply(halt?f.clipQ:f.restQ);
+       f.tip=(f.tip||0)+(pitch-(f.tip||0))*(f.stance&&!halt?1:Math.min(1,dt*20));if(Math.abs(f.tip)>.001)f.q.premultiply(Q().setFromAxisAngle(right,f.tip));
+       const footScale=f.foot.getWorldScale(V()),off=f.soleLocal.clone().multiply(footScale).applyQuaternion(halt&&f.acts?Q().setFromUnitVectors(up,f.normal).multiply(yaw).multiply(f.restQ):f.q);f.target.copy(f.sole).sub(off);
+       // La paleta acompaña a la mano: adelanta el hombro sin estirar huesos.
+       if(f.front){const z=f.sole.clone().sub(root.localToWorld(f.soleRig.clone())).dot(forward),p=point(f.chain[0]).addScaledVector(forward,z*.20);p.y-=Math.abs(z)*.05;f.chain[0].position.copy(f.chain[0].parent.worldToLocal(p));f.chain[0].updateMatrixWorld(true);}
      }
-     // No estirar huesos. Durante el apoyo baja el tronco lo estrictamente
-     // necesario para que una pata adelantada/atrasada alcance el suelo.
-     let down=0;
-     for(const f of feet){const d=point(f.chain[0]).sub(f.target),horizontal=Math.hypot(d.x,d.z),r=f.span-.009;
-       if(d.y>0&&horizontal<r)down=Math.max(down,d.y-Math.sqrt(r*r-horizontal*horizontal));
+     if(next&&busy.length<(far>.11?2:1)){next.air=.001;next.from.copy(next.plant);}
+     // Durante el apoyo baja el tronco lo necesario para que la pata alcance el suelo. La que va en el aire pesa menos entre más
+     // alta va, y la que ya se va despega en vez de jalarlo: así el cuerpo llega y se va parejo, sin dar tirones cada vez que pisa o despega un casco.
+     let need=0;
+     for(const f of feet){const d=point(f.chain[0]).sub(f.target),horizontal=hypot(d.x,d.z),r=f.span*(f.front?.988:.955),t=clamp(f.high/.11,0,1),e=clamp((.96-(f.late||0))/.26,0,1),w=halt?1:(1-t*t*(3-2*t))*e*e*(3-2*e);
+       if(d.y>0&&horizontal<r)need=Math.max(need,(d.y-Math.sqrt(r*r-horizontal*horizontal))*w);
      }
-     if(down>0&&origin){const pos=point(origin);pos.y-=Math.min(.26,down);origin.position.copy(origin.parent.worldToLocal(pos));origin.updateMatrixWorld(true);}
-     for(const f of feet)solve(f);
+     sunk=Math.max(need,sunk*Math.exp(-dt*5));const down=sunk;
+     if(down>0){const pos=point(origin);pos.y-=Math.min(.26,down);origin.position.copy(origin.parent.worldToLocal(pos));origin.updateMatrixWorld(true);}
+     // Y la que va en el aire nunca jala al cuerpo: se queda hasta donde da.
+     if(!halt)for(const f of feet)if(!f.stance||f.late>.6){const a=point(f.chain[0]),d=f.target.clone().sub(a),r=f.span*(f.front?.988:.955),n=d.length();if(n>r){f.target.copy(a).addScaledVector(d,r/n);if(n>r+.001)f.stance=false;}}
+     for(const f of feet)solve(f,yaw);
      // El aparejo y el asiento siguen el mismo tronco/cabeza del GLB,
      // en lugar de un segundo esqueleto con otra fase de carrera.
      root.updateMatrixWorld(true);
@@ -343,10 +377,56 @@
      }
      return Math.max(-.30,Math.min(.24,bob));
    }
-   return {step,feet};
+   // Cuánto sube el piso de las patas de atrás a las de adelante: el cuerpo se acomoda a la cuesta.
+   const grade=()=>{const y=feet.map(f=>f.groundY);if(!y.every(Number.isFinite))return null;const L=Math.abs(feet[0].soleRig.z-feet[2].soleRig.z)*root.scale.z;return atan2((y[0]+y[1]-y[2]-y[3])/2,L);};
+   return {step,feet,grade};
  }
+ // Mismo dibujo que las personas: color plano con sombra de un corte y contorno de tinta. El tono del
+ // día y de los faroles lo pone fh-mundo-juego.js con tint(), igual que a los vecinos.
+ const SKIN=`mat4 fhS=skinWeight.x*boneMatX+skinWeight.y*boneMatY+skinWeight.z*boneMatZ+skinWeight.w*boneMatW;fhNo=mat3(modelMatrix)*(bindMatrixInverse*fhS*bindMatrix*vec4(normal,0.)).xyz;`;
+ function coat(){
+   const skin=new THREE.MeshBasicMaterial({vertexColors:true,skinning:true}),ink=new THREE.MeshBasicMaterial({skinning:true,side:THREE.BackSide});
+   skin.onBeforeCompile=s=>{
+     s.vertexShader='varying vec3 fhNo;\n'+s.vertexShader.replace('#include <skinning_vertex>','#include <skinning_vertex>\n'+SKIN);
+     s.fragmentShader='varying vec3 fhNo;\n'+s.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\nfloat fhL=dot(normalize(fhNo),vec3(.45,.80,.39));diffuseColor.rgb*=mix(vec3(.60,.52,.60),vec3(1.),smoothstep(-.02,.03,fhL))*(1.+.16*smoothstep(.80,.84,fhL));');
+   };skin.customProgramCacheKey=()=>'caballo';
+   ink.onBeforeCompile=s=>{
+     s.vertexShader='attribute float _ink;\n'+s.vertexShader.replace('#include <begin_vertex>','vec3 transformed=position+normal*_ink*clamp(length((modelViewMatrix*vec4(position,1.)).xyz)*.0018,.007,.06);');
+     s.fragmentShader=s.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\ndiffuseColor.rgb*=vec3(.017,.010,.007);');
+   };ink.customProgramCacheKey=()=>'caballo-tinta';
+   return {skin,ink,shade:new THREE.MeshDepthMaterial({depthPacking:THREE.RGBADepthPacking,skinning:true})};
+ }
+ // ---- Carácter: qué hace un caballo cuando nadie lo mueve. Cada uno trae su propia suerte, así que dos nunca van a la par.
+ const ACTS={Shake:1,Snort:1.5,Paw:.8,Stomp:1,Flank:.7,Look:1.3,Toss:0},RIDDEN={Snort:1,Toss:1.5,Paw:.5,Look:.8,Stomp:.5,Shake:.3},WORK={Snort:1,Shake:.5,Stomp:1,Look:1,Toss:.5};
+ function luck(text){let h=2166136261;for(const c of String(text))h=Math.imul(h^c.charCodeAt(0),16777619);return ()=>{h=Math.imul(h^h>>>15,h|1);h^=h+Math.imul(h^h>>>7,h|61);return ((h^h>>>14)>>>0)/4294967296;};}
+ function temper(id='caballo'){
+   const r=luck(id),t={pose:'Idle',act:null,hold:2+r()*8,gap:1.5+r()*5,last:'',ears:[{x:0,y:0,X:0,Y:0,t:r()},{x:0,y:0,X:0,Y:0,t:r()}],blink:1+r()*3,lid:0,tired:0,look:[0,0],lean:0,push:0,sway:r()*9,warm:0};
+   // mood: {moving, ridden, tiro, food, near (metros a quien está cerca), fast}
+   t.step=(dt,mood)=>{
+     t.sway+=dt;t.tired=clamp(t.tired+(mood.fast?dt/9:-dt/16),0,1);
+     if(mood.moving){t.act=null;t.pose='Idle';t.hold=3+r()*6;t.gap=1.2+r()*3;}
+     else{
+       t.hold-=dt;if(!t.act)t.gap-=dt;const shy=mood.near<2.4,calm=!mood.ridden&&!shy;
+       if(t.pose==='Eat'&&(!mood.food||!calm)||t.pose.startsWith('Rest')&&(mood.near<3.2||mood.ridden)){t.pose='Idle';t.hold=3+r()*5;t.gap=Math.max(t.gap,.8);}
+       else if(t.hold<=0&&!t.act){
+         const u=r();t.pose=calm&&mood.food&&t.pose!=='Eat'&&u<.75?'Eat':calm&&mood.near>3.5&&!mood.tiro&&t.pose==='Idle'&&u<.9?(r()<.5?'RestL':'RestR'):'Idle';
+         t.hold=t.pose==='Eat'?12+r()*16:t.pose==='Idle'?6+r()*9:11+r()*16;t.gap=Math.max(t.gap,2.5);
+       }
+       if(!t.act&&t.gap<=0){
+         const set=mood.ridden?RIDDEN:mood.tiro?WORK:ACTS,names=Object.keys(set).filter(n=>n!==t.last&&(t.pose==='Idle'||n==='Stomp'||n==='Snort'&&t.pose!=='Eat'));
+         let u=r()*names.reduce((a,n)=>a+set[n],0);if(names.length)t.last=t.act=names.find(n=>(u-=set[n])<=0)||names[0];t.gap=(t.pose==='Idle'?4:8)+r()*9;
+       }
+     }
+     // Orejas: cada una por su lado, con sacudidas cortas. Ojos: parpadeos sueltos, a veces dobles.
+     t.ears.forEach((e,i)=>{e.t-=dt;if(e.t<=0){const k=r();e.t=k<.25?.10+r()*.1:.7+r()*3.4;e.X=k<.25?-.55:r()*.34-.22;e.Y=(r()*.9-.35)*(i?-1:1);}const w=1-Math.exp(-dt*(e.X<-.4?26:11));e.x+=(e.X-e.x)*w;e.y+=(e.Y-e.y)*w;});
+     t.blink-=dt;if(t.blink<-.13){t.blink=r()<.18?.12:t.pose.startsWith('Rest')?.9+r()*1.6:1.6+r()*4;}t.lid=t.blink<0?1:0;
+     return t;
+   };
+   return t;
+ }
+ const GEAR={monta:['Silla','Brida'],tiro:['Arnes','Brida'],suelto:[]};
  function attachHorseGLB(rig,{scene,animations},flat=false){
-   const mixer=new THREE.AnimationMixer(scene),clips=['Idle','Walk','Trot','Gallop'].map(name=>THREE.AnimationClip.findByName(animations,name));
+   const mixer=new THREE.AnimationMixer(scene),clips=['Idle','Walk','Trot','Gallop'].map(name=>THREE.AnimationClip.findByName(animations,name)),extra=new Map(['Idle','Eat','RestL','RestR',...Object.keys(ACTS)].map(name=>[name,THREE.AnimationClip.findByName(animations,name)]));
    const materials=new Set(),skeletons=new Set(),geometries=new Set(),skinned=[],proxies=[];
    scene.traverse(n=>{
      if(!n.isMesh)return;
@@ -361,20 +441,55 @@
      mixer.stopAllAction();mixer.uncacheRoot(scene);scene.parent?.remove(scene);
      materials.forEach(m=>m.dispose());skeletons.forEach(s=>s.dispose?.());geometries.forEach(g=>g.dispose());
    }
-   function fail(err){dispose();rig.glb=null;rig.glbState='error';if(!rig.removed)rig.armature.skinNode.visible=true;console.warn('Se conserva el caballo local',err);}
+   const spare=on=>{rig.armature.skinNode.visible=on;for(const n of rig.spare||[])n.visible=on;};
+   function fail(err){dispose();rig.glb=null;rig.glbState='error';if(!rig.removed)spare(true);console.warn('Se conserva el caballo local',err);}
    if(rig.removed){dispose();return false;}
    try{
-     if(!clips.every(Boolean)||!skinned.length)throw Error('El GLB debe tener esqueleto y los cuatro aires.');
-     scene.scale.setScalar(GLB_SCALE/HORSE_RIG_SCALE);
+     if(!clips.every(Boolean)||![...extra.values()].every(Boolean)||!skinned.length)throw Error('El GLB debe tener esqueleto, los cuatro aires y lo que hace parado.');
+     const cart=!!rig.offset,gearOf=()=>GEAR[cart||rig.tiro?'tiro':rig.reins?'monta':'suelto'];let worn=gearOf();
+     scene.scale.setScalar(cart?1:GLB_SCALE/HORSE_RIG_SCALE);scene.position.z=rig.offset||0;
+     for(const n of skinned)if(n.name!=='Caballo_Mesh')n.visible=worn.includes(n.name);
      if(flat)for(const n of skinned){
+       if(!worn.includes(n.name)&&n.name!=='Caballo_Mesh')continue;
        const g=n.geometry.clone(),p=g.attributes.position,mesh=new THREE.Mesh(g,n.material);
        mesh.position.copy(n.position);mesh.quaternion.copy(n.quaternion);mesh.scale.copy(n.scale);
        mesh.frustumCulled=false;
        n.parent.add(mesh);n.visible=false;geometries.add(g);p.setUsage(THREE.DynamicDrawUsage);
        proxies.push({source:n,mesh,p});
+     }else{
+       const paint=coat();for(const m of Object.values(paint))materials.add(m);
+       for(const n of skinned){
+         n.material=paint.skin;n.customDepthMaterial=paint.shade;n.castShadow=n.name==='Caballo_Mesh';
+         const rim=new THREE.SkinnedMesh(n.geometry,paint.ink);rim.bind(n.skeleton,n.bindMatrix);rim.frustumCulled=false;n.add(rim);
+       }
      }
-     rig.node.add(scene);const ik=makeGLBFeet(rig,scene,skinned),actions=clips.map(clip=>mixer.clipAction(clip)),v=new THREE.Vector3();
-     let paint=Infinity;
+     rig.node.add(scene);rig.node.updateMatrixWorld(true);const back=scene.getObjectByName('Spine').matrixWorld.clone().invert().multiply(rig.node.matrixWorld);const ik=makeGLBFeet(rig,scene,skinned),actions=clips.map(clip=>mixer.clipAction(clip)),v=new THREE.Vector3();
+     const acts=new Map([...extra].map(([name,clip])=>[name,mixer.clipAction(clip)]));for(const name of Object.keys(ACTS)){const a=acts.get(name);a.setLoop(THREE.LoopOnce,1);a.clampWhenFinished=true;}
+     const bone=n=>scene.getObjectByName(n),B=Object.fromEntries(['Pelvis','Spine','Neck','Poll','Head','Ribs','EarL','EarR','LidL','LidR','Tail0','Tail1','Tail2','Tail3','Tail4'].map(n=>[n,bone(n)])),lids=[B.LidL,B.LidR].map(b=>b?.position.x||0),tq=new THREE.Quaternion(),te=new THREE.Euler();
+     const twist=(b,x,y,z)=>{if(b)b.quaternion.multiply(tq.setFromEuler(te.set(x,y,z,'YXZ')));},mind=rig.temper||=temper(rig.seed);
+     // Lo que no cabe en una animación fija: respira, mira a quien se acerca, se inclina en las curvas, se carga atrás al frenar.
+     function alive(dt){
+       const t=mind,D=rig.drive,still=D.speed<.05,g=mixGait(rig.motion)*rig.motion.stride,ease=k=>1-Math.exp(-dt*k),free=still&&!rig.prev?.ridden&&!t.act&&t.pose==='Idle';
+       const sees=free&&rig.seen&&rig.seen.far<6.5,want=sees?rig.seen.turn:0,ok=sees&&Math.abs(want)<2.0;
+       t.look[0]+=((ok?clamp(want,-1.15,1.15):0)-t.look[0])*ease(3.2);t.look[1]+=((ok?clamp((1.7-rig.seen.far)*.10,-.08,.16):0)-t.look[1])*ease(3);
+       t.lean+=(clamp((D.turn||0)*(.25+D.speed*.16),-.7,.7)-t.lean)*ease(5);t.push+=(clamp((D.accel||0)*.030,-.16,.10)-t.push)*ease(D.accel?7:4);
+       const slope=ik.grade(),hill=t.hill=slope===null?t.hill||0:t.leveled?t.hill+(slope-t.hill)*ease(7):slope;t.leveled=slope!==null;
+       const wob=sin(t.sway*.83)*.5+sin(t.sway*1.37+2)*.5,n=still?0:.030*wob;
+       const breath=sin(t.sway*(1.5+4.2*t.tired))*(.012+.022*t.tired);B.Ribs?.scale.set(1+breath*2.2,1+breath*.8,1);
+       B.Pelvis.position.y+=Math.tan(hill)*B.Pelvis.position.z;twist(B.Pelvis,-t.push*.7-hill,0,-t.lean*.10*Math.min(1,D.speed/3));twist(B.Spine,t.push*.25+(still?breath*.25:0),t.lean*.10,-t.lean*.04);
+       twist(B.Neck,t.push*-.5+hill*.7+n-t.look[1]*.4+(still?breath*.5:0),t.look[0]*.34+t.lean*.22+n*.6,0);twist(B.Poll,0,t.look[0]*.33+t.lean*.16,0);twist(B.Head,t.push*.9-n*.5+t.look[1],t.look[0]*.33+t.lean*.10,t.look[0]*.06);
+       const calm=(t.act?.35:1)*(1-.8*Math.min(1,Math.max(0,g-1)))*(t.pose==='Idle'||!still?1:.45);
+       [B.EarL,B.EarR].forEach((b,i)=>{const e=t.ears[i];twist(b,(e.x+(ok?.16:0))*calm,ok?e.y*.3+(i?-.15:.15):e.y*calm,0);});
+       if(B.LidL)[B.LidL,B.LidR].forEach((b,i)=>{b.position.x=lids[i]+(t.lid?(i?1:-1)*.045:0);});
+       const tail=D.tail;if(tail)for(let i=0;i<5;i++)twist(B['Tail'+i],tail[i].x*.35*(still?.5:1),0,tail[i].y*.55);
+       return t;
+     }
+     // El mezclador no vuelve a escribir un hueso si su clip no cambió: se le devuelve como él lo dejó antes de avanzar.
+     const joints=skinned[0].skeleton.bones,kept=joints.map(b=>({q:b.quaternion.clone(),p:b.position.clone()})),bind=kept.map(k=>({q:k.q.clone(),p:k.p.clone()}));
+     // Al entrar un clip, el mezclador guarda la pose de ese momento y la regresa al salir: que guarde la de reposo, no la ya acomodada.
+     const settle=()=>joints.forEach((b,i)=>{b.quaternion.copy(bind[i].q);b.position.copy(bind[i].p);});
+     const advance=dt=>{joints.forEach((b,i)=>{b.quaternion.copy(kept[i].q);b.position.copy(kept[i].p);});mixer.update(dt);joints.forEach((b,i)=>{kept[i].q.copy(b.quaternion);kept[i].p.copy(b.position);});};
+     let paint=Infinity,run=0,ran=0; // run: metros de marcha; en cuesta los pasos son más cortos y más seguidos
      const skinFlat=()=>{
        rig.node.updateMatrixWorld(true);
        for(const {source,mesh,p} of proxies){
@@ -385,23 +500,46 @@
          p.needsUpdate=true;mesh.geometry.computeBoundingSphere();
        }
      };
-     rig.glb={scene,dispose,proxies,ik,bodyBob:0,step(dt){
+     // play: para la página de muestra; en el juego decide el carácter.
+     rig.glb={scene,back,rise:0,dispose,proxies,ik,bodyBob:0,mind,node:bone,names:[...acts.keys()],get doing(){return mind.act||mind.pose;},play(name){mind.gap=6;mind.hold=30;if(name in ACTS){mind.pose='Idle';mind.act=name;this.again=true;}else{mind.act=null;mind.pose=name;}},step(dt){
        if(disposed)return;
        try{
-         const speed=rig.drive.speed,backwards=rig.motion.reverse,i=speed<.05?0:backwards?1:1+Math.round(mixGait(rig.motion)),next=actions[i];
-         if(this.current!==next){
-           this.current?.fadeOut(.16);next.reset().fadeIn(.16).play();if(backwards&&i)next.time=clips[i].duration;this.current=next;
+         const speed=rig.drive.speed,backwards=rig.motion.reverse,still=speed<.05,i=still?0:backwards?1:1+Math.round(mixGait(rig.motion)),h=rig.prev||{},t=mind;
+         if(worn!==gearOf()&&!flat){worn=gearOf();for(const n of skinned)if(n.name!=='Caballo_Mesh')n.visible=worn.includes(n.name);}
+         t.step(Math.max(0,dt),{moving:!still,ridden:!!h.ridden,tiro:cart||!!rig.tiro,food:!!rig.graze,near:rig.seen?.far??99,fast:speed>4});
+         const next=i?actions[i]:acts.get(t.act||t.pose);
+         if(t.act&&this.current===next&&next.time>=next.getClip().duration-.02)t.act=null;
+         else if(this.current!==next||this.again){
+           this.soft=!this.current?0:!still||!this.still?.24:t.act?.34:t.pose==='Idle'?.9:1.3;this.blend=0;this.again=false;
+           if(!next.w){next.reset();next.w=0;if(!i&&!t.act&&!this.current)next.time=(t.sway*1.7)%next.getClip().duration;}else if(t.act)next.time=0;
+           settle();next.paused=false;next.enabled=true;next.play();this.current=next;
          }
-         next.timeScale=i?(backwards?-1:1)*speed*clips[i].duration/GLB_GAITS[i-1].meters:1;
-         mixer.update(Math.max(0,dt));
-         this.bodyBob=ik.step(rig.motion,speed);
+         // Suave de principio a fin: lo demás cede su parte en la misma medida.
+         {const smooth=u=>u*u*(3-2*u),was=smooth(this.blend),u=this.blend=this.soft?Math.min(1,this.blend+Math.max(0,dt)/this.soft):1,k=was<1?(smooth(u)-was)/(1-was):1;
+         for(const a of [...actions,...acts.values()]){if(a===next)a.w=(a.w||0)+(1-(a.w||0))*k;else if(a.w){a.w*=1-k;if(a.w<.002){a.w=0;a.stop();}}a.weight=a.w||0;}}
+         this.still=still;
+         // El cuerpo va en la misma fase que las patas: la da la distancia, no el reloj.
+         const pace=1-1.7*Math.min(.24,Math.abs(t.hill||0));run+=(rig.motion.distance-ran)/pace;ran=rig.motion.distance;
+         if(i){next.timeScale=backwards?-1:1;const u=run/GLB_GAITS[i-1].meters;this.rise=i===2&&!backwards?Math.max(0,Math.sin(u*2*PI)):0;advance(Math.max(0,dt));next.time=(u-Math.floor(u))*clips[i].duration;advance(0);}
+         else{this.rise=0;next.timeScale=1;advance(Math.max(0,dt));}
+         this.bodyBob=ik.step({...rig.motion,distance:run},speed,Math.max(0,dt),()=>alive(Math.max(0,dt)),pace,1-actions.slice(1).reduce((n,a)=>n+(a.w||0),0));
          if(flat&&(paint+=Math.max(0,dt))>=.05){paint=0;skinFlat();}
        }catch(err){fail(err);}
      }};
      rig.glb.step(.16);
      if(!rig.glb)return false;
-     rig.armature.skinNode.visible=false;rig.glbState='ready';return true;
+     spare(false);rig.glbState='ready';return true;
    }catch(err){fail(err);return false;}
+ }
+ // Enganche: dónde se amarra lo que jala el caballo (arado, carreta), en metros del mundo.
+ // TiroL y TiroR son las argollas de la collera; LomoL y LomoR, las de la lomera.
+ function hitch(rig){
+   const at=n=>{const o=rig.glb?.node(n);return o?o.getWorldPosition(new THREE.Vector3()).toArray():null;};
+   return rig.glb?{tiro:[at('TiroL'),at('TiroR')],lomo:[at('LomoL'),at('LomoR')]}:null;
+ }
+ // Lomo: lleva un punto de la silla (en metros del caballo quieto) a donde está ahora, con lo que se mece y se inclina. rise: el jinete se levanta una vez por tranco al trote.
+ function saddle(rig){
+   const g=rig?.glb,spine=g?.node('Spine');if(!spine)return null;spine.updateWorldMatrix(true,false);return {saddle:spine.matrixWorld.clone().multiply(g.back).elements,rise:g.rise};
  }
  function loadHorse(rig,flat){
    rig.glbState='loading';
@@ -409,12 +547,12 @@
    try{new THREE.GLTFLoader().load(horseURL,g=>attachHorseGLB(rig,g,flat),undefined,fail);}catch(err){fail(err);}
  }
  function removeRig(view,rig){rig.removed=true;rig.glb?.dispose();rig.shadow?.material?.dispose();view.unmodel(rig.node);}
- function buildRig(view,C){return mount(view,C.wagonRig({horseTint:'#bd8150',detail:view.state?.shadows===false?'medium':true}),C);}
+ function buildRig(view,C){const rig=mount(view,C.wagonRig({horseTint:'#bd8150',detail:view.state?.shadows===false?'medium':true}),C);rig.offset=3.12;if(horseURL&&THREE.GLTFLoader)loadHorse(rig,!!view.flat);return rig;}
  function buildHorse(view,C,o={}){
    const rig=mount(view,C.horseRig(o),C);rig.node.scale.setScalar(HORSE_RIG_SCALE);rig.floorAt=o.floorAt;
    if(o.saddle){
      for(const [id,list] of [['lumbar',C.saddle()],['cabeza',C.bridle()]]){
-       const b=rig.armature.bones.find(b=>b.id===id),p=b.p,node=view.model(C.put(list,{x:-p[0],y:-p[1],z:-p[2]}),{priority:true});b.bone.add(node);
+       const b=rig.armature.bones.find(b=>b.id===id),p=b.p,node=view.model(C.put(list,{x:-p[0],y:-p[1],z:-p[2]}),{priority:true});b.bone.add(node);(rig.spare||=[]).push(node);
      }
      rig.reins=[-1,1].map(side=>({side,nodes:Array.from({length:3},()=>{
        const n=view.model([C.stick([0,0,0],[0,0,1],.022,'cuero',{tint:'#513724',ink:false})],{priority:true});
@@ -436,16 +574,17 @@
    if(!rig.reins)return;
    const head=rig.armature.bones.find(b=>b.id==='cabeza');rig.node.updateMatrixWorld(true);
    for(const {side,nodes} of rig.reins){
-     const a=new THREE.Vector3(side*.115,1.74,1.47).applyMatrix4(head.skin),
+     const bit=rig.glb?.node(side<0?'BocadoL':'BocadoR'),a=bit?rig.node.worldToLocal(bit.getWorldPosition(new THREE.Vector3())):new THREE.Vector3(side*.115,1.74,1.47).applyMatrix4(head.skin),
        b=hands?.[side<0?0:1]?rig.node.worldToLocal(new THREE.Vector3(...hands[side<0?0:1])):new THREE.Vector3(side*.18,1.86+horseBob(rig.motion),.20);
      const points=[a,a.clone().lerp(b,.34),a.clone().lerp(b,.70),b];points[1].y-=.065;points[2].y-=.075;
      for(let i=0;i<3;i++){const d=points[i+1].clone().sub(points[i]),n=nodes[i];n.position.copy(points[i]);n.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1),d.clone().normalize());n.scale.set(1,1,Math.max(.001,d.length()));}
    }
+   const lomo=saddle(rig),on=lomo&&rig.node.matrixWorld.clone().invert().multiply(new THREE.Matrix4().fromArray(lomo.saddle)),ride=(v,bob)=>on?v.applyMatrix4(on):v.setY(v.y+bob);
    for(const {side,loop,strap} of rig.stirrups||[]){
      const k=side<0?0:1,bob=horseBob(rig.motion),
-       p=feet?.[k]?rig.node.worldToLocal(new THREE.Vector3(...feet[k])).add(new THREE.Vector3(0,-.065,.015)):new THREE.Vector3(side*.44,1.04+bob,-.06);
+       p=feet?.[k]?rig.node.worldToLocal(new THREE.Vector3(...feet[k])).add(new THREE.Vector3(0,-.065,.015)):ride(new THREE.Vector3(side*.44,1.04,-.06),bob);
      loop.position.copy(p);
-     const a=new THREE.Vector3(side*.26,1.66+bob,-.13),d=p.clone().add(new THREE.Vector3(0,.12,0)).sub(a);
+     const a=ride(new THREE.Vector3(side*(rig.glb?.36:.26),rig.glb?1.52:1.66,-.09),bob),d=p.clone().add(new THREE.Vector3(0,.12,0)).sub(a);
      strap.position.copy(a);strap.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1),d.clone().normalize());strap.scale.set(1,1,Math.max(.001,d.length()));
    }
  }
@@ -460,18 +599,21 @@
  }
  // Los caballos del mapa conservan colisión local y reciben cuerpo animado
  // solo cuando el jugador se acerca. Se liberan mallas al alejarse.
- function animals(view,C,list,floorAt){
+ // Hay de comer si tiene heno enfrente o pisa suelo sin empedrar. Cuándo bajar la cabeza lo decide su carácter.
+ function grazes(h,soft){const at=[h.x+sin(h.yaw)*.62,0,h.z+Math.cos(h.yaw)*.62];return !h.tiro&&(!!h.pasto&&hypot(h.pasto[0]-at[0],h.pasto[1]-at[2])<.8||!!soft?.(at));}
+ const sees=(h,me)=>{const x=me[0]-h.x,z=me[2]-h.z;return {far:hypot(x,z),turn:angle(h.yaw,atan2(x,z))};};
+ function animals(view,C,list,floorAt,soft){
    const active=new Map(),range=42,far=49;
    function step(me,dt){
      if(!me)return;
      for(const h of list){
        const d=hypot(h.x-me[0],h.z-me[2]);let rig=active.get(h.id);
        if(d>far&&rig){active.delete(h.id);removeRig(view,rig);continue;}
-       if(d<range&&!rig){rig=buildHorse(view,C,{tint:h.tint,detail:view.state?.shadows!==false,saddle:h.rideable!==false,floorAt:floorAt?(x,z)=>floorAt(x,z,h):null});rig.clock=h.id.length*.79;active.set(h.id,rig);}
-       if(rig){poseRig(rig,h,h.y,dt);rig.node.visible=true;}
+       if(d<range&&!rig){rig=buildHorse(view,C,{tint:h.tint,detail:view.state?.shadows!==false,saddle:h.rideable!==false,floorAt:floorAt?(x,z)=>floorAt(x,z,h):null});rig.clock=h.id.length*.79;rig.seed=h.id;active.set(h.id,rig);}
+       if(rig){rig.graze=grazes(h,soft);rig.tiro=!!h.tiro;rig.seen=sees(h,me);poseRig(rig,h,h.y,dt);rig.node.visible=true;}
      }
    }
    return {step,active,dispose(){for(const rig of active.values())removeRig(view,rig);active.clear();}};
  }
- return {routes,escortPoint,length,sample,footprint,blocked,plan,pose,step,solids,motion,animation,unload,sweep,buildRig,buildHorse,attachHorseGLB,poseRig,gait,animals,removeRig,tailPhysics,horseBob,AIRES,reins,HORSE_RIG_SCALE,GLB_SCALE,GLB_GAITS,glbFootPhase};
+ return {routes,escortPoint,length,sample,footprint,blocked,plan,pose,step,solids,motion,animation,unload,sweep,buildRig,buildHorse,attachHorseGLB,poseRig,gait,animals,grazes,sees,temper,hitch,saddle,legAngles,removeRig,tailPhysics,horseBob,AIRES,reins,HORSE_RIG_SCALE,GLB_SCALE,GLB_GAITS,glbFootPhase};
 });

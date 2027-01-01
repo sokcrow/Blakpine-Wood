@@ -192,19 +192,42 @@
     // Jinete: pelvis sobre la silla, piernas a ambos lados del caballo
     // y manos en las riendas. Los mismos huesos reales del personaje y
     // la misma IK de manos/pies; nunca sustituimos al jinete por una figura.
+    // path: curva suave por puntos clave [momento, punto]; arranca y llega quieta.
+    const path=(keys,u)=>{let i=0;while(i<keys.length-2&&u>keys[i+1][0])i++;const [a,p]=keys[i],[b,q]=keys[i+1],w=b-a,t=sat((u-a)/w),s=t*t,c=s*t,o=keys[i-1],n=keys[i+2];
+      return p.map((v,j)=>{const d=o?(q[j]-o[1][j])/(b-o[0])*w:0,e=n?(n[1][j]-v)/(n[0]-a)*w:0;return (2*c-3*s+1)*v+(c-2*s+t)*d+(3*s-2*c)*q[j]+(c-s)*e;});};
+    // Por dónde cuelga el pie sobre la panza del caballo: piernas cortas, más arriba y más adentro.
+    const FLANK=[[.24,1.42],[.33,1.30],[.38,1.15],[.40,1.0],[.40,.88],[.40,.72]];
     function ridePose(m){
-      const k=sat(m.blend),before=[lift(Q,id.ThighL),lift(Q,id.ThighR)],h=height,g=m.gait==='galope'?1:m.gait==='trote'?.6:.2;
-      const at=(x,y,z)=>[m.center[0]+cos(m.yaw)*x+sin(m.yaw)*z,y,m.center[1]-sin(m.yaw)*x+cos(m.yaw)*z];
-      const scale=m.horseScale||1,seat=toModel(at(0,m.seatY+.035,m.seatZ??-.13));
-      for(let i=0;i<3;i++)hip[i]=lerp(hip[i],seat[i],k);
-      bend('Hips',.045*g*k,0,0);bend('Spine',(.10*g+.025*sin(st.t*5))*k,0,st.lean*.65*k);bend('Chest',.09*g*k,0,0);
+      const u=sat(m.blend),scale_=m.horseScale||1,before=[lift(Q,id.ThighL),lift(Q,id.ThighR)],h=height,M=m.saddle,R=st.ride=st.ride&&st.t-st.ride.t<.3?st.ride:{g:.2,w:0,yaw:m.yaw,rise:0};
+      // Con el caballo cargado, el punto va pegado a su lomo: sube, baja y se inclina con él.
+      const at=(x,y,z)=>{if(M){const a=x/scale_,b=(y-m.horseY)/scale_,c=z/scale_;return [0,1,2].map(i=>M[i]*a+M[4+i]*b+M[8+i]*c+M[12+i]);}return [m.center[0]+cos(m.yaw)*x+sin(m.yaw)*z,y,m.center[1]-sin(m.yaw)*x+cos(m.yaw)*z];};
+      const up=M?nrm([M[4],M[5],M[6]]):[0,1,0],tip=M?atan2(up[0]*sin(m.yaw)+up[2]*cos(m.yaw),up[1]):0,roll=M?-atan2(up[0]*cos(m.yaw)-up[2]*sin(m.yaw),up[1]):0;
+      {const d=m.yaw-R.yaw,w=dt>0?max(-2,min(2,atan2(sin(d),cos(d))/dt)):0;R.yaw=m.yaw;R.t=st.t;R.w+=(w-R.w)*min(1,dt*5);R.g=toward(R.g,m.reversing?.2:.2+.8*ease(1.4,5,m.speed||0),dt*1.6);R.rise+=((m.rise||0)*h/1.75-R.rise)*min(1,dt*24);}
+      const g=R.g,y0=m.horseY,sz=m.seatZ??-.13,sy_=m.seatY+.035,sd=m.side<0?-1:1,near=sd>0?'L':'R';
+      // Subir y bajar: pie al estribo, arriba, la otra pierna pasa por detrás de la silla y se sienta. Al bajar es lo mismo al revés.
+      const on=1-ease(.8,1,u),from=m.from,c0=cos(from?.yaw??m.yaw),s0=sin(from?.yaw??m.yaw),p0=from?.pos||at(sd*.95,y0,sz),stand=v=>toModel([p0[0]+(v[0]*c0+v[2]*s0)*scale,p0[1]+v[1]*scale,p0[2]+(v[2]*c0-v[0]*s0)*scale]),T=(x,y,z)=>toModel(at(x,y,z));
+      const seat=T(0,sy_+R.rise*.05,sz+R.rise*.03),h0=hip[1]*scale,feet={L:X[id.FootL],R:X[id.FootR]};
+      const pel=u<1?path([[0,stand(hip)],[.30,T(sd*.60,y0+max(h0,.72*h*.8)+.06,sz+.06)],[.56,T(sd*.42,sy_+.02,sz+.05)],[.76,T(sd*.17,sy_+.11,sz+.05)],[1,seat]],u):seat;
+      for(let i=0;i<3;i++)hip[i]=pel[i];
+      const b_=ease(.12,.5,u)*(1-ease(.74,1,u)),k=ease(.3,1,u),lean=-max(-.2,min(.2,R.w*(m.speed||0)*.05));
+      bend('Hips',(.03+.10*g+tip)*k+.42*b_,0,roll*k);bend('Spine',(.02+.16*g-tip*.6-.05*R.rise)*k+.22*b_,0,(lean-roll*.6)*k);bend('Chest',(.10*g-tip*.3)*k,0,(lean*.5-roll*.35)*k);bend('Neck',-(.10*g)*k-.25*b_,0,0);bend('Head',-(.12*g)*k-.25*b_,0,-lean*.8*k);
       trace();
       for(const side of ['L','R']){
-        const v=L[side].m,y=m.horseY+max(.9,1.77*scale-.36*h),
-          foot=toModel(at(v*.465*scale,y,.035*scale)),toe=qm(ax([0,1,0],v*.12),ax([1,0,0],.12));
-        leg(side,foot,{toe,k,pole:[v*1.1,.26,.85],w:k});
-        const hand=toModel(at(v*.19*scale,m.seatY+.17*h,(.34+.035*g)*scale));
-        arm(side,hand,nrm([-v*.10,-.10,1]),[0,-1,0],k,{curl:.76,pole:[v*.85,-.8,-.3]});
+        const l=L[side],v=l.m,far=side!==near,D=(l.thigh+l.shin)*.87*scale,tx=abs(X[id['Thigh'+side]][0]-hip[0])*scale;
+        let i=0,x=FLANK[0][0],y=FLANK[0][1];for(const [a,b] of FLANK){if(i++&&hypot(x-tx,y-(sy_-y0))<D){const n0=hypot(x-tx,y-(sy_-y0)),n1=hypot(a-tx,b-(sy_-y0)),w=n1>D?(D-n0)/(n1-n0):1;x=lerp(x,a,w);y=lerp(y,b,w);if(w<1)break;}}
+        const foot=T(v*x,y0+y,.03),G=stand(feet[side]),leg_=(l.thigh+l.shin)*scale;
+        let to=foot,pole=[v*.62,.26,.95],pitch=.12,hold_=1;
+        if(u<1){
+          const H=(x,y,z)=>[pel[0]+x/scale,pel[1]+y/scale,pel[2]+z/scale];hold_=ease(0,.3,u);
+          if(!far){to=path([[0,G],[.14,mix(mix(G,foot,.35),H(v*.12,-.55*leg_,.35*leg_),.5)],[.30,foot],[.31,foot]],min(u,.30));pole=mix([v*.2,0,1],pole,ease(.05,.35,u));const lid=pel[1]-.34*leg_/scale;to=[to[0],lerp(min(to[1],lid),to[1],ease(.5,.95,u)),to[2]];}
+          else{to=u<.22?G:path([[.22,G],[.48,H(v*-.02,-.90*leg_,-.24*leg_)],[.66,H(-v*.06,-.50*leg_,-.74*leg_)],[.80,T(-v*.06,sy_+.08,sz-min(.58,.82*leg_))],[.90,T(v*max(.26,x*.95),sy_-.14,sz-.22)],[1,foot]],u);
+            const mid=ease(.35,.62,u)*(1-ease(.84,1,u));pole=mix(mix([v*.2,0,1],pole,ease(.7,1,u)),[v*1,-.35,.55],mid);pitch=.12+.8*mid;}
+        }
+        // Ninguna pierna se dobla más de lo que puede: el pie no se mete bajo la cadera.
+        {const J=add([...hip],rot(Q[id.Hips],home[id['Thigh'+side]])),d=sub(to,J),n=len(d),least=.60*leg_/scale;if(n<least)to=add(J,mul(n>.02?mul(d,1/n):[0,-1,0],least));}
+        leg(side,to,{toe:qm(ax([0,1,0],v*.12),ax([1,0,0],pitch+tip*.6*k)),k:hold_,pole});
+        const reins_=T(v*.13,m.seatY+(.155+.02*g)*h,sz+(.245+.05*g)*h),horn=T(v*.05,m.seatY+.12,sz+.34),hand=mix(reins_,horn,on);
+        arm(side,hand,nrm([-v*.10,-.10,1]),[0,-1,0],ease(.02,.3,u),{curl:.76,pole:[v*.85,-.8,-.3]});
       }
       cloth(before);
       // El clip base lleva el arma: incluso con draw=0 hay que ejecutar la
