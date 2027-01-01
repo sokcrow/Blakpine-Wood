@@ -2040,19 +2040,20 @@
       return best;
     }
     /* La gente de un poblado: el censo dice quién anda cerca a esta hora y por dónde va. Toma cuerpo donde no lo ves y lo deja cuando queda atrás; nunca más de los que aguanta el aparato. */
-    let censo_ = null; const sinCuerpo = new Map();
+    let censo_ = null, llegue = 0, ultimo_ = null; const sinCuerpo = new Map();
     function transeuntes() {
-      if (due || dressing || combate.on || combate.talking || sky.view.moving || ley?.asking || !me) return; const S = root.FHMundoPobladoSitio, [x, , z] = me.pos, minuto = sky.game.clock.minutes % 1440, lejos = q => hypot(q[0] - x, q[1] - z), cuerpo = p => [p.w.pos[0], p.w.pos[2]];
+      if (dressing || combate.on || combate.talking || sky.view.moving || ley?.asking || !me) return; const S = root.FHMundoPobladoSitio, [x, , z] = me.pos, minuto = sky.game.clock.minutes % 1440, lejos = q => hypot(q[0] - x, q[1] - z), cuerpo = p => [p.w.pos[0], p.w.pos[2]]; if (!ultimo_ || lejos(ultimo_) > 40) { llegue = tick; censo_ = null; } ultimo_ = [x, z]; // recién llegado: la gente ya estaba ahí, puede aparecer a la vista
       const de = near_.filter(p => p.w && !(p.chat > 0 || trato.talking === p || trato.interlocutor === p || p.mind?.chasing) && (lejos(cuerpo(p)) > 64 || !p.known && censo_ && censo_.minuto !== minuto && !censo_.ids.has(p.id) && lejos(cuerpo(p)) > 18)); if (de[0]) { leaves(de[0]); const i = todos.indexOf(de[0]); if (i >= 0) todos.splice(i, 1); }
       if (!censo_ || performance.now() - censo_.t > 3000) { if (!censo_?.pide) { const t = {...(censo_ || {lista:[], ids:new Set(), minuto:-1}), pide:true, t:performance.now()}; censo_ = t; S.calle(map.poblado.sitio, modulesUrl, x, z, 56, minuto, 40).then(l => { censo_ = {lista:l, ids:new Set(l.map(o => o.id)), minuto, t:performance.now()}; }, () => { censo_ = {...t, pide:false, t:performance.now() + 9000}; }); } }
-      if (near_.length >= max(1, aforo.room(near_.length))) return; const aqui = new Set(near_.map(p => p.id)), o = censo_.lista.filter(o => !aqui.has(o.id) && !(sinCuerpo.get(o.id) > performance.now()) && !estado.fates[o.id] && lejos(o.at) > 5 && lejos(o.at) < 52 && place.land.ground(...o.at).y > .2 && !place.within(o.at[0], o.at[1], place.land.ground(...o.at).y + .5) && (lejos(o.at) > 34 || !view.knows([o.at[0], place.land.ground(...o.at).y + 1.2, o.at[1]]))).sort((a, b) => lejos(a.at) - lejos(b.at))[0]; if (!o) return;
+      if (near_.length >= max(1, aforo.room(near_.length))) return; const aqui = new Set(near_.map(p => p.id)), o = censo_.lista.filter(o => !aqui.has(o.id) && !(sinCuerpo.get(o.id) > performance.now()) && !estado.fates[o.id] && lejos(o.at) > 5 && lejos(o.at) < 52 && place.land.ground(...o.at).y > .2 && !place.within(o.at[0], o.at[1], place.land.ground(...o.at).y + .5) && (lejos(o.at) > 34 || tick - llegue < 240 || !view.knows([o.at[0], place.land.ground(...o.at).y + 1.2, o.at[1]]))).sort((a, b) => lejos(a.at) - lejos(b.at))[0]; if (!o) return;
       const p = {...S.vecino(o, Vecinos), w:null, b:null, limbs:null, seen:0, shade:null}; dressing = true; hunt = .25; todos.push(p); embody(p, () => { people.push(p); near_.push(p); }).catch(error => { sinCuerpo.set(o.id, performance.now() + 60000); console.error('[Lumen poblado]', p.id, error); }).finally(() => { dressing = false; if (!p.w) { const i = todos.indexOf(p); if (i >= 0) todos.splice(i, 1); } });
     }
     function company(dt) {
-      if (!streaming.length && !map.poblado?.distritos || (hunt -= dt) > 0) return; hunt = .8; if (map.poblado?.distritos) return transeuntes(); living?.(sky.view.minute || 0);
+      if (!streaming.length && !map.poblado?.distritos || (hunt -= dt) > 0) return; hunt = .8; living?.(sky.view.minute || 0);
       // Alguien de la pelea que aquí todavía no tenía cuerpo: primero él.
       const due = !dressing && combate.wants?.(); if (due) { dressing = true; embody(due, () => { people.push(due); if (streaming.includes(due)) near_.push(due); }).catch(error => console.error('[Lumen vecinos]', due.id, error)).finally(() => { dressing = false; }); }
       // En una cueva no hay rutinas: cada quien espera en su sala y toma cuerpo cuando te acercas, de uno en uno.
+      if (map.poblado?.distritos) { if (!due) transeuntes(); return; }
       if (map.cave) {
         if (due || dressing || combate.on) return; const far_ = p => hypot(p.at[0] - me.pos[0], p.at[1] - me.pos[2]) + 3 * abs(p.y - me.pos[1]), p = streaming.filter(p => !p.w && !p.lostBody && far_(p) < 30).sort((a, b) => far_(a) - far_(b))[0]; if (!p) return;
         dressing = true; hunt = .1; embody(p, () => { people.push(p); near_.push(p); }).catch(error => { p.lostBody = true; const e = map.encounters.find(e => e.id === p.foe); if (e) e.size--; console.error('[Lumen cueva]', p.id, error); }).finally(() => { dressing = false; }); return;

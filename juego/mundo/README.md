@@ -386,6 +386,16 @@ La campana da sus toques (`TOQUES`), el faro se prende al anochecer y el molino 
 Entre jugadores viaja un dato por orden (prefijo `f`), como las puertas. Lo íntimo va detrás de puerta o cortina: lo cuida `expuestos` en `tests/ayuda/casas.cjs`, y `estorbos` cuida que cada mueble se pueda usar.
 El campanario de Vado ya es de estos.
 
+## Los poblados dentro del juego
+Al abrir un HEX del mapa de viaje que tiene villa, pueblo, puerto o ciudad, `hexPlace` pregunta a `FHMundoPobladoSitio.busca` y el lugar sale del motor de poblados. Las fortalezas y los lugares hechos a mano no cambian.
+- **Un solo lugar:** todas las casillas de una ciudad son un lugar, cada casilla es un distrito con su nombre, y se pasa de una a otra caminando, sin pantalla de carga.
+- **Por vista:** `fh-mundo-poblado-obrero.js` traza el poblado y levanta cada pieza en otro hilo; `vida` las pide hasta 74 m hacia donde miras y 42 m atrás, y las suelta al alejarte. El interior de una casa llega a 24 m. `place.levanta` y `place.tumba` las ponen y quitan; `view.suma` y `view.quita` las dibujan.
+- **`land.porVista`:** la memoria de lo visto, el techo y el suelo siguen al jugador en una ventana de 256 m. Sirve para cualquier lugar grande. `land.malla: {Y, tone}` da un terreno ya calculado.
+- **Abajo:** en cada registro sale «Bajar»; se camina por el drenaje y se sube por cualquier otro.
+- **Gente:** `transeuntes` da cuerpo a quien el censo pone cerca a esa hora, hasta donde aguante el aparato.
+- **Parques:** el trazo aparta `plan.parques` (1 en pueblo, 2 en ciudad chica, 4 en grande, 7 en metrópolis), cada uno con `x, z, w, d, u, front, yaw, y, door, district`. El arreglo de hoy está en `cosas`, rama `parque`.
+- Falta: el rastrillo no baja solo en las ciudades, y nada de lo que pase adentro se guarda al salir (igual que en los demás HEX).
+
 ## Murallas que se recorren
 `FHMundoMurallas.cerco({id, puntos, cerrada, centro, puertas: [{at, id, turno}], tipo, suelo | y, clima, pueblo})` arma la muralla sobre una línea quebrada; el trazo lo da quien llama.
 - `tipo`: `piedra` (adarve a 5 m) o `empalizada` (a 3.7 m). Ancho del muro 2 m; torre de 5.2 m de lado, centrada 1.6 m hacia afuera de la línea. Deja 6.6 m libres para cada puerta (5.1 de paso) y 5.2 a cada lado para sus torres.

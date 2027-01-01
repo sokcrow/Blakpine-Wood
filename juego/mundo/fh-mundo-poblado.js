@@ -119,7 +119,7 @@
     const type = ask.type, K = TYPES[type]; if (!K) throw new RangeError('Tipo de poblado desconocido: ' + type);
     const seed = ask.seed ?? 1, terrain = ask.terrain; if (typeof terrain?.ground !== 'function') throw new TypeError('Falta el terreno');
     const cells = (ask.cells || SHAPES[K.spaces]).map(c => [c[0], c[1]]), G = survey(cells, terrain, ask.grid || 6), {s, nx, N} = G, rng = (...k) => dice(seed, type, ...k);
-    const P = {version: 1, type, name: K.name, seed, cells, climate: ask.climate || 'templado', culture: ask.culture || null, streets: [], plazas: [], districts: [], walls: [], gates: [], bridges: [], piers: [], lots: [], fields: [], spots: [], notes: []};
+    const P = {version: 1, type, name: K.name, seed, cells, climate: ask.climate || 'templado', culture: ask.culture || null, streets: [], plazas: [], districts: [], walls: [], gates: [], bridges: [], piers: [], lots: [], parques: [], fields: [], spots: [], notes: []};
     const flow = terrain.flow?.(0, 0) || null, down = (x, z) => flow ? (x - P.center[0]) * flow[0] + (z - P.center[1]) * flow[1] : 0;
     const mid = [0, 1].map(i => G.C.reduce((a, c) => a + c[i], 0) / G.C.length), block = new Uint8Array(N), busy = shelf(), phases = K.phases, last = phases[phases.length - 1];
 
@@ -325,6 +325,8 @@
       if (type === 'metropolis') { serve('palacio', 30, 24, f => barrio('noble')(f) - f.c * .1, {floors: 3, high: 16, set: 5, tall: 5, name: 'Palacio'}); serve('teatro', 22, 26, f => -abs(f.c - 190), {floors: 2, high: 13, name: 'Teatro'}); }
       if (frontAt) serve('astillero', 20, 26, f => (f.kind === 'malecon' ? 90 : 0) + qd(f) * .6 - (qd(f) > 220 ? 500 : 0), {high: 9, tall: 4, name: 'Astillero'});
       for (const r of rows) if (!r.lot && !place(r)) P.notes.push('sin lugar: ' + r.id);
+      // Parques entre las casas, de pueblo para arriba: lejos de las plazas y entre ellos, dando a una calle tranquila. No son lotes: quedan en P.parques, con su frente y su puerta.
+      for (const [w, d] of PARQUES[type] || []) for (const k of [1, .85, .7]) { const ya = [...P.plazas.map(q => q.at), ...P.parques.map(q => [q.x, q.z])], L = serve('parque', w * k, d * k, f => !urban[f.k] ? -1e6 : min(170, ...ya.map(a => len(a[0] - f.x, a[1] - f.z))) - (f.kind === 'camino' ? 40 : 0) - rimOf(f) * .05 - (f.q === 'curtidores' ? 60 : 0), {in: true, set: .4, tall: 3.2}); if (!L) continue; P.lots.pop(); P.parques.push({x: L.x, z: L.z, w: L.w, d: L.d, u: L.u, front: L.front, yaw: L.yaw, y: L.y, door: L.door, district: L.district, street: L.on[0]}); break; }
       const cover = (use, every, w, d, more) => { const have = [...P.spots.filter(q => use === 'pozo' && (q.kind === 'pozo' || q.kind === 'fuente')).map(q => q.at), ...P.lots.filter(l => l.use === use).map(l => [l.x, l.z])]; for (let n = 0; n < 60; n++) { let b = every, m = null; for (const f of faces) { if (!urban[f.k] || f.dead === use || use === 'pozo' && type !== 'villa' && (f.kind === 'camino' || f.kind === 'malecon')) continue; const v = have.length ? min(...have.map(h => len(h[0] - f.x, h[1] - f.z))) : 1e4 - f.c; if (v > b) { b = v; m = f; } } if (!m) break; const L = settle(R_[m.i], P.streets[m.i].w, m.d, 1, w, d, .5, use, {whole: true, tall: 3}) || settle(R_[m.i], P.streets[m.i].w, m.d, -1, w, d, .5, use, {whole: true, tall: 3}); if (L) { Object.assign(L, {service: true, floors: 1}, more); have.push([L.x, L.z]); } else m.dead = use; } };
       // Cada distrito grande tiene su templo y su taberna, aunque la cuenta general no alcance.
       if (big) built.forEach((a, i) => { if (a < 42000) return; const c = G.C[i], here = l => cellOf[G.at(l.x, l.z)] === i; for (const id of ['capilla', 'taberna']) if (!P.lots.some(l => (l.use === id || id === 'capilla' && HOLY.includes(l.use)) && here(l))) place(extra(id), f => cellOf[f.k] === i && urban[f.k] ? -len(f.x - c[0], f.z - c[1]) : -1e6); });
@@ -402,6 +404,8 @@
 
   // Lo que un lote pide al motor de casas. left y right: la pared que comparte con su vecina.
   /* Lo que se le pide a fh-mundo-casas para levantar un lote. x, z: el centro de la casa, pegada al frente del lote. */
+  // Cuántos parques y de qué medida (frente, fondo) en metros.
+  const PARQUES = {pueblo: [[24, 20]], ciudad_chica: [[32, 26], [22, 18]], ciudad_grande: [[42, 32], [28, 22], [26, 20], [22, 18]], metropolis: [[58, 42], [36, 28], [32, 26], [28, 22], [28, 22], [24, 18], [22, 18]]};
   const AFUERA = new Set(['pozo', 'puesto', 'teatro', 'astillero']);
   function house(P, L, ground) {
     if (AFUERA.has(L.use)) return null; const own = L.uso ? L.uso : L.use === 'mansion' || L.use === 'palacio' ? 'rica' : L.use === 'granja' ? 'granja' : L.use === 'tienda' ? 'tienda' : L.use === 'taller' ? 'taller' : null, row = L.left != null || L.right != null, kind = own || (row || L.w < 7 && L.d > 8 && P.districts[L.district]?.kind !== 'campesino' && L.floors > 1 ? 'hilera' : L.floors > 1 ? 'alta' : 'casa');
