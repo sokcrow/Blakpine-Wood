@@ -18,6 +18,27 @@
     pesada: {name: 'Armadura pesada', on: 10, off: 5, halfOn: 4, halfOff: 2, sleep: .5, half: .8, dex: 0}
   });
   const ARMOR = Object.freeze({none: ['ninguna', 10, 'Sin armadura'], padded: ['ligera', 11, 'Acolchada'], leather: ['ligera', 11, 'Cuero'], 'studded-leather': ['ligera', 12, 'Cuero tachonado'], hide: ['media', 12, 'Pieles'], 'chain-shirt': ['media', 13, 'Camisa de malla'], 'scale-mail': ['media', 14, 'Escamas'], breastplate: ['media', 14, 'Coraza'], 'half-plate': ['media', 15, 'Media armadura'], 'ring-mail': ['pesada', 14, 'Anillas'], 'chain-mail': ['pesada', 16, 'Cota de malla'], splint: ['pesada', 17, 'Bandas'], plate: ['pesada', 18, 'Placas']});
+  /* La armadura por piezas: el pecho es la de la tabla; casco, piernas, guantes y botas van aparte. Reparto de la casa: con su juego completo da la CA del manual.
+     JUEGO: [lo que da el pecho solo, lo que piden las otras (1 cuero, 2 malla, 3 placas), lo que trae quien empieza con ella: casco,piernas,guantes,botas]. Cada pieza que pide y falta, o es más floja, quita 1.
+     El casco suma 1 aparte, sin pasar de lo mejor que da su tipo en el manual: ligera 12, media 15, pesada 18. */
+  const LUGARES = Object.freeze(['casco', 'piernas', 'guantes', 'botas']), JUEGO = Object.freeze({
+    padded: [1, {}, '-,-,-,-'], leather: [1, {}, '-,-,-,-'], 'studded-leather': [1, {piernas: 1}, '-,cuero,-,-'], hide: [2, {}, '-,-,-,-'], 'chain-shirt': [3, {}, '-,-,-,-'], 'scale-mail': [2, {piernas: 1, guantes: 1}, '-,cuero,cuero,-'], breastplate: [4, {}, '-,-,-,-'], 'half-plate': [3, {piernas: 1, guantes: 1}, '-,cuero,placas,-'],
+    'ring-mail': [2, {piernas: 1, guantes: 1}, '-,cuero,cuero,-'], 'chain-mail': [4, {piernas: 2, guantes: 2}, '-,malla,malla,-'], splint: [4, {piernas: 2, guantes: 2, botas: 1}, '-,malla,malla,cuero'], plate: [5, {piernas: 3, guantes: 3, botas: 3}, '-,placas,placas,placas']
+  });
+  // Cada pieza: [tipo, nombre, qué tan firme es, cómo se ve en la ficha del Motor]
+  const PIEZAS = Object.freeze({
+    casco: {nasal: ['ligera', 'Casco nasal', 1, 'nasal'], capellina: ['ligera', 'Capellina', 1, 'capellina'], malla: ['media', 'Cofia de malla', 2, 'cofia_malla'], barbuta: ['media', 'Barbuta', 3, 'barbuta'], yelmo: ['pesada', 'Yelmo', 3, 'visera']},
+    piernas: {cuero: ['ligera', 'Perneras de cuero', 1], malla: ['media', 'Calzas de malla', 2], placas: ['pesada', 'Grebas de placas', 3]},
+    guantes: {cuero: ['ligera', 'Guantes de cuero', 1], malla: ['media', 'Guantes de malla', 2], placas: ['pesada', 'Guanteletes', 3]},
+    botas: {cuero: ['ligera', 'Botas reforzadas', 1], placas: ['pesada', 'Escarpes', 3]}
+  }), RANGO = {ninguna: 0, ligera: 1, media: 2, pesada: 3}, TOPE = [0, 2, 5, 8];
+  // Las piezas de alguien, como objeto. text: lo guardado; si no hay, las que trae su armadura de siempre.
+  const pieces = (armorId, text) => { const l = (typeof text === 'string' ? text : JUEGO[armorId]?.[2] || '').split(','), o = {}; LUGARES.forEach((s, i) => { o[s] = Object.prototype.hasOwnProperty.call(PIEZAS[s], l[i] || '') ? l[i] : null; }); return o; }, join = o => LUGARES.map(s => o[s] || '-').join();
+  // Lo que da todo junto: puntos sobre 10, y el tipo más pesado de lo puesto, que es el que limita la destreza.
+  function suit(armorId, text) {
+    const p = pieces(armorId, text), [chest, need] = JUEGO[armorId] || [0, {}], types = [(ARMOR[armorId] || ARMOR.none)[0], ...LUGARES.filter(s => p[s]).map(s => PIEZAS[s][p[s]][0])], rank = max(...types.map(t => RANGO[t])), lack = LUGARES.filter(s => need[s] && !(p[s] && PIEZAS[s][p[s]][2] >= need[s]));
+    return {pieces: p, chest, lack, type: types.find(t => RANGO[t] === rank), points: min(TOPE[rank], chest + Object.keys(need).length - lack.length + (p.casco ? 1 : 0))};
+  }
   // put: minutos de acomodarlo. get: minutos de más al recuperarlo. reach: desde dónde se alcanza.
   const WHERE = Object.freeze({
     mano: {name: 'A la mano', info: 'junto a tu cabeza; lo alcanzas sin levantarte', put: 1, get: 0, reach: 2.4},
@@ -28,14 +49,14 @@
   const MODES = Object.freeze({comodo: {name: 'Cómodo', off: ['peto', 'resto', 'armas']}, listo: {name: 'Preparado', off: ['resto', 'armas']}, puesto: {name: 'Con toda la armadura', off: ['armas']}});
   const mod = v => floor(((v ?? 10) - 10) / 2), place = v => v && typeof v === 'object' && WHERE[v.where] && typeof v.map === 'string' && Array.isArray(v.at) && v.at.length === 3 && v.at.every(Number.isFinite) ? {map: v.map, where: v.where, at: v.at.map(n => +n.toFixed(3)), yaw: Number.isFinite(v.yaw) ? +v.yaw.toFixed(3) : 0, name: String(v.name || '').slice(0, 60)} : null;
 
-  function create({saved = null, armorId = 'none', shield = false, armed = true, natural = null, bonus = 0} = {}) {
-    const [type, base, title] = ARMOR[armorId] || ARMOR.none, T = TYPES[type], plain = type === 'ninguna', away = {peto: place(saved?.peto), resto: plain ? null : place(saved?.resto), armas: armed ? place(saved?.armas) : null};
+  function create({saved = null, armorId = 'none', piezas = null, shield = false, armed = true, natural = null, bonus = 0} = {}) {
+    const [type, , title] = ARMOR[armorId] || ARMOR.none, whole = suit(armorId, piezas), T = TYPES[type], plain = type === 'ninguna', away = {peto: place(saved?.peto), resto: plain ? null : place(saved?.resto), armas: armed ? place(saved?.armas) : null};
     // El escudo va al brazo, o a la espalda: ahí no protege, pero deja la mano libre.
     let up = saved?.escudo !== 'atras';
     // Sin peto no se queda uno con las hombreras: si una ficha guardada viene así, el resto está con el peto.
     if (away.peto && !plain && !away.resto) away.resto = {...away.peto};
     const has = p => p === 'armas' ? armed : p !== 'resto' || !plain, worn = (p, a = away) => has(p) && !a[p], level = (a = away) => worn('peto', a) ? plain || worn('resto', a) ? 'todo' : 'media' : 'nada';
-    const ac = (dex, a = away) => { const l = level(a), kept = l === 'todo' ? base : l === 'media' ? 10 + floor((base - 10) * .6) : 10, d = mod(dex), bare = l === 'nada' || plain, skin = natural && (bare || natural.always) && !(natural.bare && shield && up && worn('armas', a)) ? natural.base + (natural.dex ? d : 0) : 0; /* piel, caparazón o defensa de su clase: vale si es mejor que lo puesto */ return max(skin, kept + (l === 'nada' ? d : min(T.dex, d))) + bonus + (shield && up && worn('armas', a) ? 2 : 0); };
+    const ac = (dex, a = away) => { const l = level(a), kept = 10 + (l === 'todo' ? whole.points : l === 'media' ? whole.chest : 0), d = mod(dex), bare = l === 'nada' || plain, skin = natural && (bare || natural.always) && !(natural.bare && shield && up && worn('armas', a)) ? natural.base + (natural.dex ? d : 0) : 0; /* piel, caparazón o defensa de su clase: vale si es mejor que lo puesto */ return max(skin, kept + (l === 'nada' ? d : min(l === 'todo' ? TYPES[whole.type].dex : T.dex, d))) + bonus + (shield && up && worn('armas', a) ? 2 : 0); };
     const quality = (a = away) => ({todo: T.sleep, media: T.half, nada: 1})[level(a)];
     // Minutos de armadura entre un estado y otro; las armas no cuentan, son una acción.
     const dress = (list, a = away) => { const p = list.includes('peto') && a.peto, r = list.includes('resto') && a.resto; return p && (r || plain) ? T.on : p ? T.on - T.halfOn : r ? T.halfOn : 0; }, strip = (list, a = away) => { const p = list.includes('peto') && worn('peto', a), r = list.includes('resto') && worn('resto', a); return p ? T.off - (r || plain ? 0 : T.halfOff) : r ? T.halfOff : 0; };
@@ -92,12 +113,25 @@
 
   // ---- Cómo se ve: la misma ficha del Motor, con menos encima. wear: lo que da garments().
   const BARE = {helmet: 'ninguno', shoulders: 'ninguno', arms: 'ninguno', legs: 'ninguno', hips: 'ninguno'}, GEAR = /guant|carcaj|correa|bolsa|hombrera|brazal|capucha|sombrero|casco|funda|mochila|cinturon/;
+  /* Las piezas van encima de lo demás. spec.arnes: las que trae puestas; sin eso se ve como salió de la ficha. debajo: lo que tapan, que sigue abrigando. */
+  const STEEL = '#b4bac2', HIDE = '#6a4630', HAND = /^(guantes|manoplas|vendas|guantelete|brazales)$/;
+  function cover(s) {
+    const p = s?.arnes; if (!p) return s; const a = {...s.armor}, need = JUEGO[p.pecho]?.[1] || {}, own = (a.chest || 'ninguno') !== 'ninguno', out = {...s, armor: a, debajo: {shoes: s.shoes, accessories: s.accessories, armor: s.armor}}, steel = Object.values(p).some(v => v && v !== 'cuero');
+    if (p.casco) a.helmet = PIEZAS.casco[p.casco][3]; if (p.piernas) a.legs = p.piernas; else if (need.piernas) a.legs = 'ninguno'; if (p.guantes) a.arms = p.guantes; else if (need.guantes) a.arms = 'ninguno';
+    // Todo el metal comparte color con el pecho; sin pecho, el de cada material.
+    if (!p.pecho && !own && (p.casco || p.piernas || p.guantes)) Object.assign(a, steel || p.casco ? {color: STEEL, color2: '#5a3d2c', color3: '#c9ccd0'} : {color: HIDE, color2: '#3a2519', color3: '#d8b25a'});
+    if (p.guantes) out.accessories = [{type: 'guantes', color: p.guantes === 'cuero' ? '#5a3d2c' : a.color || STEEL, color2: '#3a2a1e'}, ...(s.accessories || []).filter(q => !HAND.test(q.type))].slice(0, 5);
+    if (p.botas) out.shoes = p.botas === 'placas' ? {type: 'escarpe', color: STEEL, color2: '#5a3d2c'} : {type: 'bota_alta', color: '#4a3020', color2: '#8a8f94'}; else if (s.shoes?.type === 'escarpe') out.shoes = {...s.shoes, type: 'bota_medieval', color: '#5a3d2c', color2: '#8a6a4a'};
+    return out;
+  }
+  // Lo que trae debajo de las piezas, para contar lo que abriga.
+  const beneath = s => s?.debajo ? {...s, ...s.debajo, debajo: null} : s;
   function outfit(spec, {level = 'todo', arms = true, up = true} = {}, wear = garments(clothes(null, spec.name))) {
-    const s = structuredClone(spec); if (!arms) s.weapon = {...s.weapon, type: 'ninguna', shield: false}; else if (!up && s.weapon) s.weapon = {...s.weapon, shield: false}; if (level === 'todo') return s;
+    const s = structuredClone(spec); if (level !== 'todo') delete s.arnes; if (!arms) s.weapon = {...s.weapon, type: 'ninguna', shield: false}; else if (!up && s.weapon) s.weapon = {...s.weapon, shield: false}; if (level === 'todo') return s;
     if (level === 'media') { s.armor = {...s.armor, ...BARE}; s.outer = {...s.outer, ...NONE}; s.over = {...s.over, ...NONE}; if (s.shoes?.type === 'escarpe') s.shoes = {...s.shoes, type: 'bota_medieval', color: '#5a3d2c'}; return s; }
     return {...s, armor: {...s.armor, ...BARE, chest: 'ninguno'}, over: {...s.over, ...NONE}, outer: {...s.outer, ...NONE}, dress: {...s.dress, ...NONE}, legwear: {...s.legwear, ...NONE}, ...structuredClone(wear), shoes: {...s.shoes, type: 'descalzo'}, accessories: (s.accessories || []).filter(a => !GEAR.test(a.type))};
   }
 
   const kindOf = v => ({table: 'mesa', banco_taller: 'mesa', baul: 'baul', soporte: 'soporte'})[v] || null;
-  return {PARTS, TYPES, ARMOR, WHERE, MODES, create, outfit, CLOTHES, SHIRTS, PANTS, clothes, garments, armored, own, kindOf};
+  return {LUGARES, PIEZAS, JUEGO, RANGO, pieces, join, suit, cover, beneath, PARTS, TYPES, ARMOR, WHERE, MODES, create, outfit, CLOTHES, SHIRTS, PANTS, clothes, garments, armored, own, kindOf};
 });

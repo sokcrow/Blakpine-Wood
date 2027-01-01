@@ -48,8 +48,8 @@
     gorro_piel: ['cabeza', 'Gorro de piel', 300, 2, 1, 1, 'Paño arriba y piel alrededor.', 'gorro', '#7a2f35', '#8a6a4a', hat('gorro_piel', '#7a2f35', '#8a6a4a', '#d8b25a'), 'Abriga mucho la cabeza'],
     capucha_piel: ['cabeza', 'Capucha forrada', 350, 2, 2, 2, 'La orilla de piel corta el viento en la cara.', 'gorro', '#5b6b52', '#d9c7a6', hat('capucha_piel', '#5b6b52', '#d9c7a6', '#5a3d2c'), 'Abriga cabeza y cuello'],
     sombrero: ['cabeza', 'Sombrero de ala ancha', 100, 2, 2, 1, 'De fieltro y con punta. Da su propia sombra.', 'sombrero', '#4b3f63', GOLD, hat('sombrero_mago', '#4b3f63', '#2b2240'), 'Da sombra'],
-    capellina: ['cabeza', 'Capellina', 500, 2, 2, 5, 'Casco de ala: para la lluvia de flechas y la del cielo.', 'casco', '#aeb4ba', '#5a3d2c', hat('capellina', '#aeb4ba', '#5a3d2c'), 'Da sombra'],
-    casco_nasal: ['cabeza', 'Casco nasal', 500, 2, 2, 5, 'De una pieza, con guarda en la nariz.', 'casco', '#9aa2a8', '#5a3d2c', hat('nasal', '#9aa2a8', '#5a3d2c'), 'De batalla'],
+    capellina: ['casco', 'Capellina', 500, 2, 2, 5, 'Casco de ala: para la lluvia de flechas y la del cielo.', 'casco', '#aeb4ba', '#5a3d2c', hat('capellina', '#aeb4ba', '#5a3d2c'), 'Da sombra'],
+    casco_nasal: ['casco', 'Casco nasal', 500, 2, 2, 5, 'De una pieza, con guarda en la nariz.', 'casco', '#9aa2a8', '#5a3d2c', hat('nasal', '#9aa2a8', '#5a3d2c'), 'De batalla'],
     tiara: ['cabeza', 'Tiara de plata', 2500, 1, 1, .3, 'Fina. Se nota cuando entras a un salón.', 'aro', '#dfe3e8', '#7fb0cf', adorn('cabeza', 'tiara', '#dfe3e8', '#7fb0cf'), 'De gala'],
     // torso
     camisa: ['torso', 'Camisa de lino', 50, 2, 2, 1, 'Fresca y fácil de lavar.', 'camisa', '#e9dfc8', '#8a6a41', top(cloth('camisa', '#e9dfc8', '#8a6a41', sash)), 'Ligera'],
@@ -117,6 +117,7 @@
     bufanda_brasa: ['cuello', 'Bufanda de brasa', 15000, 2, 1, .5, 'Tibia al tacto. Dicen que la tejieron junto a una forja.', 'rollo', '#d8653a', '#ffd98a', adorn('cuello', 'bufanda', '#d8653a', '#ffd98a'), 'Quita mucho frío', {warm: .3, ours: true}],
     camisa_brisa: ['torso', 'Camisa de brisa', 15000, 2, 2, .5, 'Se mueve aunque no haya viento.', 'camisa', '#bfe0e6', '#5d9ab0', top(cloth('blusa', '#bfe0e6', '#5d9ab0', {sleeve: 'campana', neck: 'v'})), 'Quita mucho calor', {cool: .7, ours: true}]
   };
+  // Los de 'casco' se venden y se doblan como ropa, pero se ponen con la armadura (fh-mundo-arnes).
   const PIECES = Object.freeze(Object.fromEntries(Object.entries(L).map(([id, [slot, name, cost, w, h, lb, text, fold, color, color2, look, perk, magic = null]]) => [id, Object.freeze({slot, name, cost, w, h, lb, text, fold, color, color2, look, perk, magic, icon: {cabeza: 'casco', torso: 'ropa', manos: 'guante', piernas: 'pantalon', pies: 'bota', hombros: 'capa', cuello: fold === 'collar' ? 'collar' : 'bufanda', cintura: 'cinto', cara: 'antifaz'}[slot]})])));
   const TIES = 3;
 
