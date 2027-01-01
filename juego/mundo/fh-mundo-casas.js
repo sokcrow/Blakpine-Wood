@@ -57,7 +57,7 @@
     return {...o, pitch: t.pitch, buhardas, traje: {...t, ...conserva}};
   }
   // Un lugar escrito a mano, con todas sus casas vestidas. No mueve nada.
-  function visteLugar(lugar, mas) { let n = 0; return {...lugar, things: lugar.things.map(t => t.kind === 'casa' ? viste({...t, traje: null}, {pueblo: lugar.id, ...mas, n: n++}) : t.kind === 'campanario' && t.id ? torre({...t, T: {...traje({pueblo: lugar.id, ...mas, uso: 'iglesia', n}), tinte: t.roof || '#5f6470'}}) : t)}; }
+  function visteLugar(lugar, mas) { let n = 0; return {...lugar, things: lugar.things.map(t => t.kind === 'casa' && !t.caracol && t.uso !== 'puerta' ? viste({...t, traje: null}, {pueblo: lugar.id, ...mas, n: n++}) : t.kind === 'campanario' && t.id ? torre({...t, T: {...traje({pueblo: lugar.id, ...mas, uso: 'iglesia', n}), tinte: t.roof || '#5f6470'}}) : t)}; }
 
   // ---- herramientas para armar piezas
   const BEAM = '#6d4a30';
@@ -277,7 +277,7 @@
   const USOS = Object.freeze({
     casa: {chica: 'choza', mediana: 'sencilla', grande: 'doble'}, alta: {chica: 'alta', mediana: 'alta', grande: 'solar'}, rica: {chica: 'solar', mediana: 'solar', grande: 'solar'}, hilera: {chica: 'hilera', mediana: 'hilera', grande: 'hilera'}, granja: {chica: 'sencilla', mediana: 'doble', grande: 'doble'},
     tienda: {chica: 'tienda', mediana: 'tienda', grande: 'tienda'}, taller: {chica: 'taller', mediana: 'taller', grande: 'taller'}, almacen: {chica: 'almacen', mediana: 'almacen', grande: 'almacen'}, granero: {chica: 'granero', mediana: 'granero', grande: 'granero'}, establo: {chica: 'establo', mediana: 'establo', grande: 'establo'}, posada: {chica: 'posada', mediana: 'posada', grande: 'posada'},
-    ...X.USOS, letrina: {chica: 'letrina', mediana: 'letrina', grande: 'letrina'}, cementerio: {chica: 'cementerio', mediana: 'cementerio', grande: 'cementerio'}, faro: {chica: 'faro', mediana: 'faro', grande: 'faro'}
+    ...X.USOS, letrina: {chica: 'letrina', mediana: 'letrina', grande: 'letrina'}, cementerio: {chica: 'cementerio', mediana: 'cementerio', grande: 'cementerio'}, faro: {chica: 'faro', mediana: 'faro', grande: 'faro'}, atalaya: {chica: 'atalaya', mediana: 'atalaya', grande: 'atalaya'}
   });
   // [frente mínimo, máximo, fondo mínimo, máximo]
   const MEDIDAS = Object.freeze({choza: [5.2, 6, 4.9, 5.4], sencilla: [6.6, 7.8, 5.6, 6.4], doble: [9.2, 10.6, 6.2, 7], alta: [7, 7.8, 6.2, 6.8], solar: [10.6, 12.4, 7.2, 8], hilera: [6, 6.8, 7.2, 8.6], tienda: [7.8, 8.8, 6.4, 7.2], taller: [7.8, 8.8, 6.4, 7.2], almacen: [8.4, 12, 6.8, 8.4], granero: [5.6, 9, 5.4, 7.6], establo: [6.6, 11, 5.2, 6], letrina: [1.5, 1.6, 1.8, 1.9], ...X.MEDIDAS});
@@ -351,7 +351,7 @@
    * Devuelve {ok, casa, things, puntos, camas, puerta, huella}; si no cabe o el suelo no da, {ok: false, reason}. */
   function arma({id, seed = 1, uso = 'casa', tam = 'mediana', clima = 'templado', cultura = CLIMA[clima], pueblo = 'lumen', n = seed, x = 0, z = 0, yaw = 0, y, frente = Infinity, fondo = Infinity, pisos, pegada = [], lugares = 3, negocio = null, suelo = null, oficio = null, variante = null, duerme = null, traje: puesto = {}} = {}) {
     const fail = reason => ({ok: false, reason}); if (typeof id !== 'string' || !id || !USOS[uso] || !USOS[uso][tam] || !CULTURAS[cultura]) return fail('datos');
-    if (uso === 'cementerio' || uso === 'faro') return X[uso]({id, seed, clima, cultura, pueblo, n, x, z, yaw, y, frente, fondo, suelo, duerme, ...(variante && {variante}), ...(uso === 'cementerio' && !variante && {variante: {chica: 'campo', mediana: 'muro', grande: 'criptas'}[tam]})}, arma, torre, traje({pueblo, n, clima, cultura, uso, seed}));
+    if (/^(cementerio|faro|atalaya)$/.test(uso)) return X[uso]({id, seed, clima, cultura, pueblo, n, x, z, yaw, y, frente, fondo, suelo, duerme, ...(variante && {variante}), ...(uso === 'cementerio' && !variante && {variante: {chica: 'campo', mediana: 'muro', grande: 'criptas'}[tam]})}, arma, torre, traje({pueblo, n, clima, cultura, uso, seed}));
     duerme ||= pegada.length || tam !== 'chica' || uso === 'concejo' ? 'arriba' : 'atras';
     const r = F.dice('plano·' + seed + '·' + uso + '·' + tam + (oficio ? '·' + oficio : '')), m = r() < .5 ? 1 : -1; let kind = uso === 'obrador' && X.SERV[oficio] || USOS[uso][tam], base;
     if (kind === 'posada') { const B = tavern(); base = clima === 'nieve' ? B.refugio(id) : B.meson(id, {chico: tam === 'chica', guest: tam !== 'chica'}); }
@@ -365,7 +365,7 @@
     if (base.floors > 1 && !/^(posada|solar)$/.test(kind)) { const W = base.w / 2, a = W - 4.15, b = W - .14; base.furnish.push({kind: 'baranda', x: (a + b) / 2, z: -base.d / 2 + 1.24, w: b - a - .1, floor: base.floors - 1}); }
     const floors = base.floors || 1, T = {...traje({pueblo, n, clima, cultura, uso, floors, seed}), ...puesto}, extra = {};
     if (/^(establo|granero|almacen|letrina)$/.test(kind)) { const campo = cultura === 'llano' ? 'adobe' : cultura === 'norte' ? 'tronco' : 'tabla'; Object.assign(T, {muro: [kind === 'almacen' && cultura !== 'costa' ? 'piedra' : campo], flores: false, vidrio: false, adentro: false}, campo === 'tabla' && {cal: one(r, ['#b9a184', '#a98a68', '#b0998a', '#9c5a44'])}); if (T.techo === 'azotea') Object.assign(T, {techo: 'canal', pitch: .48, tinte: CULTURAS.llano.tinte.canal[n % 3]}); }
-    const {patio = [], sagrado, recio, zocalo, torres = [], letrina: aseo = 0, ...resto} = base; base = resto;
+    const {patio = [], sagrado, recio, zocalo, torres = [], letrina: aseo = 0, recinto = null, ...resto} = base; base = resto;
     if (sagrado) Object.assign(T, {muro: ['piedra'], corte: 0, edad: 0, flores: false, vitral: 1 + seed % 5, vidrio: true, remate: base.espadana ? null : 'llamas', techo: cultura === 'llano' || cultura === 'costa' ? 'canal' : 'pizarra', tinte: cultura === 'llano' || cultura === 'costa' ? CULTURAS.llano.tinte.canal[n % 3] : ['#5f6a80', '#66708a', '#586376'][n % 3], pitch: base.pitch || one(r, [1.05, 1.12, 1.2]), adentro: false});
     if (zocalo) { T.muro = [cultura === 'llano' ? 'adobe' : 'piedra', ...T.muro.slice(1).map(m => m === 'tronco' ? 'entramado' : m)]; T.corte = 0; }
     if (recio) { T.muro = T.muro.map(() => cultura === 'llano' ? 'adobe' : 'piedra'); T.flores = false; T.corte = 0; } if (base.torrecilla && T.techo === 'azotea' || kind === 'molino' && T.techo === 'azotea') Object.assign(T, {techo: 'canal', pitch: .5, tinte: CULTURAS.llano.tinte.canal[n % 3]}); if (base.torrecilla || kind === 'molino') T.corte = 0;
@@ -379,6 +379,8 @@
     const cosas = []; let corre = [0, 0], borde = [-base.w / 2, base.w / 2, 0];
     for (const t of torres) { borde[0] = min(borde[0], t.x - 2.45); borde[1] = max(borde[1], t.x + 2.45); }
     if (patio.length) { const g = patio[0].x < 0 ? -1 : 1, e = max(...patio.map(q => abs(q.x) + (q.kind === 'surcos' ? 1 : q.kind === 'horno_barro' ? 1.25 : q.kind === 'pilon' ? .85 : .5))); if (!pegada.includes(g > 0 ? 1 : 3) && borde[1] - borde[0] + e <= frente) { for (const q of patio) cosas.push({...q, x: g * (base.w / 2 + .2 + abs(q.x))}); borde[g > 0 ? 1 : 0] = g * (base.w / 2 + .2 + e); } else if (base.d + e + .4 <= fondo) { for (const q of patio) cosas.push({...q, x: q.z * g, z: -base.d / 2 - .3 - abs(q.x), yaw: (q.yaw || 0) + g * E}); borde[2] = e + .3; } }
+    /* Un patio cercado junto al edificio, con su puerta de por medio. Si no cabe en el lote, se va él y se va la puerta. calle: cuánto abre hacia la calle. */
+    const cercado = recinto && !pegada.includes(recinto.lado > 0 ? 1 : 3) && borde[1] - borde[0] + recinto.w <= frente ? recinto : null; base.doors = base.doors.filter(d => cercado || !d.recinto).map(({recinto: _r, ...d}) => d); if (cercado) borde[cercado.lado > 0 ? 1 : 0] = cercado.lado * (base.w / 2 + cercado.w + .3);
     const aseos = []; if (aseo && !pegada.length && base.d + borde[2] + 2.9 <= fondo) { const g = seed % 2 ? 1 : -1; for (let i = 0; i < aseo; i++) aseos.push([g * (base.w / 2 - .95 - i * 1.9), -base.d / 2 - borde[2] - 1.85, i]); borde[2] += 2.9; }
     if (Number.isFinite(frente)) corre[0] = -(borde[0] + borde[1]) / 2; if (borde[2] && Number.isFinite(fondo)) corre[1] = borde[2] / 2; if (corre[0] || corre[1]) { const [u, v] = F.turned(...corre, yaw); x += u; z += v; }
     // El suelo: el piso queda al ras del punto más alto y el pie baja hasta el más bajo.
@@ -391,10 +393,12 @@
     torres.forEach((t, i) => { const p = at(t.x, t.z); things.push(torre({...t, id: id + '.torre' + (i ? i + 1 : ''), x: p[0], z: p[1], yaw, ...(piso !== undefined && {y: piso}), ...(hondo > .6 && {hondo}), T})); });
     for (const [a, b, i] of aseos) { const p = at(a, b), o = arma({id: id + '.letrina' + (i ? i + 1 : ''), seed: seed + 11 + i, uso: 'letrina', clima, cultura, pueblo, n: n + 2, x: p[0], z: p[1], yaw: yaw + PI, suelo, ...(suelo ? {} : {y})}); if (o.ok) things.push(...o.things); }
     for (const q of cosas) { const p = at(q.x, q.z), {x: _x, z: _z, yaw: g = 0, name, ...o} = q; if (q.kind === 'sitio') continue; const h = suelo ? suelo(...p) : y; things.push({...o, x: p[0], z: p[1], yaw: yaw + g, ...(h !== undefined && {y: h})}); }
-    const puntos = {}; for (const q of cosas) if (q.kind === 'sitio') puntos[q.name] = {at: at(q.x, q.z), yaw: yaw + (q.yaw || 0), floor: 0};
+    const puntos = {}; if (cercado) { const g = cercado.lado, a = g * (W - .1), b = g * (W + cercado.w), c = g * (W + cercado.w / 2), z0 = -cercado.d / 2 + .25, z1 = cercado.d / 2 - .25, k = cercado.calle / 2, muro = l => things.push({kind: 'lowwall', points: l.map(v => at(...v)), h: cercado.h, t: .45, ...(y !== undefined && !suelo && {y})}); if (k) { muro([[a, z0], [b, z0], [b, z1], [c + g * k, z1]]); muro([[c - g * k, z1], [a, z1]]); } else muro([[a, z0], [b, z0], [b, z1], [a, z1]]);
+      for (const q of cercado.cosas) { const {x: u, z: v, yaw: e = 0, name, ...o} = q, p = at(c + u, v), h = suelo ? suelo(...p) : y; if (q.kind === 'sitio') puntos[name] = {at: p, yaw: yaw + e, floor: 0}; else things.push({...o, x: p[0], z: p[1], yaw: yaw + e, ...(h !== undefined && {y: h})}); } }
+    for (const q of cosas) if (q.kind === 'sitio') puntos[q.name] = {at: at(q.x, q.z), yaw: yaw + (q.yaw || 0), floor: 0};
     for (const t of things) for (const f of t.furnish || []) if (f.kind === 'sitio') { const [u, v] = F.turned(f.x, f.z, yaw); puntos[f.name] = {at: [t.x + u, t.z + v], yaw: yaw + (f.yaw || 0), floor: f.floor || 0, ...(t.caracol && f.floor && {alto: t.high})}; }
     const d0 = casa.doors[0], dx = d0.side === 2 ? W - d0.at * casa.w : 0, ancho = uso === 'granja' && things[1]?.uso === 'granero' ? [-W - (casa.pegada[0] === 3 ? things[1].w : 0), W + (casa.pegada[0] === 1 ? things[1].w : 0)] : [borde[0], borde[1]];
-    return {ok: true, casa, things, puntos, camas: (casa.furnish || []).filter(f => f.kind === 'cama').reduce((a, f) => a + (f.w > 1.3 ? 2 : 1), 0), puerta: {at: at(dx, D + .9), yaw}, huella: {w: ancho[1] - ancho[0], d: casa.d + (casa.vuelo || 0), x: ancho, z: [-D - .5 - borde[2], D + (casa.vuelo || 0) + 1.5]}};
+    return {ok: true, casa, things, puntos, camas: (casa.furnish || []).filter(f => f.kind === 'cama' && !f.preso).reduce((a, f) => a + (f.w > 1.3 ? 2 : 1), 0), puerta: {at: at(dx, D + .9), yaw}, huella: {w: ancho[1] - ancho[0], d: casa.d + (casa.vuelo || 0), x: ancho, z: [-D - .5 - borde[2], D + (casa.vuelo || 0) + 1.5]}};
   }
   /* Lo que se cuelga por fuera: cada cosa dice en qué lado va (side), en qué punto del muro (at), a qué altura (y) y qué tanto sale (k). */
   function adornos({lista, P, W, D, y, hace, t = .24}) {
