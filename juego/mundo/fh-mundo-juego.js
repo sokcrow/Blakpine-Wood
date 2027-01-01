@@ -1230,7 +1230,7 @@
       [`lumen.${tag}.mercado`]: {purse:snapshot.purse,bag:snapshot.bag}, [`lumen.${tag}.cielo`]: snapshot.sky
     })) routeStore.setItem(key,JSON.stringify(value));
     const SAVED = `lumen.${tag}.partida`, open_ = k => { try { return JSON.parse(sceneStorage().getItem(k)); } catch { return null; } }, estado = PT.place(open_(SAVED)), bodies = (v => v && typeof v === 'object' && !Array.isArray(v) ? v : {})(open_('lumen.vida')); let vida_ = null, blackout = 0, combate = null;
-    const life = () => { const k = [hero.name, hero.classId, D.levelOf(hero), hero.str, hero.dex, hero.con, hero.int, hero.wis, hero.cha, hero.weaponId].join(); if (vida_?.key !== k) { if (vida_) bodies[vida_.name] = vida_.save(); vida_ = D.vida(hero, bodies[hero.name]); vida_.key = k; vida_.name = hero.name; } return vida_; }, die = s => 1 + floor(Math.random() * s);
+    const life = () => { const k = [hero.name, hero.classId, D.levelOf(hero), hero.str, hero.dex, hero.con, hero.int, hero.wis, hero.cha, hero.weaponId].join(); if (vida_?.key !== k) { if (vida_) bodies[vida_.name] = vida_.save(); vida_ = root.FHMundoDados.vida(D, hero, bodies[hero.name]); vida_.key = k; vida_.name = hero.name; } return vida_; }, die = s => 1 + floor(Math.random() * s);
     function preserve() { if (hexLocalLocked || routeContext || (arrivalStore && !committed) || !alive || !me) return; if (['ground', 'rest'].includes(me.mode) && !combate?.on && !maker) { const p = me.rest?.from || me.pos; estado.at = p.map(v => +v.toFixed(2)); estado.yaw = +me.yaw.toFixed(2); } if(riding.current){const safe=riding.safePlayer(me);if(safe){estado.at=safe.map(v=>+v.toFixed(2));estado.yaw=+me.yaw.toFixed(2);}} if (bienes) estado.bienes = bienes.save(); bodies[life().name] = life().save(); try { (arrivalStore || root.localStorage).setItem(RIDE,JSON.stringify(riding.save())); (arrivalStore || root.localStorage).setItem(SAVED, JSON.stringify(estado.save())); (arrivalStore || root.localStorage).setItem('lumen.vida', JSON.stringify(bodies)); } catch {} }
     const party = routeContext ? null : root.FHMundoJuntos?.session_ || null, allies = new Map(); let hero = {...READY[0], ...(who || read() || {})}, sheet, me, body = null, limbs = null, shade = view.blob(), asked = 0, alive = true;
     const I = root.FHMundoMarco, sobre = root.FHMundoCabeza.create({doc, hud, screen: p => view.screen(p), now: () => root.performance.now(), icon: id => I.icon(doc, id)}), crown = () => [me.pos[0], me.pos[1] - (me.lift || 0) + body.height * (1 - .3 * (me.crouch || 0) - .6 * (me.prone || 0)) + .14, me.pos[2]], {say, log} = I.teller({doc, note, dice: d => { if (!me || !body || sueno?.asleep) return false; sobre.check(d, crown); return true; }, now: () => root.performance.now(), timer: (f, t) => root.setTimeout(f, t), clock: () => sky?.view?.clock || ''});
@@ -1369,9 +1369,9 @@
      * solo se suma lo que el nivel nuevo trae. */
     function levelUp() {
       if (maker || !me || alcoba.busy || !root.FHMundoCreador.canLevel(hero)) return; if (me.mode !== 'ground' || trato.danger > .5 || combate?.on) return say('Ponte de pie, en calma y en tierra firme para eso.', 'ya');
-      const old = hero, maximum = h => D.vida(RZ.fit(h)).max;
+      const old = hero, maximum = h => root.FHMundoDados.vida(D, RZ.fit(h)).max;
       maker = root.FHMundoCreador.openLevel({el, drawer, hero: {...old}, hp: maximum, cancel: () => { maker = null; }, done: next => {
-        maker = null; const before = life().save(), a = D.vida(old), b = D.vida(next);
+        maker = null; const before = life().save(), a = root.FHMundoDados.vida(D, old), b = root.FHMundoDados.vida(D, next);
         bodies[next.name] = {...before, hp: before.hp > 0 ? before.hp + b.max - a.max : before.hp, dice: before.dice + b.sheet.level - a.sheet.level, slots: b.sheet.slots.map((n, i) => max(0, n - ((a.sheet.slots[i] || 0) - (before.slots[i] || 0))))};
         vida_ = null; hero = next; if (cast().some(r => r.name === hero.name)) keepCast(cast().map(r => r.name === hero.name ? hero : r)); else keepCast([hero, ...cast()]);
         if (committed && !routeContext && !hexLocalLocked) { write(hero); party?.wear(shown_()); }

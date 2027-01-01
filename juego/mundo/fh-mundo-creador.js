@@ -5,12 +5,12 @@
 (function (root, factory) {
   'use strict';
   const node = typeof module === 'object' && module.exports, get = (file, name) => node ? require(file) : root[name];
-  const api = Object.freeze(factory(root, {K: get('../rules/dnd/fh-dnd-starting-equipment.js', 'FHDndStartingEquipment'), KT: get('../rules/dnd/fh-dnd-starting-equipment-strings.js', 'FH_DND_KIT_TEXT'), R: get('../rules/dnd/fh-dnd-rules.js', 'FHDndRules'), RT: get('../rules/dnd/fh-dnd-rules-strings.js', 'FH_DND_RULES_TEXT'), B: get('../rules/dnd/fh-dnd-backgrounds.js', 'FHDndBackgrounds'), BT: get('../rules/dnd/fh-dnd-background-strings.js', 'FH_DND_BACKGROUND_TEXT'), Z: get('./fh-mundo-razas.js', 'FHMundoRazas'), F: get('./fh-mundo-ficha.js', 'FHMundoFicha'), LT: get('../rules/dnd/fh-dnd-level-strings.js', 'FH_DND_LEVEL_TEXT'), E: get('./fh-mundo-equipo.js', 'FHMundoEquipo')}));
+  const api = Object.freeze(factory(root, {K: get('../rules/dnd/fh-dnd-starting-equipment.js', 'FHDndStartingEquipment'), KT: get('../rules/dnd/fh-dnd-starting-equipment-strings.js', 'FH_DND_KIT_TEXT'), R: get('../rules/dnd/fh-dnd-rules.js', 'FHDndRules'), RT: get('../rules/dnd/fh-dnd-rules-strings.js', 'FH_DND_RULES_TEXT'), B: get('../rules/dnd/fh-dnd-backgrounds.js', 'FHDndBackgrounds'), BT: get('../rules/dnd/fh-dnd-background-strings.js', 'FH_DND_BACKGROUND_TEXT'), Z: get('./fh-mundo-razas.js', 'FHMundoRazas'), F: get('./fh-mundo-ficha.js', 'FHMundoFicha'), LT: get('../rules/dnd/fh-dnd-level-strings.js', 'FH_DND_LEVEL_TEXT'), E: get('./fh-mundo-equipo.js', 'FHMundoEquipo'), DA: get('./fh-mundo-dados.js', 'FHMundoDados')}));
   if (node) module.exports = api;
   root.FHMundoCreador = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (root, deps) {
   'use strict';
-  const {K, KT, R, RT, B, BT, Z, F, LT, E} = deps;
+  const {K, KT, R, RT, B, BT, Z, F, LT, E, DA} = deps;
   const {max, min, floor, PI} = Math, own = (o, k) => o && Object.prototype.hasOwnProperty.call(o, k) ? o[k] : null, mod = v => floor((v - 10) / 2), copy = v => JSON.parse(JSON.stringify(v));
   const ABILITY = {str: 'Fuerza', dex: 'Destreza', con: 'Constitución', int: 'Inteligencia', wis: 'Sabiduría', cha: 'Carisma'}, SET = [15, 14, 13, 12, 10, 8];
   const SKILL = {acrobatics: 'Acrobacias', animalHandling: 'Trato con animales', arcana: 'Conocimiento arcano', athletics: 'Atletismo', deception: 'Engaño', history: 'Historia', insight: 'Perspicacia', intimidation: 'Intimidación', investigation: 'Investigación', medicine: 'Medicina', nature: 'Naturaleza', perception: 'Percepción', performance: 'Interpretación', persuasion: 'Persuasión', religion: 'Religión', sleightOfHand: 'Juego de manos', stealth: 'Sigilo', survival: 'Supervivencia'};
@@ -62,7 +62,8 @@
     const d = {...start(), ...copy(v || {})}, r = raceOf(d.speciesId); d.speciesId = r.id; if (!r.subs.some(s => s.id === d.subraceId)) d.subraceId = r.subs[0]?.id || ''; d.ancestry = r.dragons ? r.dragons.some(s => s.id === d.ancestry) ? d.ancestry : r.dragons[0].id : '';
     if (!own(CLASS, d.classId)) d.classId = 'fighter'; if (!BACK.includes(d.backgroundId)) d.backgroundId = CLASS[d.classId][1]; d.name = String(d.name || '').replace(/\s+/g, ' ').trim().slice(0, 40); d.body = d.body === 'fem' ? 'fem' : 'masc'; d.wearing = E.clothes(d.wearing, d.name); d.style = typeof d.style === 'string' ? d.style : ''; d.tint = Number.isInteger(d.tint) ? d.tint : null; if (d.outfit) d.style = ''; if (d.style || d.outfit) d.plain = false;
     d.level = max(1, min(20, floor(Number(d.level)) || 1)); d.pick = d.pick && typeof d.pick === 'object' && !Array.isArray(d.pick) ? d.pick : {};
-    const n = d.points; if (!n || Object.keys(ABILITY).some(k => !Number.isInteger(n[k])) || Object.values(n).sort((a, b) => b - a).join() !== SET.join()) d.points = Object.fromEntries(order(d.classId).map((k, i) => [k, SET[i]]));
+    if (d.method !== 'dice') { delete d.method; delete d.dice; } else d.dice = DA.clean(d.dice);
+    const n = d.points; if (d.method === 'dice') d.points = DA.points(d.dice); else if (!n || Object.keys(ABILITY).some(k => !Number.isInteger(n[k])) || Object.values(n).sort((a, b) => b - a).join() !== SET.join()) d.points = Object.fromEntries(order(d.classId).map((k, i) => [k, SET[i]]));
     try { return equip(d).draft; } catch { delete d.choices; delete d.armorId; delete d.weaponId; return equip(d).draft; }
   }
   // Su ficha del reglamento en el nivel que se escogió: qué le toca decidir y cómo queda.
@@ -79,7 +80,7 @@
     const old = tidy(h.making), was = ficha(old), d = {...old, level: old.level + 1, pick: picks}, now = F.build(d, {order: order(d.classId), peoples: Z.PEOPLES[d.speciesId] || null, classSkills: skills(d).picked, locked: was.pick});
     return {from: old.level, level: d.level, draft: d, was, now};
   }
-  function levelUp(h, picks = {}) {
+  function levelUp(h, picks = {}, hpRoll = null) {
     if (!canLevel(h)) return h;
     const {draft: d, was, now} = levelPlan(h, picks); if (!now.character) throw Error(now.error);
     const out = {...h, level: d.level, prof: R.proficiency(d.level), ...(now.subclassId && {subclassId: now.subclassId}), ...(now.feats.length && {feats: now.feats}), making: {...h.making, level: d.level, pick: now.pick}}, base = {...h.base};
@@ -89,6 +90,7 @@
     for (const k of now.expertise) if (!was.expertise.includes(k)) put(k, 2);
     if (now.character.tools.includes('thieves') && !h.tools) put('tools', 1);
     if (h.base) out.base = base;
+    if (hpRoll) out.making.hp = {classId: h.classId, rolls: {...(h.making.hp?.classId === h.classId ? h.making.hp.rolls : {}), [d.level]: hpRoll}};
     return Z.fit(out);
   }
   // Volver a abrir a alguien ya creado. Los que vienen hechos con el juego se toman como punto de partida.
@@ -138,22 +140,32 @@
     let picks = {}, closed = false; const unfolded = new Set(), body = el('div', 'm-make'), status = el('p', 'm-help'); status.setAttribute('role', 'status');
     const button = (text, go, cls = '') => { const b = el('button', cls, text); b.type = 'button'; b.onclick = go; return b; };
     const fold = folder({el, unfolded, decide: v => { picks = {...picks, ...v}; paint(); }});
-    let next = h, plan = null;
+    let next = h, plan = null, rolling = false;
+    // El dado de vida: lo tirado queda apuntado aunque se cierre sin subir.
+    const level = (h.making.level || 1) + 1, sides = R.classes[h.classId].hitDie, key = `pg:${h.seed || h.name}:${h.name}:${h.classId}:${level}`, kept = h.making.hp?.classId === h.classId ? h.making.hp.rolls?.[level] : null;
+    let roll = kept >= 1 && kept <= sides ? {n: DA.MAX, dice: [kept]} : (r => DA.isRoll(r, 1, sides) ? r : null)(DA.box.get(key)), go = null;
+    function dice() {
+      rolling = true; drawer.classList.add('m-rolling'); status.textContent = '';
+      body.replaceChildren(DA.table({doc: drawer.ownerDocument, title: `Puntos de golpe de nivel ${level}`, sides, count: 1, bonus: R.modifier(next.con ?? 10), why: 'de Constitución', least: 1, unit: 'PG que ganas', roll, rolled: r => { roll = r; DA.box.set(key, r); }, done: () => { rolling = false; drawer.classList.remove('m-rolling'); paint(); drawer.scrollTop = 0; }}));
+      drawer.scrollTop = 0;
+    }
     function paint() {
-      const top = drawer.scrollTop; plan = levelPlan(h, picks); status.textContent = plan.now.error ? F.errorText(plan.now.error) : ''; if (!plan.now.error) next = levelUp(h, picks);
+      if (rolling) return; const top = drawer.scrollTop; plan = levelPlan(h, picks); status.textContent = plan.now.error ? F.errorText(plan.now.error) : ''; if (!plan.now.error) next = levelUp(h, picks, roll?.dice[0]);
+      if (go) go.disabled = !roll;
       const list = el('ul', 'm-can'), add = t => list.append(el('li', '', t)), was = hp(h), is = hp(next), news = gains(plan, h.classId), magic = plan.now.magic;
-      add(`Puntos de golpe: ${was} → ${is}`); if (next.prof !== (h.prof || 2)) add(`Bono de competencia: +${next.prof}`);
+      add(roll ? `Puntos de golpe: ${was} → ${is} (sacaste ${roll.dice[0]} en el d${sides})` : `Puntos de golpe: ${was} + lo que saques en tu d${sides}`); if (next.prof !== (h.prof || 2)) add(`Bono de competencia: +${next.prof}`);
       if (magic && slotText(magic.slots) !== slotText(plan.was.magic?.slots)) add(`Espacios de conjuro: ${slotText(magic.slots)}`);
       if (news.length) add(`Rasgos nuevos: ${news.join(', ')}`);
       const asks = plan.now.groups.filter(g => g.key !== 'prepared' && g.key !== 'runesNow'), may = plan.now.groups.filter(g => g.key === 'prepared' || g.key === 'runesNow');
-      const out = [el('h3', '', 'Lo que ganas'), list];
+      const hpRow = el('div', 'm-row'); hpRow.append(button(!roll ? `Tirar mi d${sides} de vida` : roll.n < DA.MAX ? 'Ver mi dado o tirar otra vez' : 'Ver mi dado', dice, roll ? '' : 'main'));
+      const out = [el('h3', '', 'Lo que ganas'), list, hpRow];
       if (asks.length) out.push(el('h3', '', 'Lo que escoges'), el('p', 'm-help', 'Ya viene algo puesto; abre lo que quieras cambiar.'), ...asks.map(fold));
       if (may.length) out.push(el('h3', '', 'También puedes cambiar'), ...may.map(fold));
       body.replaceChildren(...out); drawer.scrollTop = top;
     }
     const shut = () => { closed = true; drawer.hidden = true; drawer.className = 'm-panel'; watch.disconnect(); }, back = () => { if (closed) return; shut(); cancel(); };
     const watch = new root.MutationObserver(() => { if (drawer.hidden) back(); }), head = el('header'), x = button('✕', back), foot = el('div', 'm-row m-foot'), title = `Subir a nivel ${(h.making.level || 1) + 1}`; x.setAttribute('aria-label', 'Cerrar sin subir'); head.append(el('h2', '', title), x);
-    foot.append(button('Todavía no', back), button(title, () => { if (closed || plan.now.error) return; shut(); done(next); }, 'main'));
+    foot.append(button('Todavía no', back)); go = button(title, () => { if (closed || plan.now.error || !roll) return; shut(); DA.box.set(key, null); done(next); }, 'main'); go.disabled = !roll; foot.append(go);
     drawer.className = 'm-panel m-low-panel m-maker'; drawer.setAttribute('aria-label', title); drawer.replaceChildren(head, el('p', 'm-help', `${h.name}, ${RT.classes[h.classId].toLowerCase()}. Lo que escojas al subir queda fijo.`), status, body, foot); drawer.hidden = false; paint(); drawer.scrollTop = 0; watch.observe(drawer, {attributes: true, attributeFilter: ['hidden']}); return {close: back};
   }
 
@@ -169,7 +181,11 @@
       catch (error) { fail = true; console.error('[Lumen creador]', error); }
       busy = false; if (closed) return; status.textContent = fail ? 'No se pudo dibujar ese cambio. Prueba con otro.' : ''; if (again) { again = false; draw(); }
     }
-    const set = (v, ms) => { d = tidy({...d, ...v}); paint(); later(ms); }, fresh = v => set({...v, look: null}), part = (k, v, ms) => { if (!d.look) return; d = {...d, look: {...d.look, [k]: v !== null && typeof v === 'object' ? {...d.look[k], ...v} : v}}; paint(); later(ms); };
+    /* Dados de característica: tres por cada una. Lo de un personaje ya guardado con dados no se vuelve a tirar. */
+    const diceKey = from ? 'pj:' + from.name : 'nuevo', sealed = from?.making?.method === 'dice', pool = () => sealed ? DA.clean(from.making.dice) : DA.clean(DA.box.get(diceKey)), tied = () => sealed || Object.values(pool()).some(DA.locked);
+    const bound = () => tied() ? {method: 'dice', dice: pool()} : {};
+    let rolling = null;
+    const set = (v, ms) => { d = tidy({...d, ...v, ...bound()}); paint(); later(ms); }, fresh = v => set({...v, look: null}), part = (k, v, ms) => { if (!d.look) return; d = {...d, look: {...d.look, [k]: v !== null && typeof v === 'object' ? {...d.look[k], ...v} : v}}; paint(); later(ms); };
     const row = (title, list, now, go, cls = 'm-pick m-slim') => { const box = el('div', cls); box.setAttribute('role', 'group'); box.setAttribute('aria-label', title); box.append(...list.map(([id, text, info]) => { const b = button('', () => go(id), '', id === now); b.append(el('strong', '', text)); if (info) { b.title = info; } return b; })); return [el('h3', '', title), box]; };
     const dyes = (title, list, now, go) => { const box = el('div', 'm-dyes'); box.setAttribute('role', 'group'); box.setAttribute('aria-label', title); [...new Set([...(now && !list.includes(now) ? [now] : []), ...list])].forEach((c, i) => { const b = button('', () => go(c), 'm-dye', c === now); b.style.setProperty('--tono', c); b.setAttribute('aria-label', `${title} ${i + 1}`); box.append(b); }); return [el('h3', '', title), box]; };
     const slide = (title, value, a, b, step, tell, go) => { const l = el('label', '', title), v = el('b', '', tell(value)), i = el('input'); i.type = 'range'; i.min = a; i.max = b; i.step = step; i.value = value; i.oninput = () => { v.textContent = tell(Number(i.value)); go(Number(i.value)); }; l.append(v, i); return l; }, quiet = (k, v) => { if (!d.look) return; d = {...d, look: {...d.look, [k]: {...d.look[k], ...v}}}; later(260); };
@@ -239,25 +255,40 @@
         if (m) out.push(el('p', 'm-help', 'Lo escogido queda en su ficha. En combate, el mundo todavía usa su propio libro corto de conjuros.')); return out;
       },
       numeros() {
-        const f = ficha(d), v = hero(d, f), s = skills(d), box = el('div', 'm-nums'); for (const k of Object.keys(ABILITY)) { const l = el('label', '', ABILITY[k]), i = el('select'); for (const n of SET) { const o = el('option', '', String(n)); o.value = n; o.selected = n === d.points[k]; i.append(o); } const m = mod(v[k]); i.onchange = () => { const to = Number(i.value), other = Object.keys(d.points).find(x => d.points[x] === to); set({points: {...d.points, [other]: d.points[k], [k]: to}}, 600); }; l.append(i, el('b', '', `${v[k]} (${m < 0 ? '−' + -m : '+' + m})`)); box.append(l); }
+        const f = ficha(d), v = hero(d, f), s = skills(d), dice = d.method === 'dice', box = el('div', 'm-nums');
+        const how = el('div', 'm-row'); how.setAttribute('role', 'group'); how.setAttribute('aria-label', 'Cómo salen sus números');
+        const fixed = button('Números fijos', () => set({method: 'fixed'}, 600), '', !dice); fixed.disabled = tied(); how.append(fixed, button('Tirar los dados', () => set({method: 'dice', dice: pool()}, 600), '', dice));
+        if (dice) for (const k of Object.keys(ABILITY)) {
+          const r = d.dice[k], line = el('div', 'm-score'), m = mod(v[k]), name = el('span', '', ABILITY[k]), val = el('b', '', r ? `${v[k]} (${m < 0 ? '−' + -m : '+' + m})` : '—');
+          const act = button(!r ? 'Tirar' : sealed || DA.locked(r) ? 'Fija' : `Repetir (${DA.MAX - r.n})`, () => roll(k)); act.disabled = sealed && !r; act.setAttribute('aria-label', `${ABILITY[k]}: ${act.textContent}`); line.append(name, val, act); box.append(line);
+        }
+        else for (const k of Object.keys(ABILITY)) { const l = el('label', '', ABILITY[k]), i = el('select'); for (const n of SET) { const o = el('option', '', String(n)); o.value = n; o.selected = n === d.points[k]; i.append(o); } const m = mod(v[k]); i.onchange = () => { const to = Number(i.value), other = Object.keys(d.points).find(x => d.points[x] === to); set({points: {...d.points, [other]: d.points[k], [k]: to}}, 600); }; l.append(i, el('b', '', `${v[k]} (${m < 0 ? '−' + -m : '+' + m})`)); box.append(l); }
         const chips = el('div', 'm-row'); for (const id of s.list) { const on = s.picked.includes(id), b = button(SKILL[id], () => set({skills: on ? s.picked.filter(x => x !== id) : [...s.picked, id].slice(-s.count)}, 600), '', on); chips.append(b); }
-        return [el('p', 'm-help', 'Repartes 15, 14, 13, 12, 10 y 8. Al escoger un número, se cambia con el que lo tenía. Lo que ves a la derecha ya trae lo de su raza y sus mejoras.'), box, el('h3', '', `Habilidades de su clase: ${s.picked.length} de ${s.count}`), chips, el('p', 'm-help', `Por su trasfondo${s.race.length ? ' y su raza' : ''} ya sabe ${f.skills.filter(x => !s.picked.includes(x)).map(x => SKILL[x] + (f.expertise.includes(x) ? ' (pericia)' : '')).join(', ')}.`)];
+        return [how, el('p', 'm-help', !dice ? 'Repartes 15, 14, 13, 12, 10 y 8. Al escoger un número, se cambia con el que lo tenía. Lo que ves a la derecha ya trae lo de su raza y sus mejoras.' : sealed ? 'Sus dados ya quedaron: estos son sus números.' : '4d6 sin el más bajo. Tres tiradas; la tercera queda fija.'), box, el('h3', '', `Habilidades de su clase: ${s.picked.length} de ${s.count}`), chips, el('p', 'm-help', `Por su trasfondo${s.race.length ? ' y su raza' : ''} ya sabe ${f.skills.filter(x => !s.picked.includes(x)).map(x => SKILL[x] + (f.expertise.includes(x) ? ' (pericia)' : '')).join(', ')}.`)];
       }
     };
+    function roll(k) {
+      const v = hero(d), bonus = d.dice[k] ? v[k] - d.points[k] : hero({...d, dice: {...d.dice, [k]: {n: 1, dice: [4, 4, 4, 4]}}})[k] - 12;
+      rolling = k; drawer.classList.add('m-rolling'); status.textContent = '';
+      body.replaceChildren(DA.table({doc: drawer.ownerDocument, title: ABILITY[k], sides: 6, count: 4, bonus, why: d.level >= 4 ? 'por su raza y mejoras' : 'por su raza', roll: pool()[k] || null,
+        rolled: r => { const p = {...pool(), [k]: r}; DA.box.set(diceKey, p); set({method: 'dice', dice: p}, 600); },
+        done: () => { rolling = null; drawer.classList.remove('m-rolling'); paint(); }}));
+      drawer.scrollTop = 0;
+    }
     const tones = (title, list, now, go) => { const [t, box] = dyes(title, Object.values(list), now, go), names = Object.keys(list); [...box.children].forEach(b => { const c = b.style.getPropertyValue('--tono'), n = names.find(k => list[k] === c); if (n) { b.setAttribute('aria-label', n); b.title = n; } }); return [t, box]; };
     const chooser = (title, list, now, go) => { const l = el('label', 'm-which', title), i = el('select'); for (const id of list) { const o = el('option', '', name(id)); o.value = id; o.selected = id === now; i.append(o); } i.onchange = () => go(i.value); l.append(i); return l; };
 
     const who = el('label', 'm-which', 'Nombre'), field = el('input'); field.type = 'text'; field.maxLength = 40; field.autocomplete = 'off'; field.value = d.name; field.placeholder = 'Cómo se llama'; field.oninput = () => { d = {...d, name: field.value, seed: d.seed || 'nuevo-' + d.again}; status.textContent = ''; }; who.append(field);
     function paint() {
-      const top = drawer.scrollTop, focus = drawer.contains(root.document.activeElement) ? root.document.activeElement.textContent : null, slides = [...body.querySelectorAll('.m-slim,.m-dyes')].map(b => [b.getAttribute('aria-label'), b.scrollLeft]);
+      if (rolling) return; const top = drawer.scrollTop, focus = drawer.contains(root.document.activeElement) ? root.document.activeElement.textContent : null, slides = [...body.querySelectorAll('.m-slim,.m-dyes')].map(b => [b.getAttribute('aria-label'), b.scrollLeft]);
       tabs.replaceChildren(...TABS.map(([id, t]) => button(t, () => { tab = id; drawer.scrollTop = 0; h.aim(/cara|pelo/.test(id)); paint(); }, '', id === tab))); const page = PAGE[tab](); body.replaceChildren(...(page.length ? page : [el('p', 'm-help', 'Un momento, se está dibujando.')])); drawer.scrollTop = top;
       for (const [k, x] of slides) { const b = [...body.querySelectorAll('.m-slim,.m-dyes')].find(v => v.getAttribute('aria-label') === k); if (b) b.scrollLeft = x; } if (focus) { const b = [...drawer.querySelectorAll('button')].find(v => v.textContent === focus); b?.focus({preventScroll: true}); }
       if (!slides.length) for (const b of body.querySelectorAll('.m-slim [aria-pressed=true]')) { const p = b.parentNode; p.scrollLeft = max(0, b.offsetLeft - p.clientWidth / 2); }
     }
     const shut = () => { closed = true; root.clearTimeout(wait); drawer.hidden = true; drawer.className = 'm-panel'; watch.disconnect(); }, back = () => { if (closed) return; shut(); h.cancel(); };
     const watch = new root.MutationObserver(() => { if (drawer.hidden) back(); }), head = el('header'), x = button('✕', back), foot = el('div', 'm-row m-foot'); x.setAttribute('aria-label', 'Cerrar sin guardar'); head.append(el('h2', '', from ? 'Cambiar a ' + from.name : 'Crear personaje'), x);
-    foot.append(button('Otro aspecto', () => { d = {...d, again: d.again + 1}; fresh({}); }), button(from ? 'Guardar' : from ? 'Guardar cambios' : 'Listo, a jugar', () => { d = tidy({...d, name: field.value}); if (!d.name) { status.textContent = 'Ponle nombre para guardarlo.'; field.focus(); drawer.scrollTop = 0; return; } const taken = !from || from.name !== d.name ? h.taken?.(d.name) : false; if (taken) { status.textContent = 'Ya hay alguien con ese nombre. Escoge otro.'; field.focus(); drawer.scrollTop = 0; return; } const v = hero(d); shut(); h.done(v, from); }, 'main'));
-    drawer.className = 'm-panel m-low-panel m-maker'; drawer.setAttribute('aria-label', 'Crear personaje'); drawer.replaceChildren(head, who, status, tabs, body, foot); drawer.hidden = false; drawer.scrollTop = 0; watch.observe(drawer, {attributes: true, attributeFilter: ['hidden']}); h.aim(false); paint(); draw(); return {close: back};
+    foot.append(button('Otro aspecto', () => { d = {...d, again: d.again + 1}; fresh({}); }), button(from ? 'Guardar' : from ? 'Guardar cambios' : 'Listo, a jugar', () => { d = tidy({...d, name: field.value}); if (!d.name) { status.textContent = 'Ponle nombre para guardarlo.'; field.focus(); drawer.scrollTop = 0; return; } const missing = d.method === 'dice' ? Object.keys(ABILITY).filter(k => !d.dice[k]) : []; if (missing.length) { tab = 'numeros'; rolling = null; drawer.classList.remove('m-rolling'); paint(); status.textContent = `Falta tirar ${missing.map(k => ABILITY[k]).join(', ')}.`; drawer.scrollTop = 0; return; } const taken = !from || from.name !== d.name ? h.taken?.(d.name) : false; if (taken) { status.textContent = 'Ya hay alguien con ese nombre. Escoge otro.'; field.focus(); drawer.scrollTop = 0; return; } const v = hero(d); shut(); if (d.method === 'dice' && !sealed) DA.box.set(diceKey, null); h.done(v, from); }, 'main'));
+    drawer.className = 'm-panel m-low-panel m-maker'; drawer.setAttribute('aria-label', 'Crear personaje'); drawer.replaceChildren(head, who, status, tabs, body, foot); drawer.hidden = false; drawer.scrollTop = 0; watch.observe(drawer, {attributes: true, attributeFilter: ['hidden']}); d = tidy({...d, ...bound()}); h.aim(false); paint(); draw(); return {close: back};
   }
   return {open, hero, ficha, canLevel, levelPlan, levelUp, openLevel, tidy, made: () => MADE.map(made), sheet, kit, equip, skills, start, reopen, look, races, CLASS, SKILL, SET, name};
 });
