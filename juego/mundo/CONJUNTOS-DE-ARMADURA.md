@@ -1,6 +1,6 @@
 # Lumen · Conjuntos de armadura, vestirse y la mochila
 
-Documento de diseño. **Hecho:** la parte 1 de la sección 15 (CA, Fuerza, Destreza, Sigilo y tiempos por pieza, con su desglose). Y la parte 2 (copos y soles por pieza; la ropa quita un sol por cada dos copos). Lo demás sigue pendiente. Falta también la desventaja por usar algo sin saber: hoy el juego no deja ponérselo.
+Documento de diseño. **Hecho:** la parte 1 de la sección 15 (CA, Fuerza, Destreza, Sigilo y tiempos por pieza, con su desglose). Y la parte 2 (copos y soles por pieza; la ropa quita un sol por cada dos copos). Y la parte 3 (monedas en bolsas: peso, topes, mover, dejar, dar a otra persona, y el asalto que se lleva una sola bolsa). De la 3 faltan: pagar entre varios (va con el mostrador, parte 5), el botín que sobra en el montón, las monedas en cofres y el ratero con Juego de Manos contra Percepción. Lo demás sigue pendiente. Falta también la desventaja por usar algo sin saber: hoy el juego no deja ponérselo.
 
 - **[Sok]** marca lo que él pidió. Lo demás es propuesta y se puede cambiar.
 - Las reglas de D&D salen de la tabla de armaduras del SRD 5.1, el manual de 2014 que ya usa el juego.

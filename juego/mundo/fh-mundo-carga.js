@@ -5,10 +5,10 @@
  * Hay una espalda, un hombro, una mano libre y un carcaj; en el cinturón caben hasta tres bolsitas. Las flechas y los virotes se cuentan de una en una. */
 (function (root, factory) {
   'use strict';
-  const node = typeof module === 'object' && module.exports, api = Object.freeze(factory(...(node ? [require('./fh-mundo-rutina.js'), require('./fh-mundo-abrigo.js'), require('./fh-mundo-ropero.js'), require('./fh-mundo-arnes.js')] : [root.FHMundoRutina, root.FHMundoAbrigo, root.FHMundoRopero, root.FHMundoArnes])));
+  const node = typeof module === 'object' && module.exports, api = Object.freeze(factory(...(node ? [require('./fh-mundo-rutina.js'), require('./fh-mundo-abrigo.js'), require('./fh-mundo-ropero.js'), require('./fh-mundo-arnes.js'), require('./fh-mundo-monedas.js')] : [root.FHMundoRutina, root.FHMundoAbrigo, root.FHMundoRopero, root.FHMundoArnes, root.FHMundoMonedas])));
   if (node) module.exports = api;
   root.FHMundoCarga = api;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function (Rutina, Abrigo, Ropero, Arnes) {
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (Rutina, Abrigo, Ropero, Arnes, M) {
   'use strict';
   const {GOODS} = Rutina, {min, max, floor} = Math, own = (o, k) => Object.prototype.hasOwnProperty.call(o, k) ? o[k] : null;
   // slot: dónde va puesta. w y h: cuadros. lb: lo que aguanta. tare: lo que pesa vacía. only: lo único que recibe, y lo recibe antes que las demás.
@@ -62,7 +62,9 @@
   function create({saved = null, limit = () => Infinity} = {}) {
     let serial = 1, items = [], on = {}, who = [], bags = kit().bags;
     const spec = b => b === 'cinto' ? BELT : bags[b] ? BAGS[bags[b]] : null, dims = (t, r = t.r) => { const s = thing(t.good); return r ? [s.h, s.w] : [s.w, s.h]; }, weigh = t => thing(t.good).lb * t.n;
-    const within = b => items.filter(t => t.bag === b), held = b => within(b).reduce((s, t) => s + weigh(t), 0), total = () => items.reduce((s, t) => s + weigh(t), 0) + Object.values(bags).reduce((s, b) => s + (b ? BAGS[b].tare : 0), 0) + Object.values(on).reduce((s, g) => s + thing(g).lb / 2, 0);
+    const within = b => items.filter(t => t.bag === b), load = b => within(b).reduce((s, t) => s + weigh(t), 0), held = b => load(b) + floor(coins.number(b) / M.LIBRA), total = () => items.reduce((s, t) => s + weigh(t), 0) + Object.values(bags).reduce((s, b) => s + (b ? BAGS[b].tare : 0), 0) + Object.values(on).reduce((s, g) => s + thing(g).lb / 2, 0);
+    // Las monedas: 50 son una libra. Van en bolsas, no en la funda de los frascos ni en el carcaj.
+    const coins = M.purses({places: () => ['cintura', 'cintura2', 'cintura3', 'hombro', 'espalda', 'mano'].filter(b => spec(b) && !spec(b).only), room: b => min(own(M.CABEN, bags[b]) || Infinity, (floor(spec(b).lb - load(b) + 1e-6) + 1) * M.LIBRA - 1)}), silver = c => floor(M.count(c) / M.LIBRA);
     const hits = (t, x, y, w, h) => { const [a, b] = dims(t); return x < t.x + a && t.x < x + w && y < t.y + b && t.y < y + h; };
     // ¿Cabe aquí? Mira el espacio, lo que aguanta la bolsa y, en el cinto, si se puede colgar.
     function can(good, n, b, x, y, r, skip = null) {
@@ -81,9 +83,9 @@
       const t = items.filter(t => t.good === good && t.n < thing(good).stack && held(t.bag) + thing(good).lb <= spec(t.bag).lb + 1e-6).sort((a, b) => !!spec(b.bag).only - !!spec(a.bag).only)[0]; if (t) { t.n++; return true; }
       for (const b of way(good)) { const p = spot(good, 1, b); if (p) { items.push({id: serial++, good, n: 1, ...p}); return true; } } return false;
     }
-    const copy = () => ({items: items.map(t => ({...t})), bags: {...bags}, on: {...on}}), back = v => { items = v.items; bags = v.bags; on = v.on; };
+    const copy = () => ({items: items.map(t => ({...t})), bags: {...bags}, on: {...on}, coins: coins.copy()}), back = v => { items = v.items; bags = v.bags; on = v.on; coins.back(v.coins); };
     const me = {
-      get items() { return items; }, get bags() { return {...bags}; }, get on() { return {...on}; }, get total() { return r1(total()); }, get busy() { return !!bags.mano; }, spec, dims, held: b => r1(held(b)), within, can, free, get: id => items.find(t => t.id === id) || null,
+      coins, get items() { return items; }, get bags() { return {...bags}; }, get on() { return {...on}; }, get total() { return r1(total()); }, get busy() { return !!bags.mano; }, spec, dims, held: b => r1(held(b)), within, can, free, get: id => items.find(t => t.id === id) || null,
       places: () => ['espalda', 'hombro', 'cintura', 'cintura2', 'cintura3', 'carcaj', 'cinto', 'mano'].filter(b => spec(b)),
       add(good, n = 1) { let k = 0; while (k < n && one(good)) k++; return k; },
       // Cuántos más caben, sin tocar nada.
@@ -106,7 +108,7 @@
       // Cambiar la que se trae por esta, con todo adentro. La vieja se guarda si cabe; si no, se devuelve para dejarla a los pies. Si lo de adentro no cabe, nada cambia.
       swap(id) {
         const t = me.get(id), B = t && own(BAGS, t.good); if (!B || free(B.slot)) return null; const was = copy(), s = [...slots(B.slot)].reverse().find(q => bags[q] !== t.good), old = bags[s]; if (!s) return null; me.drop(id, 1); const inside = within(s); items = items.filter(q => q.bag !== s); bags[s] = t.good;
-        for (const q of inside) if (can(q.good, q.n, s, q.x, q.y, q.r)) items.push(q); else for (let i = 0; i < q.n; i++) if (!one(q.good, false)) { back(was); return null; } return {slot: s, left: one(old, false) ? null : old};
+        for (const q of inside) if (can(q.good, q.n, s, q.x, q.y, q.r)) items.push(q); else for (let i = 0; i < q.n; i++) if (!one(q.good, false)) { back(was); return null; } coins.fit(); return {slot: s, left: one(old, false) ? null : old};
       },
       // Ponerse una prenda; la que estorba en ese lugar se guarda. Si no cabe, todo queda como estaba.
       don(id) { const t = me.get(id), P = t && Abrigo.piece(t.good); if (!P) return false; if (me.tied(t.good)) return false; const was = copy(), old = on[P.slot]; me.drop(id, 1); on[P.slot] = t.good; if (old && !one(old, false)) { back(was); return false; } return true; },
@@ -114,27 +116,28 @@
       tied: good => { const P = Abrigo.piece(good); return !!P?.magic?.tie && Object.values(on).filter(g => Abrigo.PIECES[g].magic?.tie && Abrigo.PIECES[g].slot !== P.slot).length >= Abrigo.TIES; },
       doff(slot) { const g = on[slot]; if (!g) return false; const was = copy(); delete on[slot]; if (one(g, false)) return true; back(was); return false; },
       // Quitarse una vacía y guardarla en otra.
-      stow(slot) { const b = bags[slot]; if (!b || within(slot).length) return false; bags[slot] = null; if (one(b, false)) return true; bags[slot] = b; return false; },
+      stow(slot) { const b = bags[slot]; if (!b || within(slot).length) return false; const was = copy(); bags[slot] = null; coins.fit(); if (one(b, false)) return true; back(was); return false; },
       // Soltar la bolsa con todo: es lo primero que se hace cuando hay que correr o pelear.
-      shed(slot) { const b = bags[slot]; if (!b) return null; const out = {bag: b, items: within(slot).map(({good, n, x, y, r}) => ({good, n, x, y, r}))}; items = items.filter(t => t.bag !== slot); bags[slot] = null; return out; },
+      // money: si aquí se lleva la cuenta del dinero, las monedas se van con ella; si no, se quedan contigo.
+      shed(slot, money = true) { const b = bags[slot]; if (!b) return null; const c = money ? coins.empty(slot) : {}; const out = {bag: b, items: within(slot).map(({good, n, x, y, r}) => ({good, n, x, y, r}))}; if (M.count(c)) out.coins = c; items = items.filter(t => t.bag !== slot); bags[slot] = null; coins.fit(); return out; },
       // Levantar un montón. La bolsa vuelve a su lugar con todo adentro; si no, se guarda lo que quepa. Deja en el montón lo que no.
       lift(pile) {
-        const B = pile.bag && BAGS[pile.bag], mass = (B ? B.tare : 0) + pile.items.reduce((s, t) => s + weigh(t), 0); if (B && free(B.slot) && total() + mass <= limit() + 1e-6) { const s = free(B.slot); bags[s] = pile.bag; for (const t of pile.items) if (can(t.good, t.n, s, t.x, t.y, !!t.r)) items.push({id: serial++, ...t, r: !!t.r, bag: s}); else me.add(t.good, t.n); return {bag: null, items: []}; }
-        const left = []; for (const t of pile.items) { const k = me.add(t.good, t.n); if (k < t.n) left.push({...t, n: t.n - k}); } return {bag: B && !left.length && one(pile.bag) ? null : pile.bag, items: left};
+        const B = pile.bag && BAGS[pile.bag], mass = (B ? B.tare : 0) + pile.items.reduce((s, t) => s + weigh(t), 0) + silver(pile.coins); if (B && free(B.slot) && total() + mass <= limit() + 1e-6) { const s = free(B.slot); bags[s] = pile.bag; for (const t of pile.items) if (can(t.good, t.n, s, t.x, t.y, !!t.r)) items.push({id: serial++, ...t, r: !!t.r, bag: s}); else me.add(t.good, t.n); if (pile.coins) coins.put(pile.coins, s); return {bag: null, items: []}; }
+        const left = []; for (const t of pile.items) { const k = me.add(t.good, t.n); if (k < t.n) left.push({...t, n: t.n - k}); } const keep = pile.coins && total() + silver(pile.coins) > limit() + 1e-6; if (pile.coins && !keep) coins.put(pile.coins); return {bag: B && !left.length && !keep && one(pile.bag) ? null : pile.bag, items: left, ...(keep && {coins: pile.coins})};
       },
       /* Lo primero que trae cada quien, una sola vez por nombre. Si nadie ha guardado nada ni cambiado de bolsas, sale con las de su oficio; si la partida ya venía de antes,
        * se queda con lo suyo, y a quien tira y no trae con qué se le dan su carcaj y veinte. Devuelve lo que hay que sumarle a la cuenta, o null si ya había salido. */
       equip(name, h) {
         if (!name || who.includes(name)) return null; who = [...who.slice(-11), name]; const K1 = kit(h), have = loose(me.count()), same = b => Object.keys(SLOTS).every(s => s === 'carcaj' || (bags[s] || null) === b[s]), clean = !Object.keys(on).length && items.every(t => Object.values(BUNDLES).some(b => b[0] === t.good)) && [null, ...Object.keys(KITS)].some(classId => same(kit({classId}).bags));
-        bags = {...(clean ? K1.bags : bags), carcaj: bags.carcaj || K1.bags.carcaj}; return Object.fromEntries(Object.entries(K1.goods).filter(([g]) => !have[g]));
+        bags = {...(clean ? K1.bags : bags), carcaj: bags.carcaj || K1.bags.carcaj}; coins.fit(); return Object.fromEntries(Object.entries(K1.goods).filter(([g]) => !have[g]));
       },
-      save: () => ({...(who.length && {who: [...who]}), bags: {...bags}, on: {...on}, items: items.map(({good, n, bag, x, y, r}) => ({good, n, bag, x, y, r: r ? 1 : 0}))})
+      save: () => ({...(who.length && {who: [...who]}), bags: {...bags}, on: {...on}, items: items.map(({good, n, bag, x, y, r}) => ({good, n, bag, x, y, r: r ? 1 : 0})), ...(coins.count && {coins: coins.save()})})
     };
-    if (saved && typeof saved === 'object') { if (Array.isArray(saved.who)) who = saved.who.filter(n => typeof n === 'string').slice(-12); if (saved.on && typeof saved.on === 'object') for (const g of Abrigo.tidy(Object.values(saved.on))) on[Abrigo.PIECES[g].slot] = g; if (saved.bags && typeof saved.bags === 'object') for (const s in SLOTS) bags[s] = own(BAGS, saved.bags[s])?.slot === kind(s) ? saved.bags[s] : null; for (const t of Array.isArray(saved.items) ? saved.items : []) if (t && own(THINGS, t.good) && Number.isInteger(t.n) && t.n > 0 && t.n <= thing(t.good).stack && can(t.good, t.n, t.bag, t.x, t.y, !!t.r)) items.push({id: serial++, good: t.good, n: t.n, bag: t.bag, x: t.x, y: t.y, r: !!t.r});
+    if (saved && typeof saved === 'object') { if (Array.isArray(saved.who)) who = saved.who.filter(n => typeof n === 'string').slice(-12); if (saved.on && typeof saved.on === 'object') for (const g of Abrigo.tidy(Object.values(saved.on))) on[Abrigo.PIECES[g].slot] = g; if (saved.bags && typeof saved.bags === 'object') for (const s in SLOTS) bags[s] = own(BAGS, saved.bags[s])?.slot === kind(s) ? saved.bags[s] : null; for (const t of Array.isArray(saved.items) ? saved.items : []) if (t && own(THINGS, t.good) && Number.isInteger(t.n) && t.n > 0 && t.n <= thing(t.good).stack && can(t.good, t.n, t.bag, t.x, t.y, !!t.r)) items.push({id: serial++, good: t.good, n: t.n, bag: t.bag, x: t.x, y: t.y, r: !!t.r}); coins.load(saved.coins);
       for (const g of Object.values(saved.on || {})) if (own(Abrigo.PIECES, g)?.slot === 'casco') me.add(g, 1); } // los cascos se usaban como ropa: ahora van con la armadura
     return me;
   }
   // Un montón guardado que venga roto no se pierde entero: se queda lo que se entiende.
-  const pile = v => { if (!v || !Array.isArray(v.at) || v.at.length !== 3 || !v.at.every(Number.isFinite)) return null; const items = (Array.isArray(v.items) ? v.items : []).filter(t => t && own(THINGS, t.good) && Number.isInteger(t.n) && t.n > 0).map(({good, n, x = 0, y = 0, r}) => ({good, n, x, y, r: !!r})), bag = own(BAGS, v.bag) ? v.bag : null; return bag || items.length ? {at: v.at.map(n => +n.toFixed(3)), yaw: +v.yaw || 0, bag, items} : null; };
+  const pile = v => { if (!v || !Array.isArray(v.at) || v.at.length !== 3 || !v.at.every(Number.isFinite)) return null; const items = (Array.isArray(v.items) ? v.items : []).filter(t => t && own(THINGS, t.good) && Number.isInteger(t.n) && t.n > 0).map(({good, n, x = 0, y = 0, r}) => ({good, n, x, y, r: !!r})), bag = own(BAGS, v.bag) ? v.bag : null; const coins = M.clean(v.coins), rich = M.count(coins) > 0; return bag || items.length || rich ? {at: v.at.map(n => +n.toFixed(3)), yaw: +v.yaw || 0, bag, items, ...(rich && {coins})} : null; };
   return {BAGS, BELT, SLOTS, KITS, BUNDLES, kind, kit, loose, ammoOf, THINGS, ARMS, ARMOR, thing, worn, limits, strain, create, pile, r1};
 });
