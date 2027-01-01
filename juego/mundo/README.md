@@ -393,7 +393,7 @@ Al abrir un HEX del mapa de viaje que tiene villa, pueblo, puerto o ciudad, `hex
 - **`land.porVista`:** la memoria de lo visto, el techo y el suelo siguen al jugador en una ventana de 256 m. Sirve para cualquier lugar grande. `land.malla: {Y, tone}` da un terreno ya calculado.
 - **Abajo:** en cada registro sale «Bajar»; se camina por el drenaje y se sube por cualquier otro.
 - **Gente:** `transeuntes` da cuerpo a quien el censo pone cerca a esa hora, hasta donde aguante el aparato.
-- **Parques:** el trazo aparta `plan.parques` (1 en pueblo, 2 en ciudad chica, 4 en grande, 7 en metrópolis), cada uno con `x, z, w, d, u, front, yaw, y, door, district`. El arreglo de hoy está en `cosas`, rama `parque`.
+- **Parques:** vienen en la tabla de gremios y los levanta `fh-mundo-parques.js`; `plan.parques` lista sus lotes.
 - Falta: el rastrillo no baja solo en las ciudades, y nada de lo que pase adentro se guarda al salir (igual que en los demás HEX).
 
 ## Murallas que se recorren
@@ -407,6 +407,11 @@ Al abrir un HEX del mapa de viaje que tiene villa, pueblo, puerto o ciudad, `hex
 ## Edificios militares
 En `fh-mundo-edificios.js`: `cuartel`, `barracas`, `prision`, `garita`, `tiro`, `arsenal`, `alcazar` y `atalaya`; cuántos lleva cada poblado, en `fh-mundo-gremios.js`. El lote del cuartel creció a 26 x 14 por su patio.
 `recinto: {lado, w, d, h, calle, cosas}` en un plano le pega un patio con muro; si no cabe en el lote se quita, y se quita su puerta. Las camas con `preso: true` no cuentan para el personal.
+
+## Parques
+`FHMundoCasas.arma({uso: 'parque', variante, frente, fondo, …})`, con `variante`: `plazuela`, `jardin`, `alameda`, `estanque` o `huerto` (`fh-mundo-parques.js`; lo más chico en que caben, en `MEDIDAS`).
+Cuántos lleva cada poblado, de pueblo para arriba, en `fh-mundo-gremios.js`. Además de `things` y `puntos` devuelve `paseo` (por dónde pasear) y `marcas` (los senderos, para `land.marks`).
+El nivel del suelo sale de `suelo`; con más de 14 % de pendiente contesta `{ok: false, reason: 'pendiente'}`.
 
 ## Si una versión nueva llega a medias
 `fh-mundo-arranque.js` va primero: si falta un archivo o no hay primer cuadro, avisa «Lumen se está actualizando», lo vuelve a pedir y recarga hasta tres veces.

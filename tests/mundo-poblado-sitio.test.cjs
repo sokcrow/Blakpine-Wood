@@ -27,7 +27,7 @@ test('el drenaje tiene piso firme en todo su largo y salidas', () => {
 test('la gente sale del censo con cuerpo de este mundo', () => {
   const l = S.gente(obra, -246 - obra.c[0], -262 - obra.c[1], 56, 600, 40); assert.ok(l.length > 8); const p = S.vecino(l[0], {FEM: ['Ana'], MASC: ['Luis'], KIN: [['human', 100]]}); assert.ok(p.name && p.at && ['commoner', 'guard'].includes(p.beingId));
 });
-test('parques: solo de pueblo para arriba, y ninguno encima de un lote', () => {
-  assert.equal(S.traza(sitio('L3')).plan.parques.length, 0); assert.equal(obra.plan.parques.length, 2);
-  for (const q of obra.plan.parques) for (const l of obra.plan.lots) assert.ok(Math.hypot(q.x - l.x, q.z - l.z) > Math.min(q.d, q.w) / 2, 'lote ' + l.id);
+test('parques: solo de pueblo para arriba, y cada uno se levanta', () => {
+  assert.equal(S.traza(sitio('L3')).plan.parques.length, 0); assert.ok(obra.plan.parques.length >= 3);
+  for (const k of obra.plan.parques) { const r = S.pieza(obra, C, 'lote:' + k); assert.ok(r.length && r[0].grupos[0].list.length > 5, obra.plan.lots[k].use); }
 });
