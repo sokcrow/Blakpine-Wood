@@ -227,7 +227,7 @@
         {const J=add([...hip],rot(Q[id.Hips],home[id['Thigh'+side]])),d=sub(to,J),n=len(d),least=.60*leg_/scale;if(n<least)to=add(J,mul(n>.02?mul(d,1/n):[0,-1,0],least));}
         leg(side,to,{toe:qm(ax([0,1,0],v*.12),ax([1,0,0],pitch+tip*.6*k)),k:hold_,pole});
         const reins_=T(v*.13,m.seatY+(.155+.02*g)*h,sz+(.245+.05*g)*h),horn=T(v*.05,m.seatY+.12,sz+.34),hand=mix(reins_,horn,on);
-        arm(side,hand,nrm([-v*.10,-.10,1]),[0,-1,0],ease(.02,.3,u),{curl:.76,pole:[v*.85,-.8,-.3]});
+        arm(side,hand,nrm([-v*.10,-.10,1]),[0,-1,0],ease(.0,.5,u),{curl:.76,pole:[v*.85,-.8,-.3]});
       }
       cloth(before);
       // El clip base lleva el arma: incluso con draw=0 hay que ejecutar la
