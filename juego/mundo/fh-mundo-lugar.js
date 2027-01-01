@@ -760,7 +760,9 @@
   }
   /* Casa de entramado. Se describe con medidas y opciones; devuelve sus partes por separado para poder abrirla como casa de muñecas. */
   const KEEPS = /^(baul|soporte|table|banco_taller)$/; // donde se puede dejar el equipo
-  function house({thresholdSupports, privateWindows = false, x, z, y = 0, yaw = 0, w = 7, d = 6, floors = 1, high = 2.7, pitch = .78, doors = [{side: 0, at: .5}], windows = [], ivy = [], ladder = null, chimney = true, seed = 1, tone = '#d9c7a0', roof = '#8a5a3c', open = false, table = true, inside = 'plano', furnish = null, vuelo = 0, buhardas = [], cumbre = 'x', roseton = false, contrafuertes = [], postigos = true, hogar = null, tabiques = [], rooms = []} = {}, thresholdTerrain) {
+  const trustedRawThresholdBuilders=new WeakSet();
+  function house({thresholdSupports, adaptiveThreshold, privateWindows = false, x, z, y = 0, yaw = 0, w = 7, d = 6, floors = 1, high = 2.7, pitch = .78, doors = [{side: 0, at: .5}], windows = [], ivy = [], ladder = null, chimney = true, seed = 1, tone = '#d9c7a0', roof = '#8a5a3c', open = false, table = true, inside = 'plano', furnish = null, vuelo = 0, buhardas = [], cumbre = 'x', roseton = false, contrafuertes = [], postigos = true, hogar = null, tabiques = [], rooms = []} = {}, thresholdTerrain, adaptiveBuilder) {
+    if(adaptiveThreshold!==undefined&&(!trustedRawThresholdBuilders.has(adaptiveBuilder)||thresholdSupports!==undefined||floors!==1||adaptiveThreshold?.index!==0||doors[0]?.side!==0||doors[0]?.leaf===false))throw new RangeError("raw threshold native authorization");
     const leaves = [], inward = (A, B) => { const w = hypot(B[0] - A[0], B[1] - A[1]), n = [(B[1] - A[1]) / w, -(B[0] - A[0]) / w]; return (x - A[0]) * n[0] + (z - A[1]) * n[1] >= 0 ? 1 : -1; }; // opens: 'dentro', 'fuera' o los dos lados
     if (floors < 2) vuelo = 0; const shutters = [], P = (a, b) => { const [u, v] = F.turned(a, b, yaw); return [x + u, z + v]; }, t = .24, W = w / 2, D = d / 2, DV = D + vuelo, SH = ['#4f6b52', '#7a4a3c', '#4d6480', '#8a6a3c'][seed % 4], raw = {mat: 'yeso', ink: false}, dark = {mat: 'yeso', tint: '#2f3a44', ghost: true}, corner = [[-W, -D], [W, -D], [W, D], [-W, D]], part = {shell: [], roof: [], floor: [], inside: []}, seats = [], stores = [], slots = [], keep = {}, spots = {}, stone = {mat: 'piedra', tint: '#a49c90'}, plaster = {mat: 'yeso', tint: tone}, beam = {mat: 'madera', tint: '#6d4a30', ghost: true}, sill = {mat: 'madera', tint: '#6d4a30'}, upper = [[-W, -D], [W, -D], [W, DV], [-W, DV]], top = y + floors * high;
     const selected = new Set();
@@ -805,7 +807,7 @@
         const {a, b, long, Pa, Pb, dir, out} = f ? face(upper) : base;
         const y0 = y + .06 + f * high, H = high - .06 * (f ? 0 : 1) - (f ? 0 : 0), holes = [...(f ? [] : doors.filter(o => o.side === s).map(o => ({at: o.at * long, w: o.w || 1.15, y: 0, h: o.h || 2.15}))), ...windows.filter(o => o.side === s && (o.floor || 0) === f).map(o => ({at: o.at * long, w: o.w || .95, y: o.y ?? .95, h: o.h || 1.05}))];
         const low = f ? 0 : .62; if (low) part.shell.push(...wall(Pa, Pb, y0, low, t + .08, holes.map(o => ({...o, h: o.y < low ? o.h : 0, y: o.y < low ? o.y : low})).filter(o => o.h > 0), {...stone, ink: false})); part.shell.push(...wall(Pa, Pb, y0 + low, y + (f + 1) * high - y0 - low, t, holes.map(o => ({...o, y: max(0, o.y - low), h: o.h - max(0, low - o.y)})), {...plaster, ink: false, grip: f ? 'liso' : undefined}, sill));
-        const supports = new Map();
+        const supports = new Map(), adaptive = new Map();
         if (!f) {
           let doorIndex = 0;
           for (const [index, o] of doors.entries()) {
@@ -818,6 +820,7 @@
             const leaf = {hinge: A, dir: [(B[0] - A[0]) / w, (B[1] - A[1]) / w], y: y + .1, w, h: (o.h || 2.15) - .07, only: o.opens === 'dentro' ? inward(A, B) : o.opens === 'fuera' ? -inward(A, B) : 0, lock: o.lock || 0};
             leaves.push(leaf);
             if (selected.has(index)) supports.set(hole, leaf);
+            if(adaptiveThreshold?.index===index)adaptive.set(hole,leaf);
           }
         }
         // Entramado: postes, travesaños y riostras por fuera; son adorno, no estorban.
@@ -848,7 +851,7 @@
         // Postigos abiertos y, arriba, macetas con flor.
         for (const o of holes) if (shut(o)) { if (!privateWindows) part.shell.push(...shutters.find(w => w.hole === o).open); if (f && s === 2) { part.shell.push(slabAt(o.at, y0 + o.y - .24, o.w, .17, .2, .15, {mat: 'tabla', tint: '#8f6238', ghost: true})); for (let i = 0; i < 4; i++) part.shell.push(slabAt(o.at + (i - 1.5) * o.w * .23, y0 + o.y - .07, .16, .12, .15, .15, {mat: 'hoja', tint: ['#c8503c', '#e0b34a', '#6d9645', '#c8503c'][(i + seed) % 4], ghost: true})); } }
         // Escalón de la puerta.
-        if (!f) for (const o of holes) if (o.y === 0) part.shell.push(supports.has(o) ? threshold(supports.get(o)) : slabAt(o.at, y - .14, o.w + .3, .15, .5, .3, {...stone, tint: '#b3aa9c', ghost: true}));
+        if (!f) for (const o of holes) if (o.y === 0) part.shell.push(...(adaptive.has(o)?adaptiveBuilder({request:adaptiveThreshold,leaf:adaptive.get(o),base:part.floor[0],shell:part.shell,y}):[supports.has(o) ? threshold(supports.get(o)) : slabAt(o.at, y - .14, o.w + .3, .15, .5, .3, {...stone, tint: '#b3aa9c', ghost: true})]));
         // El piso de arriba vuela sobre la calle: ménsulas que lo sostienen.
         if (f === 1 && s === 2 && vuelo) for (let i = 0; i <= n; i++) { const u = clamp(long * i / n, .16, long - .16), q = (k, h) => at(u, h, k - vuelo); part.shell.push(F.beam(q(.03, yb - .72), q(vuelo - .1, yb - .16), .1, .12, beam)); }
       }
@@ -1032,8 +1035,18 @@
     for (const p of h.glows) add(h.part.inside, p, null, {house: h, short: .6});
   }
   /* Junta un lugar: things [{kind, ...}] en cualquier posición. Cada cosa sin y se posa en el terreno. */
-  function place(spec) {
+  function place(spec, options) {
     const animals=[], stores = [], slots = [], homes = [], land = terrain(spec.land), holes = [], pools = [], falls = [], canals = [], ground = (x, z) => { for (const h of holes) if (abs(x - h.x) < h.r && abs(z - h.z) < h.r && hypot(x - h.x, z - h.z) < h.r) return {y: h.y, n: [0, 1, 0]}; return land.ground(x, z); }, space = F.space({ground}), groups = [], houses = [], seats = [], spots = {...(spec.spots || {})}, grass = [], lamps = [], hearths = [], racks = [], plots = [], works = [], light = (p, more) => lamps.push({p, tone: [1, .62, .27], on: false, bright: 15 * .3048, dim: 45 * .3048, house: null, ...more}); let serial = 0;
+    const opted=(spec.things||[]).filter(item=>item.adaptiveThreshold!==undefined),adaptiveProfiles=[];
+    let adaptiveAPI=null,rawY=null,rawTone=null,adaptiveBuilder=null,activeItem=null;
+    const admitted=(phase,item,request,native)=>options?.authorizeThreshold?.({phase,spec,item,request,land,native})===true;
+    if(opted.length){
+      if(typeof options?.authorizeThreshold!=="function"||opted.some(i=>i.kind!=="casa"||typeof i.id!=="string"||!i.id||spec.things.filter(t=>t.id===i.id).length!==1))throw new RangeError("raw threshold host admission");
+      adaptiveAPI=typeof module==="object"&&module.exports?require("./fh-mundo-native-raw-threshold"):globalThis.FHMundoNativeRawThreshold;
+      if(!adaptiveAPI?.build||!adaptiveAPI?.verify)throw new RangeError("raw threshold native helper unavailable");
+      rawY=land.Y.slice();rawTone=land.tone.slice();
+      adaptiveBuilder=args=>{const item=activeItem;if(!item||args.request!==item.adaptiveThreshold||!admitted("prepare",item,args.request))throw new RangeError("raw threshold host denied");const p=adaptiveAPI.build({...args,item,land,spec,certifyDryDisk});adaptiveProfiles.push(p);return p.solids;};trustedRawThresholdBuilders.add(adaptiveBuilder);
+    }
     function thresholdTerrain(x, y, z, yaw, w, d) {
       const halo = land.step * (abs(cos(yaw)) + abs(sin(yaw)));
       const mark = spec.land?.marks?.find(m => m.kind === 'llano' && m.x === x && m.z === z &&
@@ -1049,7 +1062,7 @@
       };
     }
     for (const item of spec.things || []) {
-      if (item.kind === 'casa') { const y = item.y ?? land.ground(item.x, item.z).y + .1, commercial = !!item.id && (!!spec.shops?.[item.id] || spec.people?.some(p => p.shop === item.id || p.staff === item.id)), privateWindows = !!item.id && !/templo|capilla|iglesia|cuartel|castillo/.test(item.id) && !item.rooms?.length && !commercial && (spec.people?.some(p => p.home === item.id) || spec.city && item.furnish?.some(f => f.kind === "cama")) && !spec.people?.some(p => p.watch && p.home === item.id), h = house({...item, y, privateWindows: privateWindows || commercial}, thresholdTerrain); h.privateWindows = privateWindows; h.commercial = commercial; h.id = item.id || null; h.name = item.name; houses.push(h); for (const v of h.seats) seats.push(Object.assign(v, {house: h})); stores.push(...h.stores); for (const s of h.slots) slots.push(Object.assign(s, {house: h})); if (h.keep.vat) homes.push({id: h.id, house: h, ...h.keep}); for (const k in h.spots) spots[k] = h.spots[k]; for (const q of h.hearths) hearths.push(q.r ? Object.assign(q, {house: h}) : q); hangLamps(h, item, light); space.add(h.colliders); for (const v of h.leaves) space.doors.push(Object.assign(G.create(space, v), {house: h, room: v.room || null})); for (const k in h.part) if (h.part[k].length) { space.add(h.part[k]); groups.push({id: 'casa' + serial + k, list: h.part[k], house: h, part: k}); } serial++; continue; }
+      if (item.kind === 'casa') { activeItem=item; const y = item.y ?? land.ground(item.x, item.z).y + .1, commercial = !!item.id && (!!spec.shops?.[item.id] || spec.people?.some(p => p.shop === item.id || p.staff === item.id)), privateWindows = !!item.id && !/templo|capilla|iglesia|cuartel|castillo/.test(item.id) && !item.rooms?.length && !commercial && (spec.people?.some(p => p.home === item.id) || spec.city && item.furnish?.some(f => f.kind === "cama")) && !spec.people?.some(p => p.watch && p.home === item.id), h = house({...item, y, privateWindows: privateWindows || commercial}, thresholdTerrain, adaptiveBuilder); h.privateWindows = privateWindows; h.commercial = commercial; h.id = item.id || null; h.name = item.name; houses.push(h); for (const v of h.seats) seats.push(Object.assign(v, {house: h})); stores.push(...h.stores); for (const s of h.slots) slots.push(Object.assign(s, {house: h})); if (h.keep.vat) homes.push({id: h.id, house: h, ...h.keep}); for (const k in h.spots) spots[k] = h.spots[k]; for (const q of h.hearths) hearths.push(q.r ? Object.assign(q, {house: h}) : q); hangLamps(h, item, light); space.add(h.colliders); for (const v of h.leaves) space.doors.push(Object.assign(G.create(space, v), {house: h, room: v.room || null})); for (const k in h.part) if (h.part[k].length) { space.add(h.part[k]); groups.push({id: 'casa' + serial + k, list: h.part[k], house: h, part: k}); } serial++; continue; }
       if (item.kind === 'pasto') { grass.push(item); continue; }
       if (item.kind === 'puerta') { const [u, v] = F.turned(1, 0, item.yaw || 0), w = item.w || 1.1; space.doors.push(G.create(space, {...item, hinge: [item.x - u * w / 2, item.z - v * w / 2], dir: [u, v], y: item.y ?? land.ground(item.x, item.z).y})); continue; }
       // Canal: una zanja angosta de piedra a ras del suelo; el agua se ve, y encima se camina.
@@ -1115,7 +1128,13 @@
       return near;
     }
     const stands = O.workshops(space, spec.tasks, spots);
-    return {animals, stands, bound: land.half - 3.5, spec, land, stores, slots, homes, holes, pools, falls, canals, space, groups, houses, lamps, hearths, seats, spots, doors: space.doors, racks, plots, works, grass, deep, within, spawn: spec.spawn || [0, 0], signs, namedLocation, people: spec.people || []};
+    const native={animals, stands, bound: land.half - 3.5, spec, land, stores, slots, homes, holes, pools, falls, canals, space, groups, houses, lamps, hearths, seats, spots, doors: space.doors, racks, plots, works, grass, deep, within, spawn: spec.spawn || [0, 0], signs, namedLocation, people: spec.people || []};
+    if(opted.length){
+      trustedRawThresholdBuilders.delete(adaptiveBuilder);
+      if(adaptiveProfiles.length!==opted.length||adaptiveProfiles.some(p=>!admitted("verify",p.item,p.request,native))||!rawY.every((v,i)=>v===land.Y[i])||!rawTone.every((v,i)=>v===land.tone[i]))throw new RangeError("raw threshold authority or terrain changed");
+      native.adaptiveThresholdProfiles=adaptiveAPI.verify(native,adaptiveProfiles);
+    }
+    return native;
   }
   return {terrain, certifyDryDisk, certifySlopeDisk, riverProfile, riverDraftProfile, sampleHydrologyRegion, sampleSectorWindow, createMetricRoutePhysics, house, wall, things, place, noise};
 });

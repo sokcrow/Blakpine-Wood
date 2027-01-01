@@ -1,6 +1,6 @@
 /* Portable ordinary native house spec; exact one-story bedrooms, full-size single
  * native furnish.cama per berth, no post-place injection. Requires audited opt-in
- * Lugar portalHeight provider (2.23m interior portals), NOT older canonical Lugar.
+ * Lugar portalHeight provider (2.23m interior portals) and retained default semantics.
  * Host supplies approved terrain foundation, lot/reservations and approach separately. */
 (function(root,factory){'use strict';const api=Object.freeze(factory());if(typeof module==='object'&&module.exports)module.exports=api;else root.FHAstraHamletFamilyNativeSpec=api;})(globalThis,function(){'use strict';
 const BED={w:.95,d:2.1,z:3.10,yaw:Math.PI},PI=Math.PI;
@@ -20,5 +20,5 @@ function descriptor({id,origin,yaw,y,capacity}={}){
  {kind:'mostrador',x:-2.90,z:-3.65,w:1.35,d:.55,yaw:0},{kind:'estante',x:-W+1.48,z:-3.67,w:.85,h:1.4,despensa:true,trae:'mixto',yaw:0},{kind:'lena',x:-W+.80,z:-.70,w:1,yaw:PI/2},
  {kind:'baul',x:-W+.72,z:1.05,yaw:PI/2},{kind:'baul',x:W-.82,z:1.05,yaw:-PI/2},...beds]};
 }
-return {descriptor,provider:'fh-mundo-lugar.js',providerBlob:'b8d6e2cea3bb5d4301e73690b6b1e69be2e819c6',recipeId:'astra:hamlet-native-singles:portal-height:v1',capacityVariants:Object.freeze([4,5,6]),siteAuthorityRequired:true,registryAdmission:false};
+return {descriptor,provider:'fh-mundo-lugar.js',providerBlob:'5dcb7840c4d2d49589d0c0bbeae042d36727a483',recipeId:'astra:hamlet-native-singles:portal-height:v1',capacityVariants:Object.freeze([4,5,6]),siteAuthorityRequired:true,registryAdmission:false};
 });
