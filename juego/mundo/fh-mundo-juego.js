@@ -127,6 +127,18 @@
     })().catch(error => { localHexModules = null; throw error; });
     return localHexModules;
   }
+  /* Parado en un HEX con villa, pueblo, puerto o ciudad: no hace falta el relieve certificado, porque el poblado trae su propio terreno. Sirve también donde hay río o costa.
+     null si ahí no hay poblado, y entonces el HEX sigue su camino de siempre. */
+  async function settlementHere(handle, alive, getPlayer, signal) {
+    const p = handle.hexApi?.hexSnapshot?.()?.position, world = handle.session.map.world?.nodes ?? handle.session.map.nodes; if (!Number.isFinite(p?.x) || !Number.isFinite(p?.z)) return null;
+    await loadHexModules(); const towns = await settlementCells(); if (!alive()) return null; const result = {ok:true, poblado:true, spawn:[p.x, 0, p.z], localFact:null}, sitio = hexPlace(result, world, towns, true); if (!sitio) return null;
+    const now = () => { const q = handle.hexApi.hexSnapshot()?.position; return alive() && q?.x === p.x && q?.z === p.z; }, cell = (() => { try { return handle.source?.sampler?.getCellAtAtlas(p.x / 4687.5 + 80, p.z / 4687.5 + 72); } catch { return null; } })();
+    result.localFact = {code:cell?.biome ?? 1, temperatureC:/frío|tundra/i.test(sitio.bioma) ? 3 : /desierto/i.test(sitio.bioma) ? 27 : /cálido/i.test(sitio.bioma) ? 23 : /seca/i.test(sitio.bioma) ? 18 : 13, elevationM:Number.isFinite(cell?.elevationMeters) ? cell.elevationMeters : 120}; result.checkCurrent = now; let used = false;
+    return {ok:true, inspection:false, previewOnly:false, settlement:sitio.name, open({coveredPanel, onExit}) {
+      if (used || !now()) throw Error('local_entry_expired'); const player = getPlayer?.(); if (!player?.bodyData || !player.who) throw Error('local_player_unavailable'); used = true;
+      return openHexScene({result, map:handle.session.map, towns, clock:handle.session.clock(), coveredPanel, signal, onExit});
+    }};
+  }
   // The host owns the exact live handle; this callback is supplied only inside
   // the stock overlay. It prepares terrain without mounting a new scene.
   function localHexPreviewHost(getLiveHandle, allowDm, getPlayer) {
@@ -136,6 +148,7 @@
       signal?.throwIfAborted();
       const handle=getLiveHandle();
       if (!handle || handle.session.busy) return {ok:false,reason:'live_eirden_handle'};
+      if (!inspection && !hexViewer()) { const q = await settlementHere(handle, () => getLiveHandle() === handle && !signal?.aborted && !handle.session.busy, getPlayer, signal); if (q) return q; }
       await loadLocalHexModules();
       signal?.throwIfAborted();
       if (getLiveHandle()!==handle) return {ok:false,reason:'stale_live_session'};
@@ -167,7 +180,7 @@
         if(used||getLiveHandle()!==handle||signal?.aborted||!result.checkCurrent())throw Error('local_entry_expired');
         const player=getPlayer?.();if(!player?.bodyData||!player.who)throw Error('local_player_unavailable');used=true;
         // El río sigue en su visor de prueba; lo seco se abre como cualquier otro lugar del juego.
-        if(!hexViewer()&&(!result.waterPilot||hexPlace(result,handle.session.map.world?.nodes??handle.session.map.nodes,towns,true)))return openHexScene({result,map:handle.session.map,towns,clock:handle.session.clock(),coveredPanel,signal,onExit});
+        if(!result.waterPilot&&!hexViewer())return openHexScene({result,map:handle.session.map,towns,clock:handle.session.clock(),coveredPanel,signal,onExit});
         return root.FHMundoHexLocalPlay.mount({result,authorize:q=>q===result&&getLiveHandle()===handle&&!signal?.aborted,bodyData:player.bodyData,who:player.who,swimFt:player.swimFt,yaw:player.yaw,air:player.air,container,coveredPanel,signal,onExit});
       }};
     };
@@ -222,7 +235,7 @@
     const official = urban || nodes?.some(n => { if (n.type === 'posta' || !Number.isFinite(n.x) || !Number.isFinite(n.y)) return false; const c = hex.metricToAxial(...metric(n)); return c.q === cell.q && c.r === cell.r; });
     // Villas, pueblos, puertos y ciudades: el sitio que traza el motor de poblados. Lo arma openHexScene.
     const sitio = root.FHMundoPobladoSitio?.busca(nodes, towns, cell, n => hex.metricToAxial(...metric(n)));
-    if (soloSitio) return !!sitio;
+    if (soloSitio) return sitio;
     if (sitio) { const air = root.FHMundoHexEscena.climate(result.localFact); return {id:'poblado-' + sitio.id, name:sitio.name, lugar:null, sitio, zone:air.zone, climateLocal:{climate:null, elevation:result.localFact.elevationM, temperatureC:air.temperatureC}}; }
     return official ? {...root.FHMundoHexEscena.place(result), lugar:null} : root.FHMundoHexLugares.place(result, {seed:'eirden', cell});
   }
@@ -317,7 +330,7 @@
         root.clearTimeout(timer);
         if (closed) return;
         worldTransition = false; // el permiso de un solo uso comprueba que nadie más esté cambiando de lugar
-        if (!loaded || !scene.me || !root.FHMundoHexLocalExploration.claimPlayerCandidate(result)) return close('native_error');
+        if (!loaded || !scene.me || !(result.poblado ? result.checkCurrent() : root.FHMundoHexLocalExploration.claimPlayerCandidate(result))) return close('native_error');
         for (const node of below) node.style.visibility = 'hidden';
         coveredPanel.style.setProperty('display', 'none', 'important'); wait.remove(); // su hoja en horizontal usa !important
         canvas.style.visibility = hud.style.visibility = '';

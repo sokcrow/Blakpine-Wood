@@ -29,7 +29,7 @@
     if (!n || !TIPO[n.type]) return null; id = n.id;
     const t = towns?.[id], c0 = axial(n), base = t && t.cells.some(c => c[0] === c0.q && c[1] === c0.r) ? [c0.q, c0.r] : t ? t.cells[0] : [c0.q, c0.r];
     const abs_ = t ? [base, ...t.cells.filter(c => c[0] !== base[0] || c[1] !== base[1])] : [base], type = t?.size || TIPO[n.type], agua = (n.waterIds || []).length > 0, mar = n.type === 'puerto' || /^(port|aber|inbhir|cladach|sgeir|inis)\b|^(port|aber)/i.test(n.name || '');
-    return {id, name: n.name, type, seed: semilla(id), cells: abs_.map(c => [c[0] - base[0], c[1] - base[1]]), hexes: abs_, i: abs_.findIndex(aqui), clima: climaDe(n.biome || '', n.type), suelo: n.type === 'puerto' ? agua ? 'estuario' : 'costa' : mar && abs_.length > 1 ? agua ? 'estuario' : 'costa' : agua ? 'rio' : /pantano/i.test(n.biome || '') ? 'llano' : 'colinas'};
+    return {id, name: n.name, type, seed: semilla(id), cells: abs_.map(c => [c[0] - base[0], c[1] - base[1]]), hexes: abs_, i: abs_.findIndex(aqui), clima: climaDe(n.biome || '', n.type), bioma: n.biome || '', suelo: n.type === 'puerto' ? agua ? 'estuario' : 'costa' : mar && abs_.length > 1 ? agua ? 'estuario' : 'costa' : agua ? 'rio' : /pantano/i.test(n.biome || '') ? 'llano' : 'colinas'};
   }
 
   /* El cuadro de tierra que cubre todas sus casillas y lo que se alcanza a ver desde la orilla. c: su centro en el trazo. */
