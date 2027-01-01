@@ -57,7 +57,7 @@
     return {...o, pitch: t.pitch, buhardas, traje: {...t, ...conserva}};
   }
   // Un lugar escrito a mano, con todas sus casas vestidas. No mueve nada.
-  function visteLugar(lugar, mas) { let n = 0; return {...lugar, things: lugar.things.map(t => t.kind === 'casa' ? viste({...t, traje: null}, {pueblo: lugar.id, ...mas, n: n++}) : t)}; }
+  function visteLugar(lugar, mas) { let n = 0; return {...lugar, things: lugar.things.map(t => t.kind === 'casa' ? viste({...t, traje: null}, {pueblo: lugar.id, ...mas, n: n++}) : t.kind === 'campanario' && t.id ? torre({...t, T: {...traje({pueblo: lugar.id, ...mas, uso: 'iglesia', n}), tinte: t.roof || '#5f6470'}}) : t)}; }
 
   // ---- herramientas para armar piezas
   const BEAM = '#6d4a30';
