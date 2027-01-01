@@ -13,6 +13,7 @@ Prueba en vivo: `juego/mundo/index.html`. Todo se mide en metros. Lo que se ve, 
 | `fh-mundo-gente.js` | Lo que los demás ven, oyen y opinan |
 | `fh-mundo-cuerpo.js` | Pies y manos que se acomodan (IK) sobre la animación del Motor de personajes |
 | `fh-mundo-gesto.js` | Gestos sueltos (frío, lluvia, calor, plática, esperar), dedos, qué tan abrigado va cada quien y la mano que toma cosas |
+| `fh-mundo-arnes.js` | Las doce armaduras como cosas: precio, peso, quién las sabe usar, minutos de cambiárselas y CA. El lugar «Armadura» de la hoja Ropa las prueba, compra, pone y quita; lo que no cabe queda a los pies. Cada quien guarda la suya en `lumen.armadura`, y la cara se toma siempre de la ficha de nacimiento (`same`). `armaduras.webp` son sus fotos (`herramientas/fotos-armadura.cjs`) |
 | `fh-mundo-ropero.js` | Catálogo de prendas: nombre, precio, tamaño doblada, cómo viste, qué aporta y sus encantos. Solo usa lo que deja pasar `personajes/candado.js`. El menú está en `fh-mundo-mochila.js` (hoja «Ropa») |
 | `fh-mundo-pozo.js` | Pozos: de dónde les llega el agua (río, río subterráneo o lluvia), nivel que baja y se repone, y la soga con su cubeta |
 | `fh-mundo-arado.js` | El arado de caballo: recorrido, surcos que salen conforme se avanza, tiros y quién lo guía. El campo va en `arado` del mapa y el sitio se llama `arado` |

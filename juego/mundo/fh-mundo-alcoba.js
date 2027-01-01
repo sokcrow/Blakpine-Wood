@@ -55,12 +55,12 @@
     const copy = () => E.create({saved: gear.save(), armorId: h.hero().armorId, shield: gear.shield, armed: gear.armed, natural: h.hero().natural, bonus: h.hero().armorBonus || 0});
 
     // ---- gastar el tiempo y, al final, cambiar todo de una vez
-    function work(minutes, name, change, then) {
-      const m = h.me(), done = async () => { job = null; moving = true; const next = copy(); change(next); let ok = false; try { ok = await h.swap(outfit(next)); } catch (error) { console.error('[Lumen] equipo', error); } moving = false; if (!ok) return say('No pudiste cambiarte. Tu equipo sigue como estaba.', 'bad', {short: 'No pudiste cambiarte'}); gear = next; write(); draw(); h.card(); then?.(); };
-      suit(); if (!minutes) return void done(); if (h.danger()) return say('No hay tiempo para eso: hay peligro cerca.', 'bad', {short: 'Peligro cerca'}); const secs = min(4, 1.2 + minutes * .28); job = {t: 0, secs, minutes, at: [...m.pos], done, task: null};
+    function work(minutes, name, change, then, end = null) {
+      const m = h.me(), done = end ? async () => { job = null; moving = true; let ok = false; try { ok = await change(); } catch (error) { console.error('[Lumen] armadura', error); } moving = false; end(!!ok); } : async () => { job = null; moving = true; const next = copy(); change(next); let ok = false; try { ok = await h.swap(outfit(next)); } catch (error) { console.error('[Lumen] equipo', error); } moving = false; if (!ok) return say('No pudiste cambiarte. Tu equipo sigue como estaba.', 'bad', {short: 'No pudiste cambiarte'}); gear = next; write(); draw(); h.card(); then?.(); };
+      if (!end) suit(); if (!minutes) return void done(); if (h.danger()) return end?.(false), say('No hay tiempo para eso: hay peligro cerca.', 'bad', {short: 'Peligro cerca'}); const secs = min(4, 1.2 + minutes * .28); job = {t: 0, secs, minutes, at: [...m.pos], done, end, task: null};
       if (h.live()) { const T = h.tiempo(); T.stop(); job.task = T.begin('viste', minutes); if (job.task) { job.task.name = name; job.task.secs = secs; } } say(`${name}: ${mins(minutes)}.`);
     }
-    function quit(word) { if (!job) return; const T = h.tiempo(); if (job.task && T?.task() === job.task) T.stop(); job = null; if (word) say(word, 'ya', {short: 'Sin terminar'}); }
+    function quit(word) { if (!job) return; const T = h.tiempo(); if (job.task && T?.task() === job.task) T.stop(); const e = job.end; job = null; e?.(false); if (word) say(word, 'ya', {short: 'Sin terminar'}); }
     function step(dt) {
       const m = h.me(); if (!m || !gear) return; if (job) { job.t += dt; const T = h.tiempo(); if (h.danger() || hypot(m.pos[0] - job.at[0], m.pos[2] - job.at[2]) > .4 || !['ground', 'rest'].includes(m.mode)) quit('No terminaste de cambiarte: sigues como estabas.'); else if (job.task) { if (job.task.left <= 1e-6) job.done(); else if (T.task() !== job.task) quit('No terminaste de cambiarte: sigues como estabas.'); } else { sky.pass(job.minutes * dt / job.secs); if (job.t >= job.secs) job.done(); } }
       const n = !job && !moving && !trying && ['ground', 'rest'].includes(m.mode) ? reach() : [], word = job ? 'Dejar de cambiarte' : n.length ? 'Tomar tu equipo' : ''; btn.hidden = !word || m.asleep; if (word) root.FHMundoMarco.face(root.document, btn, job ? 'cerrar' : 'armadura', word, '', job ? 'Dejar' : 'Equipo');
@@ -123,7 +123,11 @@
           if (p.pyjama) wear(p.pyjama); else if (!making && !p.nude) { making = true; h.sew(p, E.outfit(p.spec, {level: 'nada', arms: false}, E.own(p.spec) || E.garments(E.clothes(null, p.name)))).then(n => { p.pyjama = n; n.b.group.visible = false; wear(n); }, error => { p.nude = true; console.error('[Lumen] ropa de dormir', p.id, error); }).finally(() => { making = false; }); } }
         if (p.abed) show(p.abed.pile); }
     }
-    return {load, redress, sling, loose, weapon, dressed: () => gear ? E.outfit(base, {level: gear.level, arms: gear.armsOn, up: gear.up}, E.garments(ropa({name: who}))) : null, saved, ropa, fresh, under: hero => E.garments(ropa(hero), !(hero.plain && hero.armorId === 'none')), dressing, ask, open, step, quit, outfit, spots: (from, o) => spots(place, h.stand, from, o), get gear() { return gear; }, get trying() { return !!trying; }, get base() { return base; }, get busy() { return !!job || moving || !!trying; }, get shown() { return shown; },
+    // Cambiarse la armadura entera: toma sus minutos y, al final, change() rehace el cuerpo. Dice si se pudo.
+    const change = (minutes, name, f) => new Promise(ok => { if (!gear || moving || job || trying || gear.away.peto || gear.away.resto) return ok(false); work(minutes, name, f, null, ok); });
+    // La armadura suelta en el piso: la misma malla que se trae puesta. D: los datos del cuerpo con ella.
+    const heap = (D, at, yaw) => set({where: 'piso', parts: ['peto', 'resto'], at, yaw}, D);
+    return {change, heap, drop, load, redress, sling, loose, weapon, dressed: () => gear ? E.outfit(base, {level: gear.level, arms: gear.armsOn, up: gear.up}, E.garments(ropa({name: who}))) : null, saved, ropa, fresh, under: hero => E.garments(ropa(hero), !(hero.plain && hero.armorId === 'none')), dressing, ask, open, step, quit, outfit, spots: (from, o) => spots(place, h.stand, from, o), get gear() { return gear; }, get trying() { return !!trying; }, get base() { return base; }, get busy() { return !!job || moving || !!trying; }, get shown() { return shown; },
       // Para la ficha y el renglón de estado.
       ac: () => (gear ? gear.ac(h.hero().dex) : 10) + (h.boon?.().ac || 0), get quality() { return gear ? gear.quality : 1; }, status() { if (!gear || gear.full) return ''; const l = gear.level, w = l === 'nada' ? gear.plain ? 'En ropa sencilla' : 'Sin armadura' : l === 'media' ? 'Armadura a medias' : ''; return [w, gear.away.armas ? 'sin armas' : ''].filter(Boolean).join(', ').replace(/^./, c => c.toUpperCase()); }};
   }
