@@ -579,6 +579,9 @@
         (!snapshot.progress || snapshot.progress.status === "arrived");
     }
 
+    // An in-progress overland leg only advances by explicit actions. Native local
+    // exploration may suspend it between transactions, never at an unresolved event.
+    function canExploreCurrent(){return !failed&&!stale&&!preparing&&!committing&&!session.busy&&(!snapshot.progress||['moving','arrived'].includes(snapshot.progress.status)&&snapshot.progress.pendingEventId===null);}
     function controls() {
       if (rail && (preparing || snapshot.progress?.status === "pending")) rail.scrollTop = 0;
       back.disabled = committing;
@@ -586,7 +589,7 @@
       choices.disabled = !canChoose();
       confirm.disabled = !canChoose() || !selection;
       advance.disabled = failed || stale || preparing || committing || snapshot.progress?.status !== "moving";
-      if(localCurrentButton)localCurrentButton.disabled=!canChoose();
+      if(localCurrentButton)localCurrentButton.disabled=!canExploreCurrent();
       if(localDmButton)localDmButton.disabled=!canChoose()||!localPick;
     }
 
@@ -648,7 +651,7 @@
     }
 
     async function prepareLocalPreview(inspection) {
-      if(typeof localPreview!=="function"||!canChoose()||inspection&&(!localPreviewDm||!localPick))return;
+      if(typeof localPreview!=="function"||(inspection?!canChoose()||!localPreviewDm||!localPick:!canExploreCurrent()))return;
       try{checkCurrent();}catch{return;}
       preparing=true;controls();info.textContent="Preparando HEX local de 500 m…";
       try {
@@ -657,7 +660,7 @@
         if(result?.ok&&result.previewOnly===false&&!inspection&&typeof result.open==='function'){
           localPlay=result.open({container:root,coveredPanel:panel,onExit:out=>{localPlay=null;preparing=false;if(!signal.aborted&&!failed){info.textContent=out.current?'Has vuelto al mapa. El viaje y el reloj siguen intactos.':'Exploración cerrada: sesión desactualizada.';controls();}}});
         }else if(result?.ok&&result.previewOnly===true) {
-          info.textContent="HEX local preparado · "+(result.areaM2/10000).toFixed(2)+" ha · "+result.owners+" sectores · "+result.active+" nativos activos · "+result.roadM.toFixed(1)+" m de rutas. Vista previa de terreno; no se ha entrado ni avanzado el reloj.";
+          info.textContent="HEX local preparado · "+(result.areaM2/10000).toFixed(2)+" ha · "+result.owners+" sectores · "+result.active+" nativos activos · "+result.roadM.toFixed(1)+" m de rutas. Vista previa de terreno; no se ha entrado ni avanzado el reloj."+(result.categoricalTerrainOnly?" Relieve de prueba, vegetación no disponible.":"");
         }else{
           const reason=result?.reason,sourceReason=result?.sourceReason;
           info.textContent=(reason==="settlement_partition_not_admitted"?"Asentamiento pendiente de integración.":sourceReason==="wet_raster_requires_water_terrain"||sourceReason==="river_requires_native_water_corridor"?"Este HEX requiere terreno acuático.":reason==="native_climate_unsupported"?"Bioma y clima aún no compatibles.":reason==="unsupported_local_source"?"Terreno regional no compatible en este HEX.":reason==="host_denied"?"Inspección no autorizada.":"HEX local no disponible.")+" No se ha movido al personaje.";

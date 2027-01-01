@@ -826,7 +826,8 @@ gl_FragColor.rgb=mix(gl_FragColor.rgb,hor,smoothstep(haze.x,haze.y,distance(fhCa
       const by = {}; (place.falls || []).forEach(f => (by[f.of || 'x'] ||= []).push(f)); for (const k in by) { const l = by[k], c = i => l.flatMap(f => [f.a[i], f.b[i]]); add('chorro' + k, [0, 1, 2].map(i => min(...c(i)) - .1), [0, 1, 2].map(i => max(...c(i)) + .3), () => fall(l)); }
       (place.canals || []).forEach((c, e) => { const n = 8; for (let i = 0; i + 1 < c.points.length; i += n) { const l = c.points.slice(i, i + n + 1); add('canal' + e + '·' + i, [0, 1, 2].map(k => min(...l.map(p => p[k])) - .3), [0, 1, 2].map(k => max(...l.map(p => p[k])) + .3), () => strip({...c, points: l})); } });
     }
-    return {ripple, splash, step, units, top, drop, size: h => { if (spray) spray.material.uniforms.tall.value = h; }, dispose() { nearMap.dispose(); dots.dispose(); top.dispose(); drop.dispose(); if (spray) { scene.remove(spray); spray.material.dispose(); } }};
+    const nativeOwnerMesh=({positions,depths,run,swift,indices}={})=>{const n=positions?.length/3;if(!Number.isInteger(n)||n<3||depths?.length!==n||run?.length!==2*n||swift?.length!==n||!Array.isArray(indices)||indices.length%3||![positions,depths,run,swift].every(v=>Array.isArray(v)&&v.every(Number.isFinite))||indices.some(i=>!Number.isInteger(i)||i<0||i>=n))throw new RangeError('native owner water mesh');return mesh(positions,depths,run,swift,indices);};
+    return {ripple, splash, step, units, top, drop, nativeOwnerMesh, size: h => { if (spray) spray.material.uniforms.tall.value = h; }, dispose() { nearMap.dispose(); dots.dispose(); top.dispose(); drop.dispose(); if (spray) { scene.remove(spray); spray.material.dispose(); } }};
   }
   return {table, inside, arc, away, create, buildHydrology, deriveChannelProfile, extractChannelNetwork,
     buildRiverMarkDrafts, draftRiverMark};

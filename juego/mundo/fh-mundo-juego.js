@@ -104,9 +104,9 @@
         ['FHMundoBosqueProceduralNative','fh-mundo-bosque-procedural-native.js'],
         ['FHAstraHamletFamilyNativeSpec','fh-astra-hamlet-family-native-spec.js'],
         ['FHMundoHexLocalCalibration','fh-mundo-hex-local-calibration.js'],
+        ['FHMundoAtlasLocalSource','fh-mundo-atlas-local-source.js'],
         ['FHMundoHexOwnerGridNative','fh-mundo-hex-owner-grid-native.js'],
         ['FHMundoHexNativeOwnerWindow','fh-mundo-hex-native-owner-window.js'],
-        ['FHMundoAtlasLocalSource','fh-mundo-atlas-local-source.js'],
         ['FHMundoAtlasEcologyPolicy','fh-mundo-atlas-ecology-policy.js'],
         ['FHMundoAtlasSettlementPopulation','fh-mundo-atlas-settlement-population.js'],
         ['FHMundoHexLocalExploration','fh-mundo-hex-local-exploration.js'],
@@ -151,7 +151,7 @@
       const result=inspection?await resolver.inspectAtMetric({point,signal}):await resolver.prepare({signal});
       if(!result.ok)return {ok:false,reason:result.reason,sourceReason:result.sourceReason??null};
       if(!result.checkCurrent()||getLiveHandle()!==handle||signal?.aborted)return {ok:false,reason:'stale_live_session'};
-      const summary={ok:true,inspection,owners:result.proof.ownerCount,areaM2:result.proof.areaM2,seams:result.proof.seams,roadM:result.proof.roadM,active:result.proof.activeNative.activeOwnerIds.length,terrainOnly:true,previewOnly:true};
+      const summary={ok:true,inspection,owners:result.proof.ownerCount,areaM2:result.proof.areaM2,seams:result.proof.seams,roadM:result.proof.roadM,active:result.proof.activeNative.activeOwnerIds.length,terrainOnly:true,previewOnly:true,categoricalTerrainOnly:result.categoricalTerrainOnly===true};
       if(inspection)return summary;
       let used=false;return {...summary,previewOnly:false,open({container,coveredPanel,onExit}){
         if(used||getLiveHandle()!==handle||signal?.aborted||!result.checkCurrent())throw Error('local_entry_expired');
