@@ -15,6 +15,7 @@
     vende: {work: 'ofrece', name: 'atiende su puesto', sells: true}, forja: {work: 'forja', name: 'trabaja en la forja', sells: true}, amasa: {work: 'amasa', name: 'amasa el pan'}, cocina: {work: 'cuida', name: 'cocina'}, atiende: {work: 'ofrece', name: 'atiende las mesas'}, cava: {work: 'cava', name: 'trabaja la tierra', open: true}, pesca: {work: 'pesca', name: 'pesca', open: true}, reza: {work: 'reza', name: 'reza'}, cuida: {work: 'cuida', name: 'cuida el templo'}, carga: {work: 'carga', name: 'trabaja', open: true}, entrena: {work: 'entrena', name: 'entrena'},
     pasea: {name: 'anda por la calle', open: true, stroll: true}, fuera: {name: 'vuelve a su casa', away: true},
     compra: {free: true, name: 'hace sus compras', open: true}, guardia: {duty: true, name: 'está de guardia'}, ronda: {duty: true, name: 'hace su ronda'}, corre: {name: 'corre por los techos', open: true}, casa: {name: 'se resguarda'},
+    ganado: {name: 'cuida a los animales', care: true},
     acarrea: {name: 'acarrea agua', open: true, haul: true}, toma: {work: 'toma', name: 'toma agua'}, fuente: {work: 'toma', name: 'bebe en la fuente', open: true}
   });
   // Lee un día escrito como ['6:30 come casa', '7:30 forja fragua', …] y lo deja en orden.
