@@ -594,6 +594,8 @@
         raw.advance = raw.lean * .11 + .058;
         raw.dip += max(0, .515 - y / height);
       }
+      // El tronco mide lo mismo para todos: el golpe cae a su altura y a la distancia a la que uno se para, sea enano o goliat.
+      if (works && key === 'lena') { const near = sat(1 - abs(raw.d[1]) * 1.6) * sat(raw.d[2] * 3), w = near * near * (3 - 2 * near); raw.p = [raw.p[0], raw.p[1] + (.66 / height - .66 / 1.7) * w, raw.p[2] + (max(.95, height * .61) / height - .97 / 1.7) * w]; }
       // Servir en una taza de verdad: la boca de la jarra va justo encima (fh-mundo-vajilla dice dónde está).
       if (works && key === 'sirve' && me.pour) {
         const u = T.u, k = ease(.10, .33, u) * (1 - ease(.70, .90, u)), g = mul(toModel(me.pour), 1 / tall), v = add(mul(raw.d, .11), mul(raw.e, .24));
