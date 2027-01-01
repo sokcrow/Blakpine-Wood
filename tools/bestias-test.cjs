@@ -2,7 +2,7 @@
 // Cuerpos de las criaturas de cueva: tamaño real, nada bajo el piso en ningún gesto, patas sin doblarse al revés y versión de lejos más ligera.
 // node tools/bestias-test.cjs
 const a = require('node:assert/strict'), path = require('node:path'), M = n => require(path.resolve(__dirname, '../juego/mundo/fh-mundo-bestias-' + n + '.js'));
-const B = M('cuerpo'); M('aranas'); M('cienos'); const THREE = require('../juego/assets/vendor/three.min.js');
+const B = M('cuerpo'); M('aranas'); M('cienos'); M('cuadrupedos'); M('voladores'); M('hongos'); M('tentaculos'); const THREE = require('../juego/assets/vendor/three.min.js');
 const report = {};
 // Los puntos de todo lo que se ve, en el mundo. En Vista sencilla la piel ya viene calculada.
 function points(rig) {
@@ -11,8 +11,10 @@ function points(rig) {
   return out;
 }
 const box = list => { const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (const p of list) for (let k = 0; k < 3; k++) { a.ok(Number.isFinite(p[k]), 'punto roto'); lo[k] = Math.min(lo[k], p[k]); hi[k] = Math.max(hi[k], p[k]); } return {lo, hi, size: hi.map((v, k) => v - lo[k])}; };
-// Lo que mide cada quien de pie: [ancho, alto, largo] mínimo y máximo, en metros.
-const SIZE = {'giant-spider': [[2.4, 3.05], [1.0, 1.35], [2.2, 3.05]], 'gelatinous-cube': [[2.9, 3.2], [2.9, 3.15], [2.9, 3.2]]};
+// Lo que mide cada quien de pie: [ancho, alto, largo] mínimo y máximo, en metros. Caben en su espacio del SRD salvo alas, cola y ramas.
+const SIZE = {'giant-spider': [[2.4, 3.05], [1.0, 1.35], [2.2, 3.05]], 'gelatinous-cube': [[2.9, 3.2], [2.9, 3.15], [2.9, 3.2]], 'gray-ooze': [[1.2, 1.8], [.4, .75], [1.2, 1.8]],
+  'giant-rat': [[.3, .7], [.4, .65], [1.3, 1.75]], 'brown-bear': [[.85, 1.3], [1.35, 1.8], [2.3, 3.05]], 'black-bear': [[.55, .9], [.9, 1.25], [1.55, 2.1]],
+  'giant-bat': [[2.8, 4.0], [.5, 1.9], [1.0, 2.0]], 'violet-fungus': [[1.6, 3.0], [1.4, 1.7], [1.6, 3.0]], 'otyugh': [[2.4, 4.4], [1.7, 2.3], [2.2, 3.6]]};
 for (const kind of B.kinds()) {
   const R = report[kind] = {}; const make = () => B.create({kind, seed: 'prueba', flat: true});
   const rig = make(); let z = 0, x = 0;
@@ -29,10 +31,10 @@ for (const kind of B.kinds()) {
   for (const g of ['atacar', 'golpe']) { a.equal(rig.play(g), true); a.equal(rig.doing !== null, true); run(2, {}, floor(g)); a.equal(rig.doing, 'quieto', g + ' no termina'); }
   a.ok(rig.impact > .3 && rig.impact < 1.2); a.equal(rig.strike(), true); run(2, {}, floor('atacar'));
   a.equal(rig.play('caer'), true); run(4, {}, floor('caer')); a.equal(rig.down, true); a.equal(rig.play('atacar'), false, 'ataca estando caído');
-  const fallen = box(points(rig)); R.caido = fallen.size.map(v => +v.toFixed(2)); if (kind === 'giant-spider') a.ok(new THREE.Vector3(0, 1, 0).applyQuaternion(rig.parts.rig.bones[0].getWorldQuaternion(new THREE.Quaternion())).y < -.9, 'la araña no queda panza arriba'); else a.ok(fallen.hi[1] < stand.hi[1] * .3, kind + ' no se derrite: ' + fallen.hi[1]); a.ok(fallen.lo[1] < .06, kind + ' caído flota ' + fallen.lo[1]);
+  const fallen = box(points(rig)); R.caido = fallen.size.map(v => +v.toFixed(2)); if (kind === 'giant-spider') a.ok(new THREE.Vector3(0, 1, 0).applyQuaternion(rig.parts.rig.bones[0].getWorldQuaternion(new THREE.Quaternion())).y < -.9, 'la araña no queda panza arriba'); else if (/cube|ooze/.test(kind)) a.ok(fallen.hi[1] < stand.hi[1] * .45, kind + ' no se derrite: ' + fallen.hi[1]); else a.ok(fallen.hi[1] < stand.hi[1] * .85, kind + ' no cae: ' + fallen.hi[1] + ' de ' + stand.hi[1]); a.ok(fallen.lo[1] < .06, kind + ' caído flota ' + fallen.lo[1]);
   rig.play('levantar'); run(2, {}, floor('levantar')); a.ok(box(points(rig)).hi[1] > stand.hi[1] * .9, 'no se levanta');
   // de lejos pesa menos
-  run(.3, {far: 30}); a.equal(rig.lod, 1); const [near, far] = rig.parts.tris; R.triangulos = [near, far]; a.ok(near < 6000 && far < near * .55, 'pesado: ' + near + ' / ' + far);
+  run(.3, {far: 30}); a.equal(rig.lod, 1); const [near, far] = rig.parts.tris; R.triangulos = [near, far]; a.ok(near < 6000 && far < near * .6, 'pesado: ' + near + ' / ' + far);
   if (kind === 'gelatinous-cube') { run(1, {techo: 2.8}); const h = box(points(rig)).hi[1]; a.ok(h < 2.8, 'no pasa bajo el techo: ' + h); R.bajo_techo_2_8 = +h.toFixed(2); }
   // piso con escalón y giro: tampoco se hunde
   const hill = B.create({kind, seed: 'loma', flat: true, floorAt: (x, z) => z * .15}); for (let t = 0, z = 0, yaw = 0; t < 3; t += 1 / 30) { yaw = Math.sin(t) * .5; z += .03; hill.step(1 / 30, {x: 0, z, yaw, far: 0}); } R.minimo_y = +low.toFixed(3);

@@ -17,6 +17,10 @@ button[aria-pressed=true]{background:#efc38c;color:#1b2026}
 <script src="fh-mundo-bestias-cuerpo.js"></script>
 <script src="fh-mundo-bestias-aranas.js"></script>
 <script src="fh-mundo-bestias-cienos.js"></script>
+<script src="fh-mundo-bestias-cuadrupedos.js"></script>
+<script src="fh-mundo-bestias-voladores.js"></script>
+<script src="fh-mundo-bestias-hongos.js"></script>
+<script src="fh-mundo-bestias-tentaculos.js"></script>
 <script>
 const Q=new URLSearchParams(location.search),Bestias=FHMundoBestiasCuerpo,scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(30,1,.1,100);
 const renderer=FHSoftRenderer.create(THREE,{antialias:true,preserveDrawingBuffer:true},{force:Q.has('simple')});
@@ -28,7 +32,7 @@ const part=(w,h,d,y,x=0)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),g
 part(.16,.82,.18,.41,-.11);part(.16,.82,.18,.41,.11);part(.46,.62,.24,1.13);part(.26,.27,.26,1.60);scene.add(person);
 let rig=null,walking=false,yaw=0,dist=0,angle=.75,clock=new THREE.Clock();
 const cam={r:10,h:1.1};
-function choose(kind){rig&&rig.dispose();rig=Bestias.create({kind,seed:'muestra',flat:!!renderer.isSoftRenderer});scene.add(rig.node);const d=Bestias.def(kind);document.querySelector('#name').textContent=d.name;cam.h=d.height*.42;person.position.set(-(d.radius+.9),0,0);
+function choose(kind){rig&&rig.dispose();rig=Bestias.create({kind,seed:'muestra',flat:!!renderer.isSoftRenderer});scene.add(rig.node);const d=Bestias.def(kind);document.querySelector('#name').textContent=d.name;cam.h=d.look??d.height*.42;cam.r=d.view||4.6+d.height*1.7;person.position.set(-(d.radius+.9),0,0);
  document.querySelector('#info').textContent=rig.parts.tris[0]+' triángulos de cerca · '+rig.parts.tris[1]+' de lejos'+(renderer.isSoftRenderer?' · Vista sencilla':'');press('#kinds',kind);}
 const press=(row,id)=>document.querySelectorAll(row+' button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.id===id));
 const button=(row,id,label,fn)=>{const b=document.createElement('button');b.textContent=label;b.dataset.id=id;b.onclick=fn;document.querySelector(row).append(b);};
@@ -37,8 +41,8 @@ for(const [id,label] of [['quieto','Quieto'],['caminar','Caminar'],['atacar','At
 const canvas=renderer.domElement;canvas.onpointerdown=e=>canvas.setPointerCapture(e.pointerId);canvas.onpointermove=e=>{if(canvas.hasPointerCapture(e.pointerId))angle-=e.movementX*.012;};
 onresize=()=>{renderer.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();};onresize();
 choose(Bestias.kinds().includes(Q.get('k'))?Q.get('k'):'giant-spider');press('#acts','quieto');
-function advance(dt){const v=walking?(rig.kind==='gelatinous-cube'?.75:1.5):0;dist+=v*dt;rig.step(dt,{x:0,z:dist,yaw:0,far:0});}
+function advance(dt){const v=walking?Bestias.def(rig.kind).speed||1.5:0;dist+=v*dt;rig.step(dt,{x:0,z:dist,yaw:0,far:0});}
 // La cámara sigue al cuerpo, que camina hacia +z.
-function draw(){const r=Math.max(cam.r,cam.r*.75/camera.aspect);camera.position.set(r*Math.sin(angle),cam.h+r*.28,dist+r*Math.cos(angle));camera.lookAt(0,cam.h,dist);ground.position.z=Math.floor(dist);person.position.z=dist;renderer.render(scene,camera);}
+function draw(){const r=Math.max(cam.r*1.2,cam.r*.75/camera.aspect);camera.position.set(r*Math.sin(angle),cam.h+r*.28,dist+r*Math.cos(angle));camera.lookAt(0,cam.h,dist);ground.position.z=Math.floor(dist);person.position.z=dist;renderer.render(scene,camera);}
 if(!Q.has('lamina'))(function frame(){advance(Math.min(.05,clock.getDelta()));draw();requestAnimationFrame(frame);})();
 </script></html>
