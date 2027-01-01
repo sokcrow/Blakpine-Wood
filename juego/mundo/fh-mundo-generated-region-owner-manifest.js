@@ -1,0 +1,55 @@
+/* Host-authorized native generated region -> complete local HEX terrain and
+ * building dependency manifest. Offline witness only, not a streaming ticket.
+ * No official geography, no placement invention, no duplicated live buildings. */
+(function(root,factory){'use strict';const n=typeof module==='object'&&module.exports,api=factory(n?require('./fh-mundo-hex-owner-grid-native'):root.FHMundoHexOwnerGridNative,n?require('../../tools/local-hex-partition-calibration.cjs'):null);if(n)module.exports=api;else root.FHMundoGeneratedRegionOwnerManifest=api;})(globalThis,function(M,Local){'use strict';
+const E=1e-7,dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]),cross=(a,b,p)=>(b[0]-a[0])*(p[1]-a[1])-(b[1]-a[1])*(p[0]-a[0]),edges=p=>p.map((a,i)=>[a,p[(i+1)%p.length]]),inside=(p,q)=>edges(q).every(([a,b])=>cross(a,b,p)>=-E),eq=(a,b)=>JSON.stringify(a)===JSON.stringify(b),pair=p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite),add=(a,b)=>a.map((v,i)=>v+b[i]),deep=x=>{if(x&&typeof x==='object'){for(const v of Object.values(x))deep(v);Object.freeze(x);}return x;},fail=r=>{throw Error(r);};
+function bounds(p){return [Math.min(...p.map(v=>v[0])),Math.max(...p.map(v=>v[0])),Math.min(...p.map(v=>v[1])),Math.max(...p.map(v=>v[1]))];}
+function clipSegment(a,b,poly){let lo=0,hi=1;for(const [p,q] of edges(poly)){const u=cross(p,q,a),v=cross(p,q,b),d=v-u;if(Math.abs(d)<E){if(u<-E)return false;continue;}const t=(-E-u)/d;if(d>0)lo=Math.max(lo,t);else hi=Math.min(hi,t);if(lo>hi+E)return false;}return hi>=0&&lo<=1;}
+function hull(p){const a=[...p].sort((u,v)=>u[0]-v[0]||u[1]-v[1]),q=[];for(const v of a){if(!q.length||dist(v,q.at(-1))>E)q.push(v);}if(q.length<3)return q;const side=xs=>{const s=[];for(const v of xs){while(s.length>=2&&cross(s.at(-2),s.at(-1),v)<=E)s.pop();s.push(v);}return s;};return [...side(q).slice(0,-1),...side([...q].reverse()).slice(0,-1)];}
+function touches(p,t){if(!p.length)return false;const b=bounds(p),c=t.b;if(b[1]<c[0]-E||b[0]>c[1]+E||b[3]<c[2]-E||b[2]>c[3]+E)return false;const h=hull(p);return h.some(v=>inside(v,t.poly))||edges(h).some(([a,b])=>clipSegment(a,b,t.poly))||h.length>=3&&t.poly.some(v=>inside(v,h));}
+function segDistance(p,a,b){const x=b[0]-a[0],z=b[1]-a[1],n=x*x+z*z,k=n?Math.max(0,Math.min(1,((p[0]-a[0])*x+(p[1]-a[1])*z)/n)):0;return dist(p,[a[0]+k*x,a[1]+k*z]);}
+function diskTouches(p,r,t){return inside(p,t.poly)||edges(t.poly).some(([a,b])=>segDistance(p,a,b)<=r+E);}
+function exportRegion({generated,calibration,q,r,climate,authorize}={},deps={}){
+ try{
+ const C=deps.Local??Local,g=generated,s=g?.spec,n=g?.native,land=s?.land,src=land?.regionalRelief,center=src?.originMetric;
+ if(!C?.center||!M?.generate||typeof authorize!=='function'||g?.ok!==true||g.physical!==true||g.rawTerrainPreserved!==true||n?.spec!==s||!land||land.size!==512||land.step!==1||!pair(center)||src.biome!=='pradera'||typeof src.sampleHeightMetric!=='function'||!Array.isArray(s.things)||!s.things.length||s.things.some(t=>t.kind!=='casa'||typeof t.id!=='string'||!t.id||!Number.isFinite(t.x)||!Number.isFinite(t.z))||!Array.isArray(s.people)||s.people.length||n.houses?.length!==s.things.length||new Set(s.things.map(t=>t.id)).size!==s.things.length||n.pools?.length||n.holes?.length)fail('generated_region_input');
+ const cell=C.center(calibration,q,r);if(!eq(center,[cell.x,cell.z]))fail('region_center');
+ const host=(phase,extra={})=>authorize(Object.freeze({phase,generated:g,spec:s,native:n,...extra}))===true;
+ if(!host('region'))fail('host_denied');
+ const roads=g.roads.map(o=>({id:o.id,width:o.width,pointsWorld:o.points.map(p=>add(p,center))})),paintMarks=s.land.marks.map(m=>({kind:m.kind,materialOnly:m.materialOnly,w:m.w,pointsWorld:m.points.map(p=>add(p,center))})),reservations=g.reservations.map(o=>({id:o.id,polygonWorld:o.parcel.map(p=>add(p,center))}));
+ if(roads.length>64||paintMarks.length!==roads.length+g.accesses.length||reservations.length!==s.things.length||new Set(reservations.map(o=>o.id)).size!==reservations.length||!eq(s.land.marks.slice(0,roads.length).map(m=>({w:m.w,points:m.points})),g.roads.map(o=>({w:o.width,points:o.points}))))fail('region_marks_or_reservations');
+ const grid=M.generate({calibration,q,r,seed:land.seed,climate,datumElevationM:src.datumElevationM,sampleHeightMetric:src.sampleHeightMetric,roads,paintMarks,reservations,terrainMode:'pradera',authorize:ref=>host('grid',{ref,roads,paintMarks,reservations}),authorizePaintMarks:p=>p.paintMarks===paintMarks&&p.roads===roads&&host('paint',{...p,reservations})},{Local:C});
+ if(!grid.ok)fail('grid:'+grid.reason);
+ let overlap=0,outside=0,insideTip=0;
+ const ts=grid.tiles.map(t=>({id:t.owner.id,center:t.owner.center,poly:t.owner.ownership[0].polygon,b:bounds(t.owner.ownership[0].polygon),t}));
+ for(const t of ts){const cap=M.terrainFor(t.t.terrainOnly);if(!cap.ok||cap.land!==t.t.land||cap.landSpec!==t.t.landSpec)fail('terrain_capability');
+ for(let j=0;j<129;j++)for(let i=0;i<129;i++){const x=t.center[0]+i-64,z=t.center[1]+j-64,rx=x-center[0]+256,rz=z-center[1]+256,a=j*129+i;
+  if(rx<0||rx>512||rz<0||rz>512){outside++;if(inside([x,z],t.poly))insideTip++;continue;}
+  if(!Number.isInteger(rx)||!Number.isInteger(rz))fail('sample_alignment');const b=rz*513+rx;if(!Object.is(t.t.land.Y[a],n.land.Y[b])||t.t.land.tone[a]!==n.land.tone[b])fail('region_overlap:'+t.id+':'+i+':'+j);overlap++;
+ }}
+ const records=[],allSolids=new Set(),allDoors=new Set(),allSeats=new Set(),allGroups=new Set(),allIds=new Set(),profiles=new Map((n.adaptiveThresholdProfiles??[]).map(p=>[p.houseId,p]));
+ const ids=(set)=>ts.filter(t=>set.has(t.id)).map(t=>t.id),ownerPoint=p=>ts.find(t=>inside(p,t.poly)),recordSet=points=>new Set(ts.filter(t=>touches(points,t)).map(t=>t.id));
+ const project=p=>[p[0]+center[0],p[2]+center[1]],world=p=>add(p,center);
+ // Per-face exact projected hulls, not per-building AABB ownership. Door sweep
+ // owners conservatively include the continuous disk of actual native leaf vertices.
+ for(const thing of s.things){const h=n.houses.find(x=>x.id===thing.id),res=g.reservations.find(x=>x.id===thing.id),acc=g.accesses.find(x=>x.id===thing.id),anchor=ownerPoint(world([thing.x,thing.z]));
+ if(!h||!res||!acc||!anchor||!Array.isArray(h.colliders)||!h.part||!Array.isArray(h.seats))fail('building_identity:'+thing.id);
+ const groups=n.groups.filter(v=>v.house===h),solids=new Set([...h.colliders,...Object.values(h.part).flat(),...groups.flatMap(v=>v.list)]),shapeOwners=new Set(),doorOwners=new Set();let verts=0,faces=0;
+ function projectFace(f){if(!Array.isArray(f)||f.some(v=>!Array.isArray(v)||v.length!==3||!v.every(Number.isFinite)))fail('native_face');const p=f.map(project);if(p.some(v=>!ownerPoint(v)||Math.abs(v[0]-center[0])>256||Math.abs(v[1]-center[1])>256))fail('building_geometry_outside_witness:'+thing.id);for(const id of recordSet(p))shapeOwners.add(id);faces++;verts+=p.length;}
+ for(const v of solids){if(allSolids.has(v)||!Array.isArray(v.faces))fail('duplicate_or_missing_solid:'+thing.id);allSolids.add(v);for(const f of v.faces)projectFace(f);}
+ for(const v of groups){if(allGroups.has(v)||typeof v.id!=='string')fail('group_identity');allGroups.add(v);}
+ const ds=n.doors.filter(d=>d.house===h).map((d,i)=>{if(allDoors.has(d)||!d.piece||d.angle!==0||d.busy||d.spin)fail('door_not_quiet');allDoors.add(d);allSolids.add(d.piece);for(const f of d.piece.faces)projectFace(f);const hinge=world(d.hinge),radius=Math.max(...d.piece.faces.flat().map(p=>dist(project(p),hinge)));const owners=ts.filter(t=>diskTouches(hinge,radius,t)).map(t=>t.id);for(const id of owners)doorOwners.add(id);return {id:h.id+':door:'+i,room:d.room??null,hingeWorld:hinge,dir:[...d.dir],y:d.y,w:d.w,h:d.h,only:d.only,lock:d.lock,locked:!!d.locked,way:d.way,sweepRadiusM:radius,sweepOwners:owners};});
+ const ss=h.seats.map((v,i)=>{if(allSeats.has(v)||v.house!==h||!n.seats.includes(v)||v.by!==null)fail('seat_identity');allSeats.add(v);return {id:h.id+':seat:'+i,kind:v.kind,atWorld:world(v.at),y:v.y,h:v.h,yaw:v.yaw,room:v.room??null};});
+ const collisionOwners=ids(new Set([...shapeOwners,...doorOwners]));if(!collisionOwners.includes(anchor.id)||!faces||!groups.length)fail('building_owner');
+ const accessOwners=new Set();for(let i=1;i<acc.points.length;i++){const p=acc.points.slice(i-1,i+1).map(world);if(p.some(v=>!ownerPoint(v)||Math.abs(v[0]-center[0])>256||Math.abs(v[1]-center[1])>256))fail('access_outside_witness');for(const id of recordSet(p))accessOwners.add(id);}
+ const reservationOwners=ids(recordSet(res.parcel.map(world))),profile=profiles.get(thing.id);if(!!thing.adaptiveThreshold!==!!profile)fail('adaptive_profile_identity');
+ for(const id of [thing.id,...ds.map(x=>x.id),...ss.map(x=>x.id)]){if(allIds.has(id))fail('stable_id_collision');allIds.add(id);}
+ records.push({id:thing.id,role:res.role,renderOwner:anchor.id,shapeOwners:ids(shapeOwners),doorSweepOwners:ids(doorOwners),collisionOwners,accessOwners:ids(accessOwners),reservationOwners,descriptor:structuredClone(thing),anchorWorld:world([thing.x,thing.z]),recipePoseFrame:'region_local',faces,vertices:verts,solidCount:solids.size+ds.length,groupIds:groups.map(v=>v.id),doors:ds,seats:ss,...(profile?{adaptiveProof:structuredClone(profile),adaptiveRebuildPending:true}:{})});
+ }
+ if(allDoors.size!==n.doors.length||allSeats.size!==n.seats.length||allGroups.size!==n.groups.length||[...n.space.all].some(v=>!allSolids.has(v))||profiles.size!==records.filter(v=>v.adaptiveProof).length)fail('unmapped_native_geometry');
+ const ownerRefs=ts.map(t=>({ownerId:t.id,renderIds:records.filter(r=>r.renderOwner===t.id).map(r=>r.id),collisionRefs:records.filter(r=>r.collisionOwners.includes(t.id)).map(r=>r.id),accessRefs:records.filter(r=>r.accessOwners.includes(t.id)).map(r=>r.id)}));
+ return {ok:true,scope:'native_region_owner_manifest_offline',grid,manifest:deep({regionId:s.id,regionCenter:[...center],regionSizeM:512,ownerCount:20,areaM2:grid.coverageM2,seamVertices:grid.seamVertices,overlapSamples:overlap,outsideRegionSamples:outside,insideHexTipSamples:insideTip,roads:roads.length,paintMarks:paintMarks.length,records,ownerRefs,counts:{houses:records.length,doors:allDoors.size,seats:allSeats.size,beds:records.flatMap(r=>r.seats).filter(v=>v.kind==='acuesta').length,residentialBeds:records.filter(r=>r.role==='home').flatMap(r=>r.seats).filter(v=>v.kind==='acuesta').length,serviceBeds:records.filter(r=>r.role!=='home').flatMap(r=>r.seats).filter(v=>v.kind==='acuesta').length,adaptive:profiles.size,shared:records.filter(r=>r.collisionOwners.length>1).length,groups:allGroups.size,solids:allSolids.size},doorSweepMode:'conservative_continuous_disk_from_actual_native_leaf',nativeGeometryDuplicated:false,manifestOnly:true,streamingTicketIssued:false,adaptiveRebuildCertified:false,officialWorld:false})};
+ }catch(e){return {ok:false,reason:String(e.message),scope:'native_region_owner_manifest_offline',streamingTicketIssued:false,officialWorld:false};}
+}
+return Object.freeze({exportRegion});
+});

@@ -22,7 +22,18 @@
   // Un lugar por su nombre: los escritos a mano, o una villa generada, que se arma de su receta.
   const mapOf = id => Object.hasOwn(MAPS, id) ? MAPS[id]() : Aldea?.from(id) || null, HAMLETS = 'lumen.villas', hamlets = () => { try { const v = JSON.parse(root.localStorage.getItem(HAMLETS) || '[]'); return Array.isArray(v) ? v.filter(k => Aldea?.read(k)).slice(0, 8) : []; } catch { return []; } }, remember = id => { if (Aldea?.read(id)) try { root.localStorage.setItem(HAMLETS, JSON.stringify([id, ...hamlets().filter(k => k !== id)].slice(0, 8))); } catch { /* sin almacén dura lo que la visita */ } }, TREK = 180;
   function chosen() { let id = new URLSearchParams(root.location.search).get('mapa'); try { id ||= root.localStorage.getItem(WHERE); } catch {} return id && mapOf(id) || MAPS.odhar() || root.FHMundoCampo; }
-  function visit(id, {journey = false, session = null, atlas = false, report = '', road = null, who = null} = {}) {
+  const rehearsalPlacement=new WeakMap();
+  function visit(id, options = {}) {
+    let rehearsalOptions=null;
+    if(Object(options)===options&&'nativeRehearsalTicket' in options){
+      const t=Object.getOwnPropertyDescriptor(options,'nativeRehearsalTicket'),r=Object.getOwnPropertyDescriptor(options,'road'),old=root.FHMundo;
+      if(!t||!Object.hasOwn(t,'value')||!t.value||!r||!Object.hasOwn(r,'value')||!r.value||r.value.id!==id||['session','atlas','journey','qa','qaSettlementVariant','qaStorage'].some(k=>k in options)||worldTransition||!old?.live||old.worldSession||old.routeContext||old.party||old.room||old.mounted||old.combate?.on)return false;
+      rehearsalOptions=root.FHMundoProceduralRehearsalNative?.takePlacement(id,r.value,t.value);if(!rehearsalOptions)return false;
+    }
+    if (Object(options) === options && ('qaSettlementVariant' in options || 'qaStorage' in options || 'qa' in options)) {
+      return visitWorld(Object.getOwnPropertyDescriptor(options, 'session')?.value, {qa:options, source:id});
+    }
+    const {journey = false, session = null, atlas = false, report = '', road = null, who = null} = options;
     if (session) return visitWorld(session,{atlas,report});
     if (worldTransition) return false;
     const old = root.FHMundo;
@@ -47,7 +58,8 @@
     note?.replaceChildren();
     hud.replaceChildren(...(note ? [note] : []));
     remember(id);
-    const scene = root.FHMundo = start({map: next, who, worldSession: session, restoreWorld: false});
+    if(rehearsalOptions)rehearsalPlacement.set(next,rehearsalOptions);
+    let scene;try{scene=root.FHMundo=start({map:next,who,worldSession:session,restoreWorld:false});}finally{rehearsalPlacement.delete(next);}
     if (atlas) scene.openAtlas(report);
     else if (report) scene.trato.note(report);
     return scene;
@@ -82,6 +94,71 @@
       }
     })().catch(error => { hexModules = null; throw error; });
     return hexModules;
+  }
+  let localHexModules;
+  function loadLocalHexModules() {
+    localHexModules ||= (async () => {
+      for (const [name,file] of [
+        ['FHMundoBiomaExterior','fh-mundo-bioma-exterior.js'],
+        ['FHMundoBosqueTempladoAlto','fh-mundo-bosque-templado-alto.js'],
+        ['FHMundoBosqueProceduralNative','fh-mundo-bosque-procedural-native.js'],
+        ['FHAstraHamletFamilyNativeSpec','fh-astra-hamlet-family-native-spec.js'],
+        ['FHMundoHexLocalCalibration','fh-mundo-hex-local-calibration.js'],
+        ['FHMundoHexOwnerGridNative','fh-mundo-hex-owner-grid-native.js'],
+        ['FHMundoHexNativeOwnerWindow','fh-mundo-hex-native-owner-window.js'],
+        ['FHMundoAtlasLocalSource','fh-mundo-atlas-local-source.js'],
+        ['FHMundoAtlasEcologyPolicy','fh-mundo-atlas-ecology-policy.js'],
+        ['FHMundoAtlasSettlementPopulation','fh-mundo-atlas-settlement-population.js'],
+        ['FHMundoHexLocalExploration','fh-mundo-hex-local-exploration.js'],
+        ['FHMundoHexLocalPlay','fh-mundo-hex-local-play.js']
+      ]) {
+        if (!root[name]) await loadWorldScript(file);
+        if (!root[name]) throw new Error('No se pudo iniciar '+file);
+      }
+    })().catch(error => { localHexModules = null; throw error; });
+    return localHexModules;
+  }
+  // The host owns the exact live handle; this callback is supplied only inside
+  // the stock overlay. It prepares terrain without mounting a new scene.
+  function localHexPreviewHost(getLiveHandle, allowDm, getPlayer) {
+    return async ({inspection=false,point,signal}={}) => {
+      if (inspection && !allowDm) return {ok:false,reason:'host_denied'};
+      if (!inspection && point!==undefined) return {ok:false,reason:'remote_selection_denied'};
+      signal?.throwIfAborted();
+      const handle=getLiveHandle();
+      if (!handle || handle.session.busy) return {ok:false,reason:'live_eirden_handle'};
+      await loadLocalHexModules();
+      signal?.throwIfAborted();
+      if (getLiveHandle()!==handle) return {ok:false,reason:'stale_live_session'};
+      const Local=root.FHMundoHexLocalCalibration, sha256=async bytes=>Array.from(new Uint8Array(await root.crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');
+      // An explicit local preview click authorizes this proposal, not a global
+      // lattice migration or hidden-settlement roll.
+      const calibration=await Local.calibrateAsync({worldId:'eirden',atlasVersion:'1',partitionVersion:'PROPOSED-local500-from-coarse-origin-v1',originMetric:[0,0],orientationRad:0,centerSpacingM:500,authorize:ref=>getLiveHandle()===handle&&!signal?.aborted&&ref.proposalOnly===true});
+      const resolver=root.FHMundoHexLocalExploration.create({
+        getLiveHandle, localCalibration:calibration, Local, sourceFactory:root.FHMundoAtlasLocalSource,
+        sourceOptions:{baseUrl:new URL('data/worlds/eirden/',modulesUrl).href,fetch:root.fetch.bind(root),sha256},
+        authorize:request=>getLiveHandle()===handle&&!signal?.aborted&&request.journeyHandle===handle&&request.session===handle.session&&request.officialWorld===false&&request.inspection===inspection&&(!inspection||allowDm),
+        resolvePolicy:request=>{
+          // This preview requests terrain only. It neither rolls nor records
+          // hidden sites; known official sites still prevent an empty claim.
+          let seed=2166136261;for(const c of request.localCell.localHexId)seed=Math.imul(seed^c.charCodeAt(0),16777619);
+          const sites=request.officialRefs.map(ref=>handle.session.map.nodeById.get(ref.id));
+          const population=root.FHMundoAtlasSettlementPopulation.compose({hexId:request.localCell.localHexId,sites});
+          if(!population.ok) return null;
+          return {kind:population.siteCount?'settlement':'none',seed:seed>>>0,hiddenHamletOutcomes:[]};
+        }
+      });
+      const result=inspection?await resolver.inspectAtMetric({point,signal}):await resolver.prepare({signal});
+      if(!result.ok)return {ok:false,reason:result.reason,sourceReason:result.sourceReason??null};
+      if(!result.checkCurrent()||getLiveHandle()!==handle||signal?.aborted)return {ok:false,reason:'stale_live_session'};
+      const summary={ok:true,inspection,owners:result.proof.ownerCount,areaM2:result.proof.areaM2,seams:result.proof.seams,roadM:result.proof.roadM,active:result.proof.activeNative.activeOwnerIds.length,terrainOnly:true,previewOnly:true};
+      if(inspection)return summary;
+      let used=false;return {...summary,previewOnly:false,open({container,coveredPanel,onExit}){
+        if(used||getLiveHandle()!==handle||signal?.aborted||!result.checkCurrent())throw Error('local_entry_expired');
+        const player=getPlayer?.();if(!player?.bodyData||!player.who)throw Error('local_player_unavailable');used=true;
+        return root.FHMundoHexLocalPlay.mount({result,authorize:q=>q===result&&getLiveHandle()===handle&&!signal?.aborted,bodyData:player.bodyData,who:player.who,yaw:player.yaw,air:player.air,container,coveredPanel,signal,onExit});
+      }};
+    };
   }
   async function loadHexSession(signal) {
     await loadHexModules();
@@ -192,6 +269,12 @@
       throw new Error('La entrada debe quedar dentro del paso.');
     }
 
+    return {entry:{at:[...inside], yaw:atan2(-nx, -nz)}, writes:arrivalWrites(map, snapshot, storage, clock)};
+  }
+
+  function arrivalWrites(map, snapshot, storage, clock) {
+    const named = v => typeof v === 'string' && v.trim().length > 0;
+    if (!named(map?.id) || typeof storage?.getItem !== 'function') throw new Error('Destino o almacén de llegada inválido.');
     const record = v => v !== null && typeof v === 'object' && !Array.isArray(v);
     const {hero, life, purse, bag, pack, gear, wear, sky} = snapshot || {};
     if (![hero, life, bag, pack, gear, wear, sky, sky?.sueno, clock].every(record) ||
@@ -213,7 +296,7 @@
     merge(tag+'.carga', {pack});
     merge(tag+'.mercado', {purse, bag});
     merge(tag+'.cielo', {clock, sueno:sky.sueno, quiet:sky.quiet, lantern:sky.lantern});
-    return {entry:{at:[...inside], yaw:atan2(-nx, -nz)}, writes};
+    return writes;
   }
 
   function connectSettlement(site, atlas, node) {
@@ -469,14 +552,24 @@
   }
 
   // Entrada exclusiva de QA. La clave ordinaria sigue determinando la semilla del terreno.
-  function buildGraphPilotSpec({worldId, node, planner, template = null, explicitQa = false, defensePilot = false, gardenPilot = false} = {}) {
+  function buildGraphPilotSpec({worldId, node, planner, template = null, explicitQa = false, defensePilot = false, gardenPilot = false, urbanAreaPilot = false, urbanCoveragePilot = false, urbanMarketPilot = false, ...extra} = {}) {
     const fail = reason => ({ok:false, reason});
     if (explicitQa !== true) return fail('explicit_qa_required');
+    if (typeof urbanAreaPilot !== 'boolean' || typeof urbanCoveragePilot !== 'boolean' ||
+        typeof urbanMarketPilot !== 'boolean') return fail('invalid_pilot');
+    if (urbanMarketPilot && !urbanCoveragePilot) return fail('incompatible_pilots');
+    if (urbanCoveragePilot && !urbanAreaPilot) return fail('incompatible_pilots');
+    if (urbanAreaPilot) {
+      if (defensePilot !== false || gardenPilot !== false || Object.keys(extra).length) return fail('incompatible_pilots');
+      if (node?.id !== 'PB-CAL2') return fail('unsupported_node');
+      if (!Array.isArray(node.waterIds) || node.waterIds.length) return fail('unsupported_layout');
+    }
     if (gardenPilot === true && defensePilot === true) return fail('incompatible_pilots');
     if (worldId !== 'eirden' || node?.type !== 'pueblo' || !node.id) return fail('unsupported_node');
     if (template != null || node.cityLayoutId != null || node.waterIds?.length) return fail('unsupported_layout');
     try {
-      const baseline = planner.plan(worldId, node, null);
+      const urbanAreaTargetM2 = 80000;
+      const baseline = urbanAreaPilot ? planner.plan(worldId, node, null, {urbanAreaTargetM2}) : planner.plan(worldId, node, null);
       if (!baseline?.geometry || !baseline.key) return fail('baseline_failed');
       if (baseline.geometry.water?.length || baseline.geometry.roadGraph) return fail('unsupported_layout');
       const ctx = Aldea.roadContext(node, baseline, planner, L);
@@ -487,6 +580,87 @@
         const box = Aldea.siteFootprint(node, baseline, L, kind, {graph:true});
         if (!box) return fail('invalid_footprints');
         footprints[kind] = box;
+      }
+      if (urbanAreaPilot) {
+        const options = {
+          urbanAreaTargetM2, districtTopology:true, terrainFor:() => ctx.sampler,
+          clearCorridor:ctx.clearCorridor, footprints, maxLots:128
+        };
+        const p = planner.plan(worldId, node, null, options);
+        if (p?.key !== baseline.key) return fail('key_mismatch');
+        if (p.scale !== baseline.scale || !Number.isFinite(p.scale) || p.scale <= 0) return fail('scale_mismatch');
+        const d = p.terrainDistrictDraft;
+        if (d?.reason !== null || d.legacyFallback !== false) return fail(d?.reason || 'district_draft_required');
+        const {targets} = d;
+        let selected = d;
+        let source = p;
+        if (urbanCoveragePilot) {
+          const samples = [];
+          for (let z = -136; z <= 136; z += 16) for (let x = -136; x <= 136; x += 16) {
+            const point = [x/p.scale + .5, z/p.scale + .5];
+            if (d.geometry.districts.some(district => planner.contains(district.polygon, point))) samples.push(point);
+          }
+          source = planner.plan(worldId, node, null, {
+            ...options, coverageStreets:true, coveragePasses:4, coverageSamples:samples,
+            protectedAreas:[], ...(urbanMarketPilot ? {marketReservation:true} : {})
+          });
+          if (source?.key !== p.key) return fail('key_mismatch');
+          if (source.scale !== p.scale) return fail('scale_mismatch');
+          const draft = source.terrainDistrictDraft;
+          if (urbanMarketPilot && (draft?.reason !== null || draft.legacyFallback !== false)) {
+            return fail(draft?.reason || 'district_draft_required');
+          }
+          const passes = draft?.coveragePassDrafts;
+          if (!Array.isArray(passes) || !passes.length) return fail(draft?.coverageStopReason || 'coverage_required');
+          selected = passes.at(-1);
+          if (selected?.reason !== null) return fail(selected?.reason || 'coverage_required');
+        }
+        const {geometry, buildings} = selected;
+        if (geometry?.blocked || geometry?.water?.length) return fail('unsupported_layout');
+        const {points, links} = geometry?.roadGraph || {};
+        const pointValid = point => Array.isArray(point) && point.length === 2 &&
+          Object.hasOwn(point, 0) && Object.hasOwn(point, 1) && Number.isFinite(point[0]) && Number.isFinite(point[1]);
+        if (!Array.isArray(points) || !points.length || !points.every(pointValid) ||
+            !Array.isArray(links) || !links.length) return fail('invalid_graph');
+        const neighbors = points.map(() => new Set());
+        for (const edge of links) {
+          if (!Array.isArray(edge) || edge.length !== 2 ||
+              !edge.every(i => Number.isInteger(i) && i >= 0 && i < points.length)) return fail('invalid_graph');
+          const [a, b] = edge;
+          if (a === b || neighbors[a].has(b)) return fail('invalid_graph');
+          neighbors[a].add(b);
+          neighbors[b].add(a);
+        }
+        const connected = new Set([0]);
+        for (const i of connected) for (const j of neighbors[i]) connected.add(j);
+        if (connected.size !== points.length) return fail('invalid_graph');
+        if (urbanMarketPilot) {
+          const market = geometry.marketReserve;
+          const access = market?.access;
+          if (market?.type !== 'mercado' || !Array.isArray(access) || access.length !== 2 ||
+              access[0]?.link === access[1]?.link || ![...access].every(entry =>
+                Number.isInteger(entry?.link) && links[entry.link] && entry.widthMeters === 2 &&
+                pointValid(entry.from) && pointValid(entry.to))) return fail('invalid_market_reservation');
+        }
+        if (!Array.isArray(buildings) || buildings.length > options.maxLots || !buildings.every(lot => lot?.compact === false &&
+            Number.isInteger(lot.access?.link) && links[lot.access.link] && pointValid(lot.access.point))) return fail('invalid_access');
+        const assigned = buildings.filter(lot => lot.service).map(lot => lot.service);
+        if (assigned.length !== services.length || !services.every(id => assigned.includes(id))) return fail('invalid_services');
+        if (!Array.isArray(geometry.districts) || geometry.districts.length !== 6 || !Array.isArray(targets) ||
+            targets.length !== geometry.districts.length ||
+            !Array.from({length:targets.length}, (_, i) => Object.hasOwn(targets, i)).every(Boolean) || !targets.every((target, i) =>
+              Number.isInteger(target) && target > 0 && buildings.filter(lot => lot.district === i).length >= target)) {
+          return fail('district_deficit');
+        }
+        const variant = urbanMarketPilot ? 'graph-area-market-v1' :
+          urbanCoveragePilot ? 'graph-area-coverage-v1' : 'graph-area-v1';
+        const plan = {...source, terrainDistrictDraft:urbanMarketPilot ? source.terrainDistrictDraft : d,
+          geometry, buildings, cacheKey:variant + ':' + p.key};
+        if (urbanCoveragePilot) plan.coveragePassDrafts = source.terrainDistrictDraft.coveragePassDrafts;
+        const isolatedId = 'abierto-' + PT.sum(JSON.stringify([worldId, node.id, urbanAreaTargetM2])) + '-qa-' + variant;
+        const map = Aldea.worldSite(node, [], isolatedId, plan, planner);
+        if (map?.id !== isolatedId) return fail('invalid_site');
+        return {ok:true, map:urbanCoveragePilot ? {...map,memoHouseGrid:true} : map, plan};
       }
       const candidate = planner.plan(worldId, node, null, {
         terrainFor:() => ctx.sampler, clearCorridor:ctx.clearCorridor,
@@ -605,8 +779,189 @@
     }
   }
 
-  async function visitWorld(session, {atlas, report, returning = false, restoring = false, forceFresh = false}) {
-    const old = root.FHMundo, node = session.map.nodeById.get(session.nodeId);
+  function matchesQaSettlement(map, source, id, market) {
+    const plan = map?.localPlan;
+    if (map?.id !== id || map.worldNodeId !== source || typeof plan?.key !== 'string' || !plan.key.trim()) return false;
+    return market ? Object.hasOwn(plan, 'cacheKey') && plan.cacheKey === 'graph-area-market-v1:' + plan.key
+      : plan.cacheKey === undefined;
+  }
+
+  function checkQaVisit(session, qa, source, old, locked = false) {
+    const defaults = {journey:false, atlas:false, report:'', road:null, who:null};
+    const required = ['session', 'qaSettlementVariant', 'qaStorage'];
+    if (!qa || typeof qa !== 'object' || Array.isArray(qa) ||
+        (Object.getPrototypeOf(qa) && Object.getPrototypeOf(Object.getPrototypeOf(qa)) !== null) ||
+        !required.every(key => Object.hasOwn(qa, key)) ||
+        Reflect.ownKeys(qa).some(key => !Object.hasOwn(Object.getOwnPropertyDescriptor(qa, key), 'value') ||
+          (!required.includes(key) && (!Object.hasOwn(defaults, key) || qa[key] !== defaults[key]))) ||
+        Object.keys(defaults).some(key => key in qa && !Object.hasOwn(qa, key)) ||
+        !session || qa.session !== session || !['legacy', 'market-v1'].includes(qa.qaSettlementVariant)) {
+      throw new Error('Visita QA inválida.');
+    }
+    if (root.top !== root || (root.parent && root.parent !== root) ||
+        !['localhost', '127.0.0.1', '[::1]'].includes(root.location?.hostname) ||
+        new URLSearchParams(root.location.search).has('room') || root.room || root.FHMundoJuntos?.session_) {
+      throw new Error('Entorno QA inválido.');
+    }
+    const storage = qa.qaStorage;
+    if (!storage || typeof storage !== 'object' || storage !== root.localStorage ||
+        (typeof root.Storage === 'function' && storage instanceof root.Storage) ||
+        !['getItem', 'setItem', 'removeItem'].every(key => {
+          const descriptor = Object.getOwnPropertyDescriptor(storage, key);
+          return descriptor?.writable === true && typeof descriptor.value === 'function';
+        })) {
+      throw new Error('Almacén QA inválido.');
+    }
+    if (root.FHMundo !== old || worldTransition !== locked || old?.live !== true || old.worldSession !== session ||
+        session.busy !== false || old.mounted || old.combate?.on || old.routeContext || old.map?.route ||
+        old.room || old.party || session.room || session.party ||
+        source !== 'PB-CAL2' || old.map?.worldNodeId !== source || session.nodeId !== source ||
+        session.map?.world?.meta?.id !== 'eirden' || session.map.world.meta.mode !== 'eirden') {
+      throw new Error('Origen QA inválido.');
+    }
+    const node = session.map.nodeById?.get?.(source);
+    if (node?.id !== source || node.type !== 'pueblo' || node.cityLayoutId != null ||
+        !Array.isArray(node.waterIds) || node.waterIds.length) throw new Error('Asentamiento QA inválido.');
+
+    const legacyId = 'abierto-' + PT.sum(JSON.stringify(['eirden', source]));
+    const marketId = 'abierto-' + PT.sum(JSON.stringify(['eirden', source, 80000])) + '-qa-graph-area-market-v1';
+    if (!matchesQaSettlement(old.map, source, legacyId, false) && !matchesQaSettlement(old.map, source, marketId, true)) {
+      throw new Error('Mapa de origen QA inválido.');
+    }
+
+    const owner = activeTravelSessions.get(session) || session;
+    const handle = restoredHexHandles.get(old);
+    if (handle && handle.session !== owner) throw new Error('Sesión hexagonal QA inválida.');
+    const api = 'hexSnapshot' in owner ? owner : handle?.hexApi;
+    if (api || 'hexSnapshot' in owner || handle) {
+      const snap = api.hexSnapshot();
+      if (!snap || typeof snap !== 'object' || Array.isArray(snap) || ![1, 2].includes(snap.version) ||
+          !Number.isSafeInteger(snap.revision) || snap.revision < 0 ||
+          !Number.isFinite(snap.position?.x) || !Number.isFinite(snap.position?.z) ||
+          ('calibrationId' in snap && (typeof snap.calibrationId !== 'string' || !snap.calibrationId.trim())) ||
+          !Object.hasOwn(snap, 'progress') ||
+          !(snap.progress === null || (snap.progress?.status === 'arrived' && snap.toNodeId === session.nodeId))) {
+        throw new Error('Viaje hexagonal QA fuera del nodo.');
+      }
+    } else if (hexTravelEnabled() || 'hexJourney' in owner || 'hexJourney' in old ||
+               Object.hasOwn(PT.worldRead(storage) || {}, 'hexJourney') ||
+               owner.beginHexJourney || owner.applyHexAction) {
+      throw new Error('Viaje hexagonal QA sin estado verificable.');
+    }
+    return {node, legacyId, marketId};
+  }
+
+  async function prepareQaVisit(session, qa, source, old) {
+    const {node, legacyId, marketId} = checkQaVisit(session, qa, source, old);
+    const worldMap = session.map, current = old.map;
+    const planner = await loadSettlement();
+    const checked = checkQaVisit(session, qa, source, old);
+    if (session.map !== worldMap || checked.node !== node || old.map !== current) {
+      throw new Error('El asentamiento QA cambió durante la carga.');
+    }
+    const sourceIsMarket = current.id === marketId;
+    const canonical = planner.plan('eirden', node, null, sourceIsMarket ? {urbanAreaTargetM2:80000} : undefined);
+    if (!canonical || current.localPlan.key !== canonical.key || current.localPlan.scale !== canonical.scale) {
+      throw new Error('Plan de origen QA inválido.');
+    }
+    const market = qa.qaSettlementVariant === 'market-v1';
+    const id = market ? marketId : legacyId;
+    if (current.id === id) return {map:current};
+    let site;
+    if (market) {
+      const spec = buildGraphPilotSpec({worldId:'eirden', node, planner, explicitQa:true,
+        urbanAreaPilot:true, urbanCoveragePilot:true, urbanMarketPilot:true});
+      if (spec.ok !== true) throw new Error('Mercado QA inválido: ' + spec.reason);
+      site = spec.map;
+    } else {
+      const plan = planner.plan('eirden', node, null);
+      site = Aldea.worldSite(node, [], legacyId, plan, planner);
+    }
+    const map = connectSettlement(site, worldMap, node);
+    if (!matchesQaSettlement(map, source, id, market)) {
+      throw new Error('Destino QA inválido.');
+    }
+    const snapshot = old.routeSnapshot();
+    const writes = arrivalWrites(map, snapshot, qa.qaStorage, session.clock());
+    return {map, snapshot, writes, session, node, current, worldMap, storage:qa.qaStorage};
+  }
+
+  function sameQaValue(a, b) {
+    if (a === b) return true;
+    if (!a || !b || typeof a !== 'object' || typeof b !== 'object' || Array.isArray(a) !== Array.isArray(b)) return false;
+    const keys = Object.keys(a);
+    return keys.length === Object.keys(b).length && keys.every(k => Object.hasOwn(b, k) && sameQaValue(a[k], b[k]));
+  }
+
+  function validateQaArrival(scene, snapshot) {
+    const arrived = scene.routeSnapshot();
+    if (!['hero', 'purse', 'bag', 'pack', 'gear', 'life', 'wear'].every(k => sameQaValue(arrived[k], snapshot[k])) ||
+        !['clock', 'sueno', 'quiet', 'lantern'].every(k => sameQaValue(arrived.sky[k], snapshot.sky[k]))) {
+      throw new Error('La llegada QA cambió al personaje o sus recursos.');
+    }
+    const {me, place, map, estado} = scene;
+    const [x, y, z] = me.pos;
+    const saved = estado.at;
+    const expected = saved && max(abs(saved[0]), abs(saved[2])) < place.bound ? [saved[0], saved[2]] : map.spawn;
+    if (![x, y, z].every(Number.isFinite) || x !== expected[0] || z !== expected[1] ||
+        root.FHMundoRuta.map(place.space, me.who, {bound:place.bound}).stand(x, y, z) !== 1) {
+      throw new Error('Posición de llegada QA inválida.');
+    }
+  }
+
+  async function swapQaVisit(old, qa, source, prepared) {
+    const {map, snapshot, writes, session, node, current, worldMap, storage} = prepared;
+    function validate() {
+      const checked = checkQaVisit(session, qa, source, old, true);
+      if (checked.node !== node || session.map !== worldMap || old.map !== current || qa.qaStorage !== storage ||
+          map.id !== (qa.qaSettlementVariant === 'market-v1' ? checked.marketId : checked.legacyId)) {
+        throw new Error('La visita QA cambió durante la preparación.');
+      }
+    }
+    if (worldTransition) throw new Error('Ya hay una transición en curso.');
+    worldTransition = true;
+    try {
+      validate();
+      // Tras confirmar, el cierre requiere un fixture en memoria que no falle.
+      const descriptors = {}, baseAdapter = {};
+      for (const key of ['getItem', 'setItem', 'removeItem']) {
+        descriptors[key] = Object.getOwnPropertyDescriptor(storage, key);
+        baseAdapter[key] = descriptors[key].value.bind(storage);
+      }
+      const stage = stagedSceneStorage(baseAdapter);
+      let scene;
+      try {
+        for (const [key, value] of Object.entries(writes)) stage.storage.setItem(key, value);
+        // También la sesión y las escenas anteriores conservan referencias a este objeto.
+        for (const key of Object.keys(descriptors)) Object.defineProperty(storage, key, {value:stage.storage[key]});
+        scene = await swapScene(old, {map, who:snapshot.hero, worldSession:session, arrivalStore:storage, qaLocalOnly:true},
+          node.name, validate, incoming => {
+            validate();
+            if (!incoming.live || incoming.map !== map || incoming.worldSession !== session || incoming.routeContext) {
+              throw new Error('Escena de destino QA inválida.');
+            }
+            validateQaArrival(incoming, snapshot);
+            old.keep(false);
+            stage.activate({atomic:true});
+          });
+      } catch (error) {
+        stage.discard();
+        throw error;
+      } finally {
+        Object.defineProperties(storage, descriptors);
+      }
+      return scene;
+    } finally { worldTransition = false; }
+  }
+
+  async function visitWorld(session, {atlas, report, returning = false, restoring = false, forceFresh = false, qa, source}) {
+    const old = root.FHMundo;
+    if (qa !== undefined) {
+      const prepared = await prepareQaVisit(session, qa, source, old);
+      if (prepared.map === old.map) return old;
+      return swapQaVisit(old, qa, source, prepared);
+    }
+    const node = session.map.nodeById.get(session.nodeId);
     if (worldTransition || session.busy || old?.worldSession?.busy) throw new Error('Espera a que termine la transición del mundo.');
     if (old?.routeContext && !returning) throw new Error('Cancela el tramo antes de cambiar de asentamiento.');
     if (old?.mounted) throw new Error('Desmonta antes de entrar al asentamiento.');
@@ -733,9 +1088,33 @@
       removeItem(key) { write(String(key), null); }
     };
 
-    // El viaje ya es durable. Sólo quedan pendientes las claves que fallen.
-    function activate() {
+    function activate({atomic = false} = {}) {
       if (status === 'discarded') return {ok: false, discarded: true};
+      if (atomic && status === 'prepared') {
+        const originals = new Map();
+        for (const key of overlay.keys()) originals.set(key, base.getItem(key));
+        const attempted = [];
+        try {
+          for (const [key, value] of overlay) {
+            attempted.push(key);
+            if (value === null) base.removeItem(key);
+            else base.setItem(key, value);
+          }
+        } catch (cause) {
+          const failures = [cause];
+          for (const key of attempted.reverse()) {
+            const original = originals.get(key);
+            try {
+              if (original === null) base.removeItem(key);
+              else base.setItem(key, original);
+            } catch (error) { failures.push(error); }
+          }
+          throw new AggregateError(failures, failures.length > 1
+            ? 'Falló el almacén QA y su restauración.' : 'Falló el almacén QA.');
+        }
+        overlay.clear();
+      }
+      // En viaje normal ya es durable. Sólo quedan pendientes las claves que fallen.
       status = 'active';
       const errors = [];
       for (const [key, value] of overlay) {
@@ -804,7 +1183,7 @@
       restoredHexHandles.delete(old);
       restoredHexHandles.set(scene, handle);
     }
-    try { if (old?.live) old.stop(!options.restoreHex && !options.routeContext && !old.routeContext); }
+    try { if (old?.live) old.stop(options.qaLocalOnly === true ? false : !options.restoreHex && !options.routeContext && !old.routeContext); }
     catch (error) { console.warn('[Lumen atlas] cerrar escenario anterior',error); }
     root.FHMundo = scene;
     canvas.remove(); hud.remove();
@@ -836,7 +1215,8 @@
       }
     }
     if (taggedRestore) lockHexLocal(true);
-    const place = L.place(map), view = V.create({THREE, canvas, place, forceSoft}), shop = A.workshop({win: root}), taller = shop; let serial = 0;
+    const rehearsalOptions=rehearsalPlacement.get(map);rehearsalPlacement.delete(map);
+    const place = rehearsalOptions ? L.place(map,rehearsalOptions) : L.place(map), view = V.create({THREE, canvas, place, forceSoft}), shop = A.workshop({win: root}), taller = shop; let serial = 0;
     // Lo que cambió en este lugar, y el cuerpo de quien juega entre pelea y pelea.
     // La escena piloto tiene su propio almacén, sin tocar los datos persistentes del asentamiento.
     const snapshot = routeContext?.snapshot, memory = new Map();
@@ -873,7 +1253,16 @@
     if (!routeContext && !map.caravan && map.city && ['puerto','villa','odhar'].includes(tag)) try {
       red = root.FHMundoRed.open({storage:root.localStorage,maps:{puerto:MAPS.puerto(),villa:MAPS.villa(),odhar:MAPS.odhar()},current:tag,clock:stored?.clock||map.start?.clock||{year:1492,month:4,day:12,minutes:600}});
     } catch (error) { redError=true; console.error('[Eirden abasto]',error); }
-    const keep = () => { if (routeContext || !alive || !committed || hexLocalLocked) return; try { (arrivalStore || root.localStorage).setItem(AIR, JSON.stringify({...sky.save(), sueno: sueno.save(), quiet, lantern: mine.on})); } catch {} if (worldSession) { worldSession.localSync(worldNodeId, sky.game.clock, market); worldSession.save(); } else if(red)red.save(sky.game.clock); else if (lone) root.FHMundoRed.carry(root.localStorage, {purse: market.purse, bag: market.bag, clock: sky.game.clock}); preserve(); };
+    const keep = (syncWorld = true) => {
+      if (routeContext || !alive || !committed || hexLocalLocked) return;
+      try { (arrivalStore || root.localStorage).setItem(AIR, JSON.stringify({...sky.save(), sueno: sueno.save(), quiet, lantern: mine.on})); } catch {}
+      if (syncWorld !== false) {
+        if (worldSession) { worldSession.localSync(worldNodeId, sky.game.clock, market); worldSession.save(); }
+        else if (red) red.save(sky.game.clock);
+        else if (lone) root.FHMundoRed.carry(root.localStorage, {purse: market.purse, bag: market.bag, clock: sky.game.clock});
+      }
+      preserve();
+    };
     let quiet = !!stored?.quiet; const mine = {p: [0, 0, 0], tone: [1, .66, .32], on: !!stored?.lantern, ...SKY.LANTERN, carried: true}, sky = SKY.create({chill: map.climateLocal ? Aldea.chill(map.zone, date0.month) + ({nieve:-6,templado:15,calor:31}[map.zone] - map.climateLocal.temperatureC) : map.aldea ? Aldea.chill(map.zone, date0.month) : map.chill || 0, saved: red || lone || worldSession ? {...(stored || map.start || {}),clock:red ? red.clock() : date0} : stored || map.start, ...(map.sky && {random: () => map.sky}), speed: () => hero.speed || 30, changed: () => root.setTimeout(keep)}), sparks = []; let rules = sky.rules(), glow = 'clara', walked = null, savedAt = 0; if (map.tempo && !stored) sky.tempo = map.tempo; place.space.rough = () => sky.view.wind > .8 && sky.view.fall > .5 ? 1 : 0;
     const Z = root.FHMundoSueno, sueno = Z.create({saved: stored?.sueno, awake: min(960, (sky.game.clock.minutes - 420 + 1440) % 1440)});
     const sound = root.FHWeatherAudio?.createRuntime({root, outside: () => !me || !place.within(me.pos[0], me.pos[2], me.pos[1] + .5), volume: quiet ? 0 : .5}), lamps = () => [...place.lamps, mine, ...people.map(p => p.lamp).filter(Boolean), ...(party ? [...allies.values()].map(a => a.lamp).filter(Boolean) : []), ...sparks];
@@ -2230,6 +2619,7 @@
             hex: root.FHMundoHex, atlas: root.FHMundoAtlas3D,
             carga: root.FHMundoAtlasCarga, terrain: root.FHMundoAtlasTerreno,
             baseUrl: new URL('data/worlds/eirden/', modulesUrl),
+            localPreview:localHexPreviewHost(()=>current()?handle:null,manda,()=>({bodyData:body?.data,who:me?.who,yaw:me?.yaw,air:sky.view})),localPreviewDm:manda,
             onClose() {
               if (overlay !== opened) return;
               overlay = null;
@@ -2362,7 +2752,7 @@
             heroId, ...mini, map: session.map, session, journeyHandle:handle,
             root: stage, THREE, hex: root.FHMundoHex, atlas: root.FHMundoAtlas3D,
             carga: root.FHMundoAtlasCarga, terrain: root.FHMundoAtlasTerreno,
-            baseUrl, node, onClose: cleanup
+            baseUrl, node, localPreview:localHexPreviewHost(()=>valid()&&restoredHexHandles.get(api)===handle?handle:null,manda,()=>({bodyData:body?.data,who:me?.who,yaw:me?.yaw,air:sky.view})),localPreviewDm:manda,onClose: cleanup
           });
           if (!await overlay.ready || !valid()) close();
         } catch (error) {

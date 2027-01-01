@@ -175,6 +175,74 @@
     const seed = Number.isInteger(node.variantSeed) ? node.variantSeed % MOST : floor(dice(plan.key)() * MOST);
     return {zone,cold,upland,seed};
   }
+  function regionalLand(node, plan, relief, villa=false) {
+    const {key,geometry,environment,scale,urbanAreaTargetM2,actualAreaM2}=plan;
+    if (node?.type!==(villa?'villa':'pueblo') || typeof node.id!=='string' || !node.id ||
+        (!villa && node.id==='PB-JAU3') ||
+        node.cityLayoutId!=null || !Array.isArray(node.waterIds) || node.waterIds.length ||
+        !Array.isArray(geometry?.water) || geometry.water.length || geometry.roadGraph!=null ||
+        typeof key!=='string' || !Number.isFinite(environment?.elevation) ||
+        typeof environment.climate!=='string' || !Array.isArray(environment.traits))
+      throw new RangeError(villa?'El relieve regional requiere una villa seca procedural':'El relieve regional requiere un pueblo seco procedural');
+    let identity;
+    try { identity=JSON.parse(key); } catch { throw new RangeError('Clave regional inválida'); }
+    if (!Array.isArray(identity) || identity.length!==(villa?10:11))
+      throw new RangeError('Identidad regional inválida');
+    const [worldId,id,variant,climate,elevation,layout,biome,type,population,template,meta]=identity;
+    if (worldId!=='eirden' || id!==node.id || variant!==(node.variantSeed??null) ||
+        climate!==environment.climate || elevation!==environment.elevation || layout!==null ||
+        biome!==(node.biome??null) || type!==node.type || population!==(node.population??null) || template!==false)
+      throw new RangeError(villa?'El plan regional no corresponde a la villa':'El plan regional no corresponde al pueblo');
+    if (villa) {
+      // El piloto sólo entrega terreno crudo, sin certificar la huella urbana.
+      if (!node.id.trim() || key!==JSON.stringify(identity) || scale!==170 ||
+          urbanAreaTargetM2!==undefined || actualAreaM2!==undefined ||
+          !Array.isArray(geometry.walls) || geometry.walls.length ||
+          !Array.isArray(geometry.gates) || geometry.gates.length ||
+          [node,plan,geometry].some(source=>source.cityLayoutId!=null || source.cityLayout!=null ||
+            source.template || source.authored || source.authorOverride || source.layoutOverride))
+        throw new RangeError('Villa regional no procedural o escala inválida');
+    } else {
+      if (!Number.isInteger(scale) || scale<=0 || scale+32>512 ||
+          !Number.isInteger(urbanAreaTargetM2) || urbanAreaTargetM2<80000 || urbanAreaTargetM2>250000 ||
+          !meta || typeof meta!=='object' || Array.isArray(meta) || Object.keys(meta).length!==2 ||
+          !Object.hasOwn(meta,'urbanAreaTargetM2') || !Object.hasOwn(meta,'scale') ||
+          meta.urbanAreaTargetM2!==urbanAreaTargetM2 || meta.scale!==scale)
+        throw new RangeError('Escala regional inválida');
+
+      // Comprueba la escala del perímetro que ya validó el planificador.
+      const {walls}=geometry;
+      const ring=Array.isArray(walls) && walls.length===1 && Object.hasOwn(walls,0) && walls[0]?.points;
+      if (!Array.isArray(ring) || ring.length<4 || ring.length>1025)
+        throw new RangeError('Perímetro regional inválido');
+      let twiceArea=0;
+      for (let i=0;i<ring.length;i++) {
+        const p=ring[i];
+        if (!Object.hasOwn(ring,i) || !Array.isArray(p) || p.length!==2 ||
+            !Object.hasOwn(p,0) || !Object.hasOwn(p,1) ||
+            !p.every(v=>Number.isFinite(v) && v>=0 && v<=1))
+          throw new RangeError('Punto regional inválido');
+        if (i) twiceArea+=ring[i-1][0]*p[1]-ring[i-1][1]*p[0];
+      }
+      const area=Math.abs(twiceArea)/2;
+      if (ring[0][0]!==ring.at(-1)[0] || ring[0][1]!==ring.at(-1)[1] ||
+          !(area>0 && area<=1) || scale!==Math.ceil(Math.sqrt(urbanAreaTargetM2/area)) ||
+          !Number.isFinite(actualAreaM2) || Math.abs(area*scale*scale-actualAreaM2)>actualAreaM2*1e-9)
+        throw new RangeError('Área regional incoherente');
+    }
+    const size=scale+32;
+
+    const {originMetric,datumElevationM,sampleHeightMetric}=relief??{};
+    if (!Number.isFinite(node.x) || !Number.isFinite(node.y) ||
+        !Array.isArray(originMetric) || originMetric.length!==2 ||
+        !Number.isFinite(originMetric[0]) || !Number.isFinite(originMetric[1]) ||
+        originMetric[0]!== (node.x-80)*4687.5 || originMetric[1]!== (node.y-72)*4687.5 ||
+        !Number.isFinite(datumElevationM) || typeof sampleHeightMetric!=='function' ||
+        !['pradera','bosque','colinas','montana','montaña','costa','ribera','pantano'].includes(relief.biome))
+      throw new RangeError(villa?'Relieve regional inválido para el origen de la villa':'Relieve regional inválido para el origen del pueblo');
+    const {seed}=siteParams(node,plan);
+    return {size,seed,step:1,marks:[],regionalRelief:relief};
+  }
   function siteDraft(node, plan) {
     const {scale} = plan;
     const {zone,cold,upland,seed} = siteParams(node,plan);
@@ -182,7 +250,12 @@
     return {zone,cold,upland,seed,base,land:{...base.land,size:(scale/2+16)*2,step:scale>300?1.6:1,wave:upland?1.7:.6,marks:[]}};
   }
   // Terreno nativo antes de calles, solares o agua. El piloto excluye nodos húmedos.
-  function landDraft(node, plan) {
+  function landDraft(node, plan, options={}) {
+    if (Object.hasOwn(options,'regionalVillaV1') && options.regionalVillaV1===true) {
+      if (!Object.hasOwn(options,'regionalRelief')) throw new RangeError('Falta el relieve regional de la villa');
+      return regionalLand(node,plan,options.regionalRelief,true);
+    }
+    if (Object.hasOwn(options,'regionalRelief')) return regionalLand(node,plan,options.regionalRelief);
     if (node.waterIds?.length || plan.geometry?.water?.length) return null;
     return siteDraft(node,plan).land;
   }
@@ -194,8 +267,66 @@
     const flat=([x,z],w,d,yaw=0)=>marks.push({kind:'llano',x,z,w,d,yaw,y:0,soft:upland?1.4:3});
     return {things,marks,spots,signs,add,sign,point,flat};
   }
+  function marketScope(node, plan) {
+    const {key,geometry,environment,urbanAreaTargetM2,scale}=plan;
+    if (node?.type!=='pueblo' || node.cityLayoutId!=null || !Array.isArray(node.waterIds) || node.waterIds.length ||
+        !Array.isArray(geometry?.water) || geometry.water.length || typeof key!=='string' ||
+        !Number.isInteger(urbanAreaTargetM2) || urbanAreaTargetM2<80000 || urbanAreaTargetM2>250000 ||
+        !Number.isFinite(scale) || scale<=0) return false;
+    let identity;
+    try { identity=JSON.parse(key); } catch { return false; }
+    if (!Array.isArray(identity) || identity.length!==11) return false;
+    const [worldId,id,seed,climate,elevation,layout,biome,type,population,template,area]=identity;
+    return worldId==='eirden' && id===node.id && seed===(node.variantSeed??null) &&
+      climate===environment?.climate && elevation===environment?.elevation && layout==null &&
+      biome===(node.biome??null) && type==='pueblo' && population===(node.population??null) &&
+      template===false && area?.urbanAreaTargetM2===urbanAreaTargetM2 && area.scale===scale;
+  }
+  function reservedMarket({geometry,scale}) {
+    const {marketReserve:m,protectedAreas:areas,roadGraph:g}=geometry;
+    const pair=a=>Array.isArray(a) && a.length===2 && Object.hasOwn(a,0) && Object.hasOwn(a,1);
+    const normalized=p=>pair(p) && p.every(v=>Number.isFinite(v) && v>=0 && v<=1);
+    const same=(p,q)=>normalized(p) && normalized(q) && p[0]===q[0] && p[1]===q[1];
+    const matches=(ring,expected)=>Array.isArray(ring) && ring.length===4 &&
+      expected.every((p,i)=>Object.hasOwn(ring,i) && same(ring[i],p));
+    const sites=geometry.landmarks.filter(l=>l.type==='mercado');
+    if (m?.type!=='mercado' || sites.length!==1 || !same(m.landmark,sites[0].position) ||
+        !Number.isFinite(scale) || scale<=0 || geometry.blocked || !normalized(g?.plazaCenter) ||
+        !Array.isArray(g.links) || !Array.isArray(g.points) || !Array.isArray(areas) || areas.length<3 ||
+        !pair(m.access) || !pair(m.accessExclusions) || m.access[0]?.link===m.access[1]?.link) return null;
+
+    // Reconstruir el cuadrado y las franjas con el mismo orden de esquinas que U6c.
+    const [x,z]=m.landmark.map(v=>(v-.5)*scale), norm=p=>p.map(v=>v/scale+.5);
+    const square=[[x-10,z-10],[x-10+20,z-10],[x-10+20,z-10+20],[x-10,z-10+20]].map(norm);
+    if (!matches(m.polygon,square) || !matches(areas.at(-3),square)) return null;
+    const [dx,dz]=g.plazaCenter.map(v=>(v-.5)*scale);
+    const axis=abs(dx-x)>=abs(dz-z)?0:1, sign=Math.sign(axis===0?dx-x:dz-z);
+    if (!sign) return null;
+    const valid=[13.5,14.5,15.5].some(depth=>[-6,6].every((offset,i)=>{
+      const a=m.access[i];
+      if (a?.widthMeters!==2 || !Number.isSafeInteger(a.link) || a.link<0 || a.link>=g.links.length) return false;
+      const edge=g.links[a.link];
+      if (!pair(edge) || !edge.every(k=>Number.isSafeInteger(k) && k>=0 && k<g.points.length && normalized(g.points[k])) ||
+          same(g.points[edge[0]],g.points[edge[1]]) || !edge.some(k=>same(g.points[k],a.from))) return false;
+      // Desde fuera cruza el borde a 10 m y termina 3 m dentro de la reserva.
+      const at=d=>axis===0?[x+sign*d,z+offset]:[x+offset,z+sign*d];
+      const from=at(depth), to=at(7);
+      const corner=(p,delta)=>{
+        const q=[...p];
+        q[1-axis]+=delta;
+        return norm(q);
+      };
+      const strip=[corner(to,-1),corner(from,-1),corner(from,1),corner(to,1)];
+      return same(a.from,norm(from)) && same(a.to,norm(to)) &&
+        matches(m.accessExclusions[i],strip) && matches(areas[areas.length-2+i],strip);
+    }));
+    return valid?m:null;
+  }
   function siteObstacles(node, plan, {project,segments}, opts={}) {
     const {geometry,scale,environment} = plan;
+    const marketPilot=plan.cacheKey==='graph-area-market-v1:'+plan.key;
+    const market=marketPilot && marketScope(node,plan) && reservedMarket(plan);
+    if (marketPilot && !market) throw new TypeError('invalid_market_reservation');
     const {zone,cold,upland,seed} = opts.draft ?? siteParams(node,plan);
     const {huesar} = opts;
     const Z=ZONES[zone], L=logic(environment.temperatureC), to=p=>p.map(v=>(v-.5)*scale);
@@ -237,6 +368,20 @@
       if (l.type==='muelle') add('muelle',at,{y:.1,w:3,d:8});
       else if (['castillo','ciudadela','fortaleza','torre'].includes(l.type)) add('torre',at,{r:3.7,h:11,roof:Z.roofs[0]});
       else if (l.type==='mercado') {
+        if (market) {
+          const [a,b]=market.access.map(entry=>to(entry.from));
+          const dx=(a[0]+b[0])/2-at[0], dz=(a[1]+b[1])/2-at[1], length=hypot(dx,dz);
+          const nx=dx/length, nz=dz/length, yaw=atan2(nx,nz);
+          marks.push({kind:'superficie_poligono',material:'piedra',rings:[market.polygon.map(to)]});
+          for (const [j,offset] of [-6,0,6].entries()) {
+            const x=at[0]-6.5*nx-offset*nz, z=at[1]-6.5*nz+offset*nx;
+            const name='puesto.mercado.'+(j+1);
+            add('puesto',[x,z],{yaw,seed:i+j+1,vende:['fruta','verdura']});
+            point(name,[x-.5*nx,z-.5*nz],yaw);
+            point(name+'.frente',[x+1.8*nx,z+1.8*nz],yaw+PI);
+          }
+          continue;
+        }
         const n=node.type==='ciudad'?5:3;
         for(let j=0;j<n;j++) add('puesto',[at[0]+(j-(n-1)/2)*2.8,at[1]],{yaw:0,seed:i+j+1,vende:['fruta','verdura']});
       } else if (l.type==='granja') {
@@ -257,7 +402,190 @@
         } else add(l.type==='plaza'?'fuente':'banco',at);
       }
     }
-    return {things,marks,spots,signs,gates};
+    return {things,marks,spots,signs,gates,...(market && {marketAccess:market.access})};
+  }
+  function regionalVillaNativeContext(input) {
+    try {
+      const {node,plan,regionalRelief,Lugar,api}=input??{};
+      if (typeof api?.validateTerrainSegment!=='function' || typeof Lugar?.certifySlopeDisk!=='function' ||
+          typeof Lugar?.certifyDryDisk!=='function') return null;
+      const raw=landDraft(node,plan,{regionalVillaV1:true,regionalRelief});
+      const sceneScale=plan.scale, sampler=Lugar.terrain(raw);
+      if (typeof sampler?.ground!=='function' || typeof sampler.water!=='function' ||
+          sampler.size!==raw.size) return null;
+      const {temperatureC,materials}=plan.environment;
+      if (!Number.isFinite(temperatureC) || !Array.isArray(materials)) return null;
+      const L=logic(temperatureC), Z=ZONES[siteParams(node,plan).zone];
+      const nativeKits={}, footprints={};
+      for (const service of ['home','posada','herreria']) {
+        const lot={x:0,z:0,yaw:0,type:'residencial',service:service==='home'?undefined:service};
+        const {w,d,doors}=siteHouse(lot,0,false,L,Z,materials);
+        const front=doors.find(o=>o.side===2);
+        if (!front) return null;
+        const {side,at,w:width=1.15}=front;
+        if (![w,d,at,width].every(Number.isFinite) || w<=0 || d<=0 || width<=0 || width>2 ||
+            width/2>Math.min(at,1-at)*w) return null;
+        nativeKits[service]={w,d,door:{side,at,w:width}};
+        footprints[service]=siteFootprint(node,plan,Lugar,service,{graph:true,type:lot.type});
+        if (!footprints[service]) return null;
+      }
+      function certifyCore(x,z,r,minNormalY) {
+        return Number.isFinite(minNormalY) && minNormalY>0 && minNormalY<=1 &&
+          Lugar.certifySlopeDisk({land:sampler,x,z,r,minNormalY})===true &&
+          Lugar.certifyDryDisk({land:sampler,x,z,r,pools:[]})===true;
+      }
+      function clearCorridor(points,scale,clearance) {
+        const {widthMain,approachMeters=0}=clearance??{};
+        if (scale!==sceneScale || !Array.isArray(points) || points.length<2 ||
+            !Number.isFinite(widthMain) || widthMain<=0 || approachMeters!==0) return false;
+        let prev;
+        for (const p of points) {
+          if (!Array.isArray(p) || p.length!==2 ||
+              ![...p].every(v=>Number.isFinite(v) && v>=0 && v<=1)) return false;
+          const next=p.map(v=>(v-.5)*scale);
+          if (prev && api.validateTerrainSegment(prev,next,sampler,widthMain)?.ok!==true) return false;
+          prev=next;
+        }
+        return true;
+      }
+      const dryMask=(x,z)=>Number.isFinite(x) && Number.isFinite(z) &&
+        Math.max(Math.abs(x),Math.abs(z))<=sampler.half && sampler.water(x,z)===-Infinity;
+      const roadContext={sampler,dryMask,certifyCore,certifyCorridorDisk:certifyCore,clearCorridor};
+      return {raw,sampler,nativeKits,footprints,roadContext,clearCorridor};
+    } catch {
+      return null;
+    }
+  }
+  function draftRegionalVilla(input) {
+    const ctx=regionalVillaNativeContext(input);
+    const {atlas,node,plan,edgeId,Lugar,api,maxLots=5}=input??{};
+    if (!ctx || typeof api.draftVillaLots!=='function') return null;
+    const {sampler,roadContext,nativeKits,footprints,clearCorridor}=ctx;
+    const {step,half}=sampler;
+    if (step!==1 || !Number.isFinite(half) || half<=0 || half>256) return null;
+
+    function certifyLot({kind,x,z,yaw,envelope}) {
+      const kit=nativeKits[kind];
+      if (!kit || ![x,z,yaw].every(Number.isFinite) || !Array.isArray(envelope) ||
+          envelope.length!==4 || !envelope.every(Number.isFinite)) return false;
+      const {w,d}=kit, c=cos(yaw), s=sin(yaw), halo=step*(abs(c)+abs(s));
+      const hw=(w+.16+2*halo)/2, hd=(d+.16+2*halo)/2, soft=.35;
+      const rx=abs(c)*hw+abs(s)*hd+soft, rz=abs(s)*hw+abs(c)*hd+soft;
+      if (abs(x)+rx>half || abs(z)+rz>half) return false;
+
+      // Cota minimax de los vértices crudos, incluida la frontera de la transición.
+      let low=Infinity, high=-Infinity;
+      const i0=Math.ceil(x-rx+half), i1=floor(x+rx+half);
+      const j0=Math.ceil(z-rz+half), j1=floor(z+rz+half);
+      for (let j=j0; j<=j1; j++) {
+        for (let i=i0; i<=i1; i++) {
+          const px=i-half, pz=j-half;
+          const a=px-x, b=pz-z;
+          const u=abs(a*c-b*s)-hw, v=abs(a*s+b*c)-hd;
+          if (hypot(max(0,u),max(0,v))>soft) continue;
+          const height=sampler.ground(px,pz).y;
+          if (!Number.isFinite(height)) return false;
+          low=min(low,height);
+          high=max(high,height);
+        }
+      }
+      const padY=(low+high)/2, y=padY+.10;
+      if (!Number.isFinite(y)) return false;
+      // El selector ya separó la envolvente de las zonas protegidas y las vías.
+      function clearPad(mark) {
+        const [left,right,back,front]=envelope;
+        return mark.w/2+mark.soft<=min(-left,right) && mark.d/2+mark.soft<=min(-back,front) &&
+          Lugar.certifyDryDisk({land:sampler,x,z,r:hypot(mark.w/2,mark.d/2)+mark.soft,pools:[]})===true;
+      }
+      const q=localFoundationMark({house:{x,z,w,d,yaw,y},land:sampler,clearPad,soft,maxCutFillM:.35});
+      return q.ok ? {ok:true,y,foundationMark:q.mark} : false;
+    }
+    try {
+      const draft=api.draftVillaLots({atlas,node,plan,edgeId,roadContext,footprints,nativeKits,
+        clearCorridor,certifyLot,maxLots,candidateBudget:2048});
+      if (!Array.isArray(draft?.buildings) || !Array.isArray(draft.foundationMarks) ||
+          draft.buildings.length!==draft.foundationMarks.length || !draft.deficits) return null;
+      return {...draft,land:ctx.raw,context:ctx};
+    } catch {
+      return null;
+    }
+  }
+  function prepareRegionalVillaSpec(input) {
+    const draft=draftRegionalVilla(input), fail=reason=>({ok:false,reason});
+    const {route,buildings,foundationMarks}=draft??{};
+    if (!route?.ok || route.ready!==true || route.fullCorridorV1!==true || route.provisional ||
+        !Array.isArray(route.path) || route.path.length<2) return fail(draft?.reason||'invalid_route');
+    const services=buildings.filter(b=>b.service).map(b=>b.service);
+    if (services.length!==2 || !services.includes('posada') || !services.includes('herreria') ||
+        buildings.length<5) return fail('insufficient_lots');
+    if (!draft.ok) return fail(draft.reason||'invalid_draft');
+    const {node,plan,sessionKey,Lugar,api}=input, {scale,environment}=plan;
+    const {zone,seed,base,cold}=siteDraft(node,plan), L=logic(environment.temperatureC);
+    const things=[], points=[], links=[], cuts=route.path.slice(1).map(()=>[]);
+    const road=(points,w)=>({kind:'camino',materialOnly:true,w,points});
+    const roadMarks=[road(route.path,3)];
+    const index=p=>{
+      const i=points.findIndex(q=>hypot(q[0]-p[0],q[1]-p[1])<1e-8);
+      return i<0?points.push(p)-1:i;
+    };
+    index(route.path[0]);
+    let homes=0;
+    for (const [i,lot] of buildings.entries()) {
+      const {yaw,y,access}=lot, {path,link,doorWidth}=access;
+      const [x,z]=lot.position.map(v=>(v-.5)*scale);
+      const h=siteHouse({...lot,x,z},0,false,L,ZONES[zone],environment.materials);
+      const mark=foundationMarks[i], halo=abs(cos(yaw))+abs(sin(yaw));
+      if (mark?.kind!=='llano' || ![x,z,y,mark.x,mark.z].every(Number.isFinite) ||
+          hypot(mark.x-x,mark.z-z)>1e-8 || mark.yaw!==yaw ||
+          mark.y!==y-.10 || mark.w!==h.w+.16+2*halo || mark.d!==h.d+.16+2*halo ||
+          mark.soft!==.35) return fail('invalid_foundation');
+      // Recuperar los metros certificados tras el redondeo de position.
+      const door=h.doors.findIndex(o=>o.side===2 && !o.inner && o.leaf!==false);
+      const [at,apron,end]=path;
+      if (door<0 || path.length!==3 || access.width!==2 || (h.doors[door].w??1.15)!==doorWidth)
+        return fail('invalid_door');
+      const [dx,dz]=turn((.5-h.doors[door].at)*h.w,h.d/2,yaw);
+      if (!(hypot(mark.x+dx-end[0],mark.z+dz-end[1])<=1e-8)) return fail('invalid_threshold');
+      if (!lot.service) h.id='casa-'+(++homes);
+      things.push({...h,x:mark.x,z:mark.z,y,thresholdSupports:[door]});
+      roadMarks.push(road([at,apron],2),road([apron,end],doorWidth));
+      if (!Number.isInteger(link) || !cuts[link]) return fail('invalid_link');
+      const [a,b]=route.path.slice(link,link+2), u=b[0]-a[0], v=b[1]-a[1];
+      const f=((at[0]-a[0])*u+(at[1]-a[1])*v)/(u*u+v*v);
+      if (!(f>=0 && f<=1) || hypot(a[0]+u*f-at[0],a[1]+v*f-at[1])>1e-8) return fail('invalid_link');
+      cuts[link].push({f,at});
+      links.push([index(at),index(apron)],[index(apron),index(end)]);
+    }
+    cuts.forEach((row,i)=>{
+      let prev=index(route.path[i]);
+      for (const p of [...row.sort((a,b)=>a.f-b.f).map(c=>c.at),route.path[i+1]]) {
+        const next=index(p);
+        if (prev!==next) links.push([prev,next]);
+        prev=next;
+      }
+    });
+    const land={...draft.land,marks:[...foundationMarks,...roadMarks]};
+    const sampler=Lugar.terrain(land);
+    for (const {access:{path}} of buildings) {
+      if (api.validateTerrainSegment(path[0],path[1],sampler,2)?.ok!==true) return fail('invalid_terrain');
+    }
+    for (const h of things) {
+      if (!(abs(sampler.ground(h.x,h.z).y-h.y+.10)<1e-6)) return fail('invalid_floor');
+    }
+    for (let i=1;i<route.path.length;i++) {
+      if (!api.validateTerrainSegment(route.path[i-1],route.path[i],sampler,3,{roadClass:'primary'}).ok)
+        return fail('invalid_terrain');
+    }
+    const spec={id:sessionKey,name:worldSiteName(node,'eirden'),worldNodeId:node.id,worldType:'villa',
+      zone,seed,spawn:route.path[0],routeExits:[],things,spots:{},signs:[],people:[],shops:{},waterSites:[],
+      jobs:[],news:[],guiones:[],wells:[],rounds:{calles:[]},streets:{points,links},land,
+      start:{...base.start,snow:cold?.72:0},climateLocal:environment,localPlan:plan};
+    try {
+      Lugar.place(spec);
+    } catch {
+      return fail('native_materialization');
+    }
+    return {ok:true,spec,draft};
   }
   function roadContext(node, plan, api, Lugar, options={}) {
     const raw=landDraft(node,plan);
@@ -428,6 +756,55 @@
       indices.push(index);
     });
     return {things, indices, alwaysLoaded};
+  }
+
+  // clearPad certifica el llano completo, incluida la transición, frente a agua,
+  // zonas protegidas, caminos y otras huellas. La cota del piso ya está fijada.
+  function localFoundationMark(input) {
+    const fail = reason => ({ok:false, reason});
+    try {
+      const {house, land, clearPad, maxCutFillM=.35, soft=.35, maxSamples=100000} = input;
+      const {x,z,w,d,yaw,y} = house;
+      const {n,step,half,Y,size} = land;
+      if (![x,z,w,d,yaw,y,soft,maxCutFillM].every(Number.isFinite) || w<=0 || d<=0 ||
+          soft<=0 || soft>.35 || maxCutFillM<0 || maxCutFillM>.35 ||
+          !Number.isSafeInteger(maxSamples) || maxSamples<1 || typeof clearPad!=='function') return fail('invalid-input');
+      if (!Number.isFinite(half) || half<=0 || half*2>512 || (size!==undefined && size!==half*2) ||
+          !Number.isFinite(step) || step<.5 || step>512 || n!==Math.ceil(2*half/step)+1 ||
+          !(Y instanceof Float32Array || Y instanceof Float64Array || Array.isArray(Y)) ||
+          Y.length!==n*n) return fail('invalid-grid');
+
+      // Un paso proyectado en cada eje cubre los vértices de los triángulos bajo la casa.
+      const c=cos(yaw), s=sin(yaw), halo=step*(abs(c)+abs(s));
+      const mark={kind:'llano', x,z,yaw, w:w+.16+2*halo, d:d+.16+2*halo, y:y-.10, soft};
+      const rx=abs(c)*mark.w/2+abs(s)*mark.d/2+soft;
+      const rz=abs(s)*mark.w/2+abs(c)*mark.d/2+soft;
+      if (abs(x)+rx>half || abs(z)+rz>half) return fail('outside-grid');
+
+      const i0=Math.ceil((x-rx+half)/step), i1=floor((x+rx+half)/step);
+      const j0=Math.ceil((z-rz+half)/step), j1=floor((z+rz+half)/step);
+      if ((i1-i0+1)*(j1-j0+1)>maxSamples) return fail('sample-limit');
+      if (clearPad({...mark})!==true) return fail('blocked');
+
+      let peak=0, samples=0;
+      for (let j=j0; j<=j1; j++) for (let i=i0; i<=i1; i++) {
+        const a=i*step-half-x, b=j*step-half-z;
+        const u=abs(a*c-b*s)-mark.w/2, v=abs(a*s+b*c)-mark.d/2;
+        const dist=hypot(max(0,u),max(0,v));
+        if (dist>=soft) continue;
+        const height=Y[j*n+i];
+        if (!Number.isFinite(height)) return fail('invalid-height');
+        const t=dist/soft, k=1-t*t*(3-2*t);
+        const delta=abs((mark.y-height)*k);
+        if (!Number.isFinite(delta) || delta>maxCutFillM) return fail('cut-fill');
+        peak=max(peak,delta);
+        samples++;
+      }
+      if (!samples) return fail('empty');
+      return {ok:true, reason:'ok', mark, maxCutFillM:peak, samples};
+    } catch {
+      return fail('invalid-input');
+    }
   }
 
   // Metros locales [minX,maxX,minZ,maxZ]. El selector gira la caja una sola vez.
@@ -916,7 +1293,38 @@
     }
   }
 
+  function mainRoadLinks(type,graph) {
+    if(!['villa','pueblo','ciudad'].includes(type)) throw new TypeError('invalid_road_surface_type');
+    const {points,main,links,widthMain,widthBranch}=graph || {};
+    const index=i=>Number.isInteger(i) && i>=0 && i<points.length;
+    const pair=(a,b)=>min(a,b)+':'+max(a,b);
+    const invalid=()=>{throw new TypeError('invalid_road_graph');};
+    if(!Array.isArray(points) || !Array.isArray(main) || main.length<2 || !Array.isArray(links) ||
+       ![widthMain,widthBranch].every(w=>Number.isFinite(w) && w>0)) invalid();
+    for(const p of points) if(!Array.isArray(p) || p.length!==2 || !Number.isFinite(p[0]) || !Number.isFinite(p[1])) invalid();
+    const chain=new Set();
+    if(new Set(main).size!==main.length) invalid();
+    for(const [i,v] of main.entries()) {
+      if(!index(v)) invalid();
+      if(i) chain.add(pair(main[i-1],v));
+    }
+    const seen=new Set(), principal=[];
+    for(const link of links) {
+      if(!Array.isArray(link) || link.length!==2 || !index(link[0]) || !index(link[1]) || link[0]===link[1]) invalid();
+      const key=pair(...link);
+      if(seen.has(key)) invalid();
+      seen.add(key);
+      principal.push(chain.has(key));
+    }
+    for(const key of chain) if(!seen.has(key)) invalid();
+    return principal;
+  }
+
   function worldSite(node, waters, sessionKey, plan, api) {
+    if (plan.cacheKey==='graph-area-market-v1:'+plan.key &&
+        (!Array.isArray(waters) || waters.length || !marketScope(node,plan))) {
+      throw new TypeError('invalid_market_reservation');
+    }
     // plan.key conserva la semilla. El prefijo separa las variantes de las claves JSON originales.
     const {cacheKey} = plan;
     if (cacheKey != null && (typeof cacheKey !== 'string' || !cacheKey.trim())) throw new TypeError('cacheKey debe ser una cadena no vacía');
@@ -925,12 +1333,22 @@
       plan.key===JSON.stringify(['eirden',node.id,node.variantSeed??null,plan.environment.climate,plan.environment.elevation,
         node.cityLayoutId??null,node.biome??null,node.type,node.population??null,false]);
     // La clave sobrevive a JSON, pero la identidad de los borradores se pierde.
-    const cacheable=!pilot && !(plan.geometry.roadGraph && plan.buildings.some(lot=>lot.service==='cuartel'));
+    const roadSurface=plan.geometry.roadSurfaceProfile;
+    // La clave del plan no incluye la política de pintura.
+    const hasPolicy=roadSurface!=null && 'policy' in Object(roadSurface);
+    const cacheable=!hasPolicy && !pilot && !(plan.geometry.roadGraph && plan.buildings.some(lot=>lot.service==='cuartel'));
     if (cacheable && localSites.has(siteKey)) return localSites.get(siteKey);
     const {contains,project,segments}=api;
     const [worldId] = JSON.parse(plan.key);
     const displayName = worldSiteName(node, worldId);
     const {scale,geometry,environment,buildings} = plan;
+    const graph=!geometry.blocked && buildings.every(lot=>lot.access) && geometry.roadGraph;
+    let principal=null;
+    if(hasPolicy) {
+      if(typeof roadSurface!=='object' || Array.isArray(roadSurface) || !Object.hasOwn(roadSurface,'policy') || roadSurface.policy!=='hierarchy-v1')
+        throw new TypeError('invalid_road_surface_policy');
+      principal=mainRoadLinks(node.type,graph);
+    }
     const {climate,temperatureC,traits,materials} = environment;
     const draft=siteDraft(node,plan);
     const {zone,cold,upland,seed,base,land} = draft;
@@ -938,19 +1356,17 @@
     const {things,marks,spots,signs,add,sign,point,flat}=siteParts(upland);
     const people=[], shops={}, homes=[], points=[], links=[], waterSites=[];
     let yardReady=false;
-    const graph=!geometry.blocked && buildings.every(lot=>lot.access) && geometry.roadGraph;
     const huesar=worldId==='eirden' && node.id==='PB-JAU3' && graph;
     const plazaCenter=!huesar && graph?.plazaCenter;
     const indexOf=p=>{
       const i=graph?points.findIndex(q=>hypot(q[0]-p[0],q[1]-p[1])<1e-7):-1;
       return i<0?points.push(p)-1:i;
     };
-    const roadSurface=geometry.roadSurfaceProfile;
     const mainStone=graph && roadSurface && Number.isFinite(roadSurface.mainStoneCenterWidth) && roadSurface.mainStoneCenterWidth>0 && roadSurface.mainStoneCenterWidth<=graph.widthMain ? roadSurface.mainStoneCenterWidth : null;
-    const path=(a,b,w=2.1,stoneCenterWidth=null)=>{
+    const path=(a,b,w=2.1,surface=null)=>{
       const from=indexOf(a), end=indexOf(b);
       if(from===end) return;
-      marks.push({kind:'camino',points:[points[from],points[end]],w,...(stoneCenterWidth===null?{}:{stoneCenterWidth})});
+      marks.push({kind:'camino',points:[points[from],points[end]],w,...surface});
       links.push([from,end]);
     };
     if(graph) {
@@ -960,7 +1376,13 @@
         const a=nodes[from], b=nodes[end], width=i<graph.main.length-1?graph.widthMain:graph.widthBranch;
         const cuts=buildings.filter(lot=>lot.access.link===i).map(lot=>to(lot.access.point));
         cuts.sort((p,q)=>project(p,a,b).t-project(q,a,b).t);
-        for(const [start,finish] of segments([a,...cuts,b])) path(start,finish,width,i<graph.main.length-1?mainStone:null);
+        // Solo cambia la pintura. El ancho físico conserva el orden original de links.
+        let surface=null;
+        if(principal) {
+          if(node.type==='ciudad') surface={stone:true};
+          else if(node.type==='pueblo' && principal[i]) surface={stoneCenterWidth:min(2.5,width/2)};
+        } else if(i<graph.main.length-1 && mainStone) surface={stoneCenterWidth:mainStone};
+        for(const [start,finish] of segments([a,...cuts,b])) path(start,finish,width,surface);
       }
       if(!plazaCenter) {
         const [x,z]=nodes[graph.plaza];
@@ -973,6 +1395,10 @@
     marks.push(...polygons);
     const wet=p=>polygons.some(w=>contains(w.polygon,p));
     const obstacles=siteObstacles(node,plan,api,{draft,huesar});
+    if (obstacles.marketAccess) {
+      if (!graph) throw new TypeError('invalid_market_reservation');
+      for (const access of obstacles.marketAccess) path(to(access.from),to(access.to),2);
+    }
     if(plazaCenter) {
       const [x,z]=to(plazaCenter);
       const plaza=obstacles.marks.find(m=>m.kind==='llano' && m.w===10 && m.d===10 && hypot(m.x-x,m.z-z)<1e-7);
@@ -1042,6 +1468,36 @@
         day:d('7:30 come casa','9:00 platica casa','15:00 descansa casa','21:30 duerme')};
       Soul.attach(p,{give:{bond:'pueblo'}});
       people.push(p);
+    }
+    if(plan.cacheKey==='graph-area-market-v1:'+plan.key) {
+      const stands=['puesto.mercado.1','puesto.mercado.2','puesto.mercado.3'];
+      const locations=new Set(), reserved=new Set();
+      for(const name of stands) {
+        for(const key of [name,name+'.frente']) {
+          const spot=spots[key], at=spot?.at;
+          if(!Object.hasOwn(spots,key) || !Array.isArray(at) || at.length!==2 ||
+              !Number.isFinite(at[0]) || !Number.isFinite(at[1]) || !Number.isFinite(spot.yaw) ||
+              locations.has(at.join(','))) throw new TypeError('invalid_market_spots');
+          reserved.add(key);
+          locations.add(at.join(','));
+        }
+      }
+      const ids=new Set(), merchants=[];
+      for(const p of people) {
+        if(!p.id || ids.has(p.id) || p.day.some(e=>reserved.has(e.where))) {
+          throw new TypeError('invalid_market_roster');
+        }
+        ids.add(p.id);
+        if(merchants.length===stands.length || p.oficio!=='Mercader' || p.beingId!=='commoner' ||
+            p.shop || p.watch || !p.home || !homes.some(h=>h.id===p.home)) continue;
+        const morning=p.day.filter(e=>e.at===540);
+        if(morning.length===1 && morning[0].act==='platica') merchants.push(p);
+      }
+      if(merchants.length!==stands.length) throw new TypeError('invalid_market_roster');
+      for(const [i,p] of merchants.entries()) {
+        const [shift]=Rutina.day(['9:00 vende '+stands[i]]);
+        p.day=p.day.map(e=>e.at===shift.at ? shift : e);
+      }
     }
     let edge=land.size/2;
     for(const [i,water] of waters.entries()) {
@@ -1122,5 +1578,5 @@
     const p = spec.plan, f = v => v.toFixed(1), path = l => 'M' + l.map(q => f(q[0]) + ' ' + f(q[1])).join('L'), poly = (x, z, yaw, w, h) => path([[-w, -h], [w, -h], [w, h], [-w, h]].map(([a, b]) => { const [u, v] = turn(a, b, yaw); return [x + u, z + v]; })) + 'Z', houses = spec.things.filter(t => t.kind === 'casa'), dots = (kinds, r) => spec.things.filter(t => kinds.includes(t.kind)).map(t => `M${f(t.x - r)} ${f(t.z)}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`).join('');
     return {box: [-p.half - 4, -p.half - 4, p.half * 2 + 8, p.half * 2 + 8], layers: [{as: 'calle', d: p.roads.map(path).join('')}, {as: 'plaza', d: `M${-p.plaza} 0a${p.plaza} ${p.plaza} 0 1 0 ${2 * p.plaza} 0a${p.plaza} ${p.plaza} 0 1 0 ${-2 * p.plaza} 0`}, ...(p.wall ? [{as: 'muro', d: `M-3 ${-p.half}H${-p.half}V${p.half}H${p.half}V${-p.half}H3`}] : []), {as: 'verde', d: dots(['arbusto'], .8) + dots(['tree'], 1.6)}, {as: 'casa', d: houses.filter(h => /^casa-/.test(h.id)).map(h => poly(h.x, h.z, h.yaw, h.w / 2, h.d / 2)).join('')}, {as: 'oficio', d: houses.filter(h => !/^casa-/.test(h.id)).map(h => poly(h.x, h.z, h.yaw, h.w / 2, h.d / 2)).join('')}, {as: 'agua', d: dots(['pozo', 'fuente'], 1.5)}, {as: 'fuego', d: dots(['fogata'], 1.9) + dots(['brasero'], 1.2) + dots(['fragua'], 1.2)}]};
   }
-  return {ZONES, SIZES, MOST, chill, id, read, code, decode, logic, needs, spend, create, worldSiteName, zoneKits, gardenKit, worldSite, selectSiteThings, siteObstacles, siteFootprint, landDraft, roadContext, perimeterThings, from, sketch, cold: spec => Calor.cold(Object.keys(spec.spots).filter(k => k.startsWith('puerta')).map(k => spec.spots[k]), spec.things.filter(t => t.kind === 'brasero' || t.kind === 'fogata').map(t => Calor.of(t, 0)))};
+  return {ZONES, SIZES, MOST, chill, id, read, code, decode, logic, needs, spend, create, worldSiteName, zoneKits, gardenKit, worldSite, selectSiteThings, siteObstacles, siteFootprint, localFoundationMark, landDraft, roadContext, regionalVillaNativeContext, draftRegionalVilla, prepareRegionalVillaSpec, perimeterThings, from, sketch, cold: spec => Calor.cold(Object.keys(spec.spots).filter(k => k.startsWith('puerta')).map(k => spec.spots[k]), spec.things.filter(t => t.kind === 'brasero' || t.kind === 'fogata').map(t => Calor.of(t, 0)))};
 });

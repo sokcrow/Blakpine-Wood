@@ -363,6 +363,85 @@
     return twiceWallArea(ring)/2;
   }
 
+  // Centros y polígonos abiertos en XZ local (metros). La fracción se refiere al hexágono entero.
+  function urbanCoverageHexes(plan) {
+    const {scale,actualAreaM2,urbanAreaTargetM2,geometry}=plan || {};
+    if (!Number.isInteger(urbanAreaTargetM2) || urbanAreaTargetM2<=0 ||
+        !Number.isFinite(actualAreaM2) || actualAreaM2<=0 || !Number.isFinite(scale) || scale<=0)
+      throw new RangeError('invalid_urban_plan');
+    // Limitar también el trabajo cuadrático de validación del anillo.
+    if (!Array.isArray(geometry?.walls) || geometry.walls.length!==1 ||
+        geometry.walls[0]?.points?.length>1025 || !urbanWallArea(geometry))
+      throw new RangeError('invalid_urban_wall');
+
+    const ring=geometry.walls[0].points.slice(0,-1).map(([u,v])=>[(u-.5)*scale,(v-.5)*scale]);
+    const cross=([x,z],[a,b],[c,d])=>(a-x)*(d-z)-(b-z)*(c-x);
+    function area(points) {
+      let sum=0;
+      for (let i=2;i<points.length;i++) sum+=cross(points[0],points[i-1],points[i]);
+      return Math.abs(sum)/2;
+    }
+    const tolerance=actualAreaM2*1e-9;
+    if (!(Math.abs(area(ring)-actualAreaM2)<=tolerance)) throw new RangeError('urban_area_mismatch');
+    let orientation=0;
+    for (let i=0;i<ring.length;i++) {
+      const turn=Math.sign(cross(ring[i],ring[(i+1)%ring.length],ring[(i+2)%ring.length]));
+      if (turn && orientation && turn!==orientation) throw new RangeError('concave_urban_wall');
+      if (turn) orientation=turn;
+    }
+
+    const spacing=500, apothem=spacing/2, rowHeight=spacing*Math.sqrt(3)/2;
+    const radius=spacing/Math.sqrt(3), hexArea=spacing*rowHeight;
+    const xs=ring.map(p=>p[0]), zs=ring.map(p=>p[1]);
+    const rMin=Math.ceil((Math.min(...zs)-radius)/rowHeight) || 0;
+    const rMax=Math.floor((Math.max(...zs)+radius)/rowHeight);
+    const qMin=Math.ceil((Math.min(...xs)-radius)/spacing-rMax/2) || 0;
+    const qMax=Math.floor((Math.max(...xs)+radius)/spacing-rMin/2);
+    if (![qMin,qMax,rMin,rMax].every(Number.isSafeInteger) ||
+        (qMax-qMin+1)*(rMax-rMin+1)>10000) throw new RangeError('urban_candidate_limit');
+
+    const normals=Array.from({length:6},(_,k)=>[Math.cos(k*Math.PI/3),Math.sin(k*Math.PI/3)]);
+    function clip(points,[x,z],[nx,nz]) {
+      const distance=([u,v])=>{
+        const d=(u-x)*nx+(v-z)*nz-apothem;
+        return Math.abs(d)<=1e-9?0:d;
+      };
+      const output=[];
+      let a=points.at(-1), da=distance(a);
+      for (const b of points) {
+        const db=distance(b);
+        if (da*db<0) {
+          const t=da/(da-db);
+          output.push([a[0]+t*(b[0]-a[0]),a[1]+t*(b[1]-a[1])]);
+        }
+        if (db<=0) output.push(b);
+        a=b;
+        da=db;
+      }
+      return output;
+    }
+
+    const cells=[];
+    let total=0;
+    for (let q=qMin;q<=qMax;q++) {
+      for (let r=rMin;r<=rMax;r++) {
+        const center=[spacing*(q+r/2),rowHeight*r];
+        let polygon=ring;
+        for (const normal of normals) {
+          polygon=clip(polygon,center,normal);
+          if (polygon.length<3) break;
+        }
+        const areaM2=area(polygon);
+        if (!areaM2) continue;
+        if (!Number.isFinite(areaM2) || areaM2>hexArea*(1+1e-9)) throw new RangeError('invalid_hex_area');
+        cells.push({q,r,center,polygon,areaM2,fraction:Math.min(1,areaM2/hexArea)});
+        total+=areaM2;
+      }
+    }
+    if (!cells.length || Math.abs(total-actualAreaM2)>tolerance) throw new RangeError('urban_coverage_mismatch');
+    return cells;
+  }
+
   // El ancla sustituye a la plaza solo para buscar el recorrido entre puertas.
   function buildTerrainRoadGraph(geometry, scale, sampler, select, plaza) {
     const eps=1e-9, same=(p,q)=>Math.hypot(p[0]-q[0],p[1]-q[1])<=eps;
@@ -563,11 +642,17 @@
    const {geometry:geo,graph,scale,footprints:kits,required,targets,clearCorridor,spacing=3.5,fillExtra=false,maxLots=128,candidateBudget}=input;
    const dense=(a,p)=>Array.isArray(a)&&[...a].every(p),point=p=>dense(p,v=>Number.isFinite(v)&&v>=0&&v<=1)&&p.length===2;
    if(!Number.isFinite(scale)||scale<=0||!Number.isFinite(spacing)||spacing<3||spacing>5||typeof clearCorridor!=='function'||!dense(geo?.districts,d=>d&&typeof d.type==='string'&&dense(d.polygon,point)&&d.polygon.length>=3)||!dense(geo?.walls,w=>w&&dense(w.points,point)&&w.points.length>=2)||!dense(targets,t=>Number.isSafeInteger(t)&&t>=0)||targets.length!==geo.districts.length)return fail('invalid_input');
-   if(!dense(graph?.points,point)||!dense(graph?.main,i=>Number.isInteger(i)&&graph.points[i])||graph.main.length<2||new Set(graph.main).size!==graph.main.length||!dense(graph.links,l=>dense(l,i=>Number.isInteger(i)&&graph.points[i])&&l.length===2&&l[0]!==l[1])||!graph.main.slice(1).every((v,i)=>graph.links[i]?.[0]===graph.main[i]&&graph.links[i]?.[1]===v)||!graph.main.includes(graph.plaza)||!point(graph.plazaCenter??graph.points[graph.plaza])||![graph.widthMain,graph.widthBranch].every(v=>Number.isFinite(v)&&v>0))return fail('invalid_graph');
+   const {rural,certifyLot,nativeKits}=input;
+   if(rural && typeof certifyLot!=='function')return fail('invalid_input');
+   if(!dense(graph?.points,point)||!dense(graph?.main,i=>Number.isInteger(i)&&graph.points[i])||graph.main.length<2||new Set(graph.main).size!==graph.main.length||!dense(graph.links,l=>dense(l,i=>Number.isInteger(i)&&graph.points[i])&&l.length===2&&l[0]!==l[1])||!graph.main.slice(1).every((v,i)=>graph.links[i]?.[0]===graph.main[i]&&graph.links[i]?.[1]===v)||!rural&&!graph.main.includes(graph.plaza)||!rural&&!point(graph.plazaCenter??graph.points[graph.plaza])||!(rural?[graph.widthMain]:[graph.widthMain,graph.widthBranch]).every(v=>Number.isFinite(v)&&v>0))return fail('invalid_graph');
+   if(!rural){
    const links=new Set(graph.links.map(l=>[...l].sort((a,b)=>a-b).join(':')));if(links.size!==graph.links.length)return fail('invalid_graph');const connected=new Set([graph.main[0]]);for(let i=0;i<graph.points.length;i++)for(const [a,b] of graph.links)if(connected.has(a)||connected.has(b)){connected.add(a);connected.add(b);}if(connected.size!==graph.points.length)return fail('invalid_graph');
+   }
    if(!dense(required,s=>s&&typeof s.id==='string'&&s.id!=='home'&&(s.preferredType===undefined||typeof s.preferredType==='string')&&(s.fallback===undefined||typeof s.fallback==='boolean'))||new Set(required.map(s=>s.id)).size!==required.length||!kits||typeof kits!=='object')return fail('invalid_catalog');
    if(typeof fillExtra!=='boolean'||!Number.isSafeInteger(maxLots)||maxLots<Math.max(required.length,targets.reduce((a,b)=>a+b,0))||maxLots>512)return fail('invalid_capacity');
    const ids=[...required.map(s=>s.id),'home'];if(ids.some(k=>!Object.hasOwn(kits,k)||!dense(kits[k],Number.isFinite)||kits[k].length!==4||kits[k][0]>=0||kits[k][1]<=0||kits[k][2]>=0||kits[k][3]<=0))return fail('invalid_footprints');
+   if(rural && (!nativeKits || typeof nativeKits!=='object' || Array.isArray(nativeKits) ||
+      ids.some(k=>!Object.hasOwn(nativeKits,k)||!validVillaKit(nativeKits[k]))))return fail('invalid_native_kits');
    const to=p=>p.map(v=>(v-.5)*scale),norm=p=>p.map(v=>v/scale+.5),roads=graph.links.map(([a,b],i)=>({a:to(graph.points[a]),b:to(graph.points[b]),width:i<graph.main.length-1?graph.widthMain:graph.widthBranch,i}));
    if(roads.some(r=>Math.hypot(r.a[0]-r.b[0],r.a[1]-r.b[1])<1e-8))return fail('invalid_graph');
    const segments=p=>p.slice(1).map((b,i)=>[p[i],b]);function contains(poly,p){let yes=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){const a=poly[i],b=poly[j];if((a[1]>p[1])!==(b[1]>p[1])&&p[0]<(b[0]-a[0])*(p[1]-a[1])/(b[1]-a[1])+a[0])yes=!yes;}return yes;}
@@ -576,28 +661,88 @@
   function overlap(a,b){for(const [p,q] of [...edges(a),...edges(b)]){const axis=[q[1]-p[1],p[0]-q[0]],x=a.map(v=>v[0]*axis[0]+v[1]*axis[1]),y=b.map(v=>v[0]*axis[0]+v[1]*axis[1]);if(Math.max(...x)<Math.min(...y)-1e-8||Math.max(...y)<Math.min(...x)-1e-8)return false;}return true;}
   const rect=(x,z,yaw,bb)=>{const c=Math.cos(yaw),s=Math.sin(yaw);return [[bb[0],bb[2]],[bb[1],bb[2]],[bb[1],bb[3]],[bb[0],bb[3]]].map(([u,v])=>[x+u*c+v*s,z+v*c-u*s]);};
   const roadBox=(a,b,half)=>{const dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz),nx=-dz/len*half,nz=dx/len*half;return [[a[0]+nx,a[1]+nz],[b[0]+nx,b[1]+nz],[b[0]-nx,b[1]-nz],[a[0]-nx,a[1]-nz]];};
-  const walls=geo.walls.flatMap(o=>segments(o.points.map(to))),plaza=to(graph.plazaCenter??graph.points[graph.plaza]),districts=geo.districts.map(d=>d.polygon.map(to)),protectedPolys=(geo.protectedAreas||[]).map(p=>p.map(to));
-  const count={},rejected={};function candidates(kind){const out=[],bb=kits[kind].slice();for(const road of roads){const dx=road.b[0]-road.a[0],dz=road.b[1]-road.a[1],len=Math.hypot(dx,dz),n=Math.max(1,Math.floor(len/spacing));for(let j=0;j<n;j++){const f=.5+(j-(n-1)/2)*spacing/len;if(f<=0||f>=1)continue;const at=[road.a[0]+dx*f,road.a[1]+dz*f];for(const side of [-1,1]){const nx=side*-dz/len,nz=side*dx/len,offset=bb[3]+road.width/2+1;const x=at[0]+nx*offset,z=at[1]+nz*offset,yaw=Math.atan2(-nx,-nz),foot=rect(x,z,yaw,bb),front=[x-nx*bb[3],z-nz*bb[3]],access=roadBox(front,at,1);const di=districts.findIndex(p=>foot.every(v=>contains(p,v)));const reject=why=>rejected[why]=(rejected[why]||0)+1;
+  const walls=geo.walls.flatMap(o=>segments(o.points.map(to))),plaza=rural?null:to(graph.plazaCenter??graph.points[graph.plaza]),districts=geo.districts.map(d=>d.polygon.map(to)),protectedPolys=(geo.protectedAreas||[]).map(p=>p.map(to));
+  const touchesDisk=(poly,center,radius)=>contains(poly,center)||edges(poly).some(([a,b])=>dist(center,a,b)<=radius);
+  const roadBuffers=rural && roads.map(r=>roadBox(r.a,r.b,r.width/2+.999));
+  function accessBoxes(path){
+   return segments(path).map(([a,b])=>{
+    const dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);
+    const ux=dx/len,uz=dz/len;
+    return roadBox([a[0]-ux,a[1]-uz],[b[0]+ux,b[1]+uz],1);
+   });
+  }
+  let attempts=0, exhausted=false;
+  const count={},rejected={};
+  function candidates(kind){
+   const out=[],bb=kits[kind].slice();
+   const envelope=rural ? bb.map((v,i)=>v+(i%2?1:-1)*rural.padMargin) : bb;
+   for(const road of roads){
+    const dx=road.b[0]-road.a[0],dz=road.b[1]-road.a[1],len=Math.hypot(dx,dz),n=Math.max(1,Math.floor(len/spacing));
+    for(let j=0;j<n;j++){
+     const f=.5+(j-(n-1)/2)*spacing/len;
+     if(f<=0||f>=1)continue;
+     const at=[road.a[0]+dx*f,road.a[1]+dz*f];
+     for(const side of [-1,1]){
+      const nx=side*-dz/len,nz=side*dx/len,offset=envelope[3]+road.width/2+1;
+      const x=at[0]+nx*offset,z=at[1]+nz*offset,yaw=Math.atan2(-nx,-nz);
+      const foot=rect(x,z,yaw,envelope),front=[x-nx*bb[3],z-nz*bb[3]];
+      const entry=rural && villaEntry(nativeKits[kind],x,z,yaw,envelope,at);
+      const access=rural?accessBoxes(entry.path):[roadBox(front,at,1)];
+      const di=districts.findIndex(p=>foot.every(v=>contains(p,v)));
+      const reject=why=>rejected[why]=(rejected[why]||0)+1;
    if(di<0){reject('district');continue;}const rule=required.find(s=>s.id===kind);if(rule&&!rule.fallback&&rule.preferredType&&geo.districts[di].type!==rule.preferredType){reject('serviceDistrict');continue;}
-   if(walls.some(([a,b])=>edges(foot).some(([c,d])=>intersects(a,b,c,d))||edges(access).some(([c,d])=>intersects(a,b,c,d)))){reject('wall');continue;}
-   if(contains(foot,plaza)||edges(foot).some(([a,b])=>dist(plaza,a,b)<8)||edges(access).some(([a,b])=>dist(plaza,a,b)<3)){reject('plaza');continue;}
-   if(roads.some(r=>overlap(foot,roadBox(r.a,r.b,r.width/2+.999)))){reject('road');continue;}
-    if(protectedPolys.some(p=>overlap(foot,p)||overlap(access,p))){reject('protected');continue;}
-   if(clearCorridor([norm(front),norm(at)],scale,{widthMain:2,approachMeters:0})!==true){reject('nativeAccess');continue;}
-   out.push({kind,footprintMeters:bb,district:di,position:norm([x,z]),yaw,radius:Math.max(...bb.map(Math.abs))/scale,access:{link:road.i,point:norm(at)},foot,accessBox:access,compact:false,type:geo.districts[di].type});}}}count[kind]=out.length;return out;}
+   if(walls.some(([a,b])=>edges(foot).some(([c,d])=>intersects(a,b,c,d))||access.some(box=>edges(box).some(([c,d])=>intersects(a,b,c,d))))){reject('wall');continue;}
+   if(rural){
+    if(touchesDisk(foot,rural.core,5)||access.some(box=>touchesDisk(box,rural.core,5))){reject('core');continue;}
+    // Los discos cierran los huecos entre cajas en los codos de la vía.
+    if(roadBuffers.some(box=>overlap(foot,box)) ||
+       graph.points.some(p=>touchesDisk(foot,to(p),2.499)) ||
+       roads.some(r=>{
+        // Los tramos colineales contiguos comparten la misma franja de enlace.
+        if(r.i===road.i || (Math.abs(cross(road.a,road.b,r.a))<1e-8 &&
+           Math.abs(cross(road.a,road.b,r.b))<1e-8))return false;
+        const strip=roadBox(r.a,r.b,r.width/2);
+        return access.some(box=>overlap(box,strip)||touchesDisk(box,r.a,r.width/2)||touchesDisk(box,r.b,r.width/2));
+       })){reject('road');continue;}
+   }else if(contains(foot,plaza)||edges(foot).some(([a,b])=>dist(plaza,a,b)<8)||edges(access[0]).some(([a,b])=>dist(plaza,a,b)<3)){reject('plaza');continue;}
+   if(!rural&&roads.some(r=>overlap(foot,roadBox(r.a,r.b,r.width/2+.999)))){reject('road');continue;}
+    if(protectedPolys.some(p=>overlap(foot,p)||access.some(box=>overlap(box,p)))){reject('protected');continue;}
+   if(rural && (exhausted || ++attempts>candidateBudget)){exhausted=true;return [];}
+   let certificate;
+   try{
+    if(!rural && clearCorridor([norm(front),norm(at)],scale,{widthMain:2,approachMeters:0})!==true){reject('nativeAccess');continue;}
+    if(rural){
+     if(!segments(entry.path).every(([a,b],i)=>clearCorridor([norm(a),norm(b)],scale,
+       {widthMain:i===0?entry.width:entry.doorWidth,approachMeters:0})===true)){reject('nativeAccess');continue;}
+     certificate=villaCertificate(certifyLot,{kind,x,z,yaw,foot:foot.map(p=>p.slice()),
+       footprintMeters:bb.slice(),envelope:envelope.slice(),access:entry.path.map(p=>p.slice()),
+       width:entry.width,doorWidth:entry.doorWidth,link:road.i},entry);
+     if(!certificate){reject('foundation');continue;}
+    }
+   }catch(error){
+    if(!rural)throw error;
+    reject('nativeError');continue;
+   }
+   const accessInfo={link:road.i,point:norm(at)};
+   if(rural)Object.assign(accessInfo,{path:entry.path,width:entry.width,doorWidth:entry.doorWidth});
+   out.push({...certificate,kind,footprintMeters:bb,district:di,position:norm([x,z]),yaw,radius:Math.max(...envelope.map(Math.abs))/scale,access:accessInfo,foot,accessBox:access,compact:false,type:geo.districts[di].type});}}}count[kind]=out.length;return out;}
 
    let pool;try{pool=Object.fromEntries(ids.map(k=>[k,candidates(k)]));}catch{return fail('clearance_error');}
-   const fits=(a,b)=>!overlap(a.foot,b.foot)&&!overlap(a.accessBox,b.foot)&&!overlap(b.accessBox,a.foot);const all=Object.values(pool).flat(),size=all.length;if(candidateBudget!==undefined&&(!Number.isSafeInteger(candidateBudget)||candidateBudget<1||candidateBudget>2048||size>candidateBudget))return fail('candidate_budget');const idx=new WeakMap(all.map((lot,i)=>[lot,i])),memo=size<=2048?new Uint8Array(size*size):null;const compatible=memo?(a,b)=>{const i=idx.get(a),j=idx.get(b),k=i*size+j,v=memo[k];if(v)return v===1;const yes=fits(a,b);memo[k]=memo[j*size+i]=yes?1:2;return yes;}:fits;
+   if(exhausted)return fail('candidate_budget');
+   const fits=(a,b)=>!overlap(a.foot,b.foot)&&!a.accessBox.some(box=>overlap(box,b.foot))&&
+     !b.accessBox.some(box=>overlap(box,a.foot))&&(!rural||!a.accessBox.some(box=>b.accessBox.some(other=>overlap(box,other))));
+   const all=Object.values(pool).flat(),size=all.length;if(candidateBudget!==undefined&&(!Number.isSafeInteger(candidateBudget)||candidateBudget<1||candidateBudget>2048||size>candidateBudget))return fail('candidate_budget');const idx=new WeakMap(all.map((lot,i)=>[lot,i])),memo=size<=2048?new Uint8Array(size*size):null;const compatible=memo?(a,b)=>{const i=idx.get(a),j=idx.get(b),k=i*size+j,v=memo[k];if(v)return v===1;const yes=fits(a,b);memo[k]=memo[j*size+i]=yes?1:2;return yes;}:fits;
    const service=required.map(s=>s.id).sort((a,b)=>pool[a].length-pool[b].length),rank=(id,lot)=>required.find(s=>s.id===id)?.preferredType===geo.districts[lot.district].type?0:1;
    for(const id of service)pool[id].sort((a,b)=>rank(id,a)-rank(id,b));
-   const countBy=lots=>{const counts=targets.map(()=>0);for(const lot of lots)counts[lot.district]++;return counts},quality=lots=>{const counts=countBy(lots);return [lots.filter(l=>l.kind!=='home').length,counts.reduce((s,c,i)=>s+Math.min(c,targets[i]),0),lots.filter(l=>l.kind!=='home'&&rank(l.kind,l)===0).length,lots.length];};
+   const countBy=lots=>{const counts=targets.map(()=>0);for(const lot of lots)if(!rural||lot.kind==='home')counts[lot.district]++;return counts},quality=lots=>{const counts=countBy(lots);return [lots.filter(l=>l.kind!=='home').length,counts.reduce((s,c,i)=>s+Math.min(c,targets[i]),0),lots.filter(l=>l.kind!=='home'&&rank(l.kind,l)===0).length,lots.length];};
    let best=[],bestRank=quality(best),visits=0;const better=q=>q.some((x,i)=>x!==bestRank[i]&&q.slice(0,i).every((v,j)=>v===bestRank[j])&&x>bestRank[i]);
    function search(selected,i){if(++visits>20000)return;if(i===service.length){const next=[...selected],used=countBy(next);for(const h of pool.home)if(next.length<maxLots&&used[h.district]<targets[h.district]&&next.every(o=>compatible(h,o))){next.push(h);used[h.district]++;}if(fillExtra)for(const h of pool.home)if(next.length<maxLots&&!next.includes(h)&&next.every(o=>compatible(h,o)))next.push(h);const q=quality(next);if(better(q)){best=next;bestRank=q;}return;}
     for(const lot of pool[service[i]])if(selected.length<maxLots&&selected.every(o=>compatible(lot,o))){search([...selected,lot],i+1);if(bestRank[0]===required.length&&bestRank[1]===targets.reduce((a,b)=>a+b,0)&&bestRank[2]===service.filter(id=>pool[id].some(l=>rank(id,l)===0)).length)return;}if(!pool[service[i]].length||bestRank[0]<required.length)search(selected,i+1);
    }
-   search([],0);const buildings=best.map(({kind,foot,accessBox,footprintMeters,...b})=>({...b,footprintMeters:Object.freeze(footprintMeters.slice()),...(kind!=='home'?{service:kind}:{})}));
+   search([],0);const buildings=best.map(({kind,foot,accessBox,foundationMark,footprintMeters,...b})=>({...b,footprintMeters:Object.freeze(footprintMeters.slice()),...(kind!=='home'?{service:kind}:{})}));
+   const foundationMarks=rural?best.map(lot=>lot.foundationMark):undefined;
    const districtDeficits=countBy(best).map((count,i)=>({district:i,count,target:targets[i],missing:Math.max(0,targets[i]-count)})).filter(d=>d.missing),services=required.filter(s=>!buildings.some(b=>b.service===s.id)).map(s=>s.id);
-   return {buildings,reason:services.length?'service_deficit':districtDeficits.length?'district_deficit':null,deficits:{services,districts:districtDeficits},candidateCounts:count,rejected,visits};
+   return {buildings,...(rural?{foundationMarks}:{}),reason:services.length?'service_deficit':districtDeficits.length?'district_deficit':null,deficits:{services,districts:districtDeficits},candidateCounts:count,rejected,visits};
   }
 
 
@@ -828,6 +973,95 @@
       }
     }return true;
   }
+  function marketLayout(landmark,plazaCenter,scale) {
+    const meters=p=>p.map(v=>(v-.5)*scale), norm=p=>p.map(v=>v/scale+.5);
+    const [x,z]=meters(landmark), [px,pz]=meters(plazaCenter), dx=px-x,dz=pz-z;
+    const square=gardenShape(box(x-10,z-10,20,20),0,true);
+    const axis=Math.abs(dx)>=Math.abs(dz)?0:1, tangent=1-axis, sign=Math.sign(axis===0?dx:dz);
+    const at=(depth,offset)=>axis===0?[x+sign*depth,z+offset]:[x+offset,z+sign*depth];
+    function entrance(depth,side){
+      const offset=6*side, from=at(depth,offset), to=at(7,offset);
+      const edge=(p,delta)=>{
+        const corner=[...p];
+        corner[tangent]+=delta;
+        return corner;
+      };
+      return {from,to,strip:gardenShape([edge(to,-1),edge(from,-1),edge(from,1),edge(to,1)],0,true)};
+    }
+    return {meters,norm,x,z,square,tangent,entrance};
+  }
+
+  // Generar en orden permite parar al primer trazado que también cumpla el cupo de solares.
+  function* reserveMarketBeforeLots(geometry,graph,scale,sampler,clearCorridor,maxGrade) {
+    const markets=geometry.landmarks.filter(l=>l.type==='mercado');
+    const districts=geometry.districts.filter(d=>d.type==='mercado');
+    if(markets.length!==1 || districts.length!==1 || !roadPoint(markets[0].position) ||
+       !roadPoint(graph.plazaCenter)) return 'invalid_market_site';
+    const market=markets[0], landmark=[...market.position];
+    const {meters,norm,x,z,square,tangent,entrance}=marketLayout(landmark,graph.plazaCenter,scale);
+    const polygon=square.points.map(norm), ring=roadPerimeter(geometry.walls);
+    const walls=geometry.walls.flatMap(w=>segments(w.points.map(meters)));
+    const touches=([a,b],shape)=>contains(shape.points,a) ||
+      shape.edges.some(([p,q])=>segmentDistance(a,b,p,q)<=1e-8);
+    const district=districts[0].polygon;
+    if(!ring || !polygon.every(p=>roadPoint(p)&&contains(district,p)&&contains(ring,p)) ||
+       segments([...district,district[0]].map(meters)).some(edge=>touches(edge,square)) ||
+       walls.some(edge=>touches(edge,square))) return 'market_outside_boundary';
+
+    const sites=[...geometry.landmarks.filter(l=>l!==market),...geometry.gates].map(site=>({
+      point:meters(site.position), radius:Math.max(site.type==='plaza'?8:site.type?6:5,(site.radius??0)*scale)
+    }));
+    const blocked=shape=>sites.some(({point,radius})=>contains(shape.points,point) ||
+      shape.edges.some(([a,b])=>project(point,a,b).d<=radius));
+    const points=graph.points.map(meters);
+    const roads=graph.links.map(([a,b],i)=>gardenShape([points[a],points[b]],
+      (i<graph.main.length-1?graph.widthMain:graph.widthBranch)/2));
+    if(blocked(square) || roads.some(r=>gardenConflict(square,r))) return 'market_obstructed';
+
+    const heights=[];
+    for(let j=0;j<=10;j++) for(let i=0;i<=10;i++){
+      const u=x-10+2*i,v=z-10+2*j;
+      if(sampler.water(u,v)!==-Infinity) return 'market_water';
+      const ground=sampler.ground(u,v), n=ground?.n;
+      const grade=sampler.grade ? sampler.grade(u,v) : ground?.grade ??
+        (n?.[1]>0 ? Math.hypot(n[0],n[2])/n[1] : NaN);
+      if(!Number.isFinite(ground?.y) || !Number.isFinite(grade) || grade<0 || grade>.12 ||
+         (i && Math.abs(ground.y-heights[i-1])>.24+1e-9) ||
+         (j && Math.abs(ground.y-heights[i])>.24+1e-9)) return 'market_grade';
+      heights[i]=ground.y;
+    }
+
+    const center=meters(landmark), first=points.length, link=graph.links.length;
+    function nearest(node,side) {
+      return points.map((p,i)=>({i,d:roadDistance(p,node)}))
+        .filter(({i})=>side*(points[i][tangent]-center[tangent])>10+1e-8)
+        .sort((a,b)=>a.d-b.d || a.i-b.i).slice(0,3);
+    }
+    for(const gap of [3.5,4.5,5.5]){
+      const entrances=[-1,1].map(side=>entrance(10+gap,side));
+      const nodes=entrances.map(e=>e.from), strips=entrances.map(e=>e.strip);
+      if(strips.some(strip=>!strip.points.every(p=>contains(ring,norm(p))) || blocked(strip) ||
+         walls.some(edge=>touches(edge,strip)) || roads.some(r=>gardenConflict(strip,r)))) continue;
+      const access=entrances.map(({from,to},i)=>({from:norm(from),to:norm(to),widthMeters:2,link:link+2*i}));
+      if(!access.every(({from,to})=>clearCorridor([[...from],[...to]],scale,{widthMain:2,approachMeters:0})===true)) continue;
+      const accessExclusions=strips.map(strip=>strip.points.map(norm));
+      const marketReserve={type:'mercado',landmark,polygon,access,accessExclusions};
+      const protectedAreas=[...(geometry.protectedAreas??[]),polygon,...accessExclusions];
+      const left=nearest(nodes[0],-1), right=nearest(nodes[1],1);
+      for(const a of left) for(const b of right){
+        const path=[points[a.i],...nodes,points[b.i]];
+        if(segments(path).some(edge=>gardenConflict(square,gardenShape(edge,graph.widthBranch/2)) ||
+           walls.some(w=>segmentDistance(...edge,...w)<=1e-8))) continue;
+        const next=structuredClone(graph);
+        next.points.push(...nodes.map(norm));
+        next.links.push([a.i,first],[first,first+1],[first+1,b.i]);
+        if(!checkedStreetGraph(next,scale,sampler,clearCorridor,maxGrade)) continue;
+        yield {graph:next,geometry:{...geometry,protectedAreas,marketReserve}};
+      }
+    }
+    return 'no_safe_market_access';
+  }
+
   function repairDistrictBranches(source,geo,missing,scale,sampler,clearCorridor,maxGrade) {
     let g=structuredClone(source);const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]),added=[];
     for(const i of [...new Set(missing)].slice(0,2)){
@@ -843,6 +1077,34 @@
     }return {graph:g,added};
   }
 
+  function validatedMarketSite(geometry,scale,clearCorridor){
+    const {marketReserve:market,roadGraph:graph,protectedAreas:areas}=geometry;
+    const exact=(a,n)=>Array.isArray(a)&&a.length===n;
+    const same=(a,b)=>roadPoint(a)&&roadPoint(b)&&a[0]===b[0]&&a[1]===b[1];
+    const matches=(poly,expected)=>exact(poly,4)&&expected.every((p,i)=>same(poly[i],p));
+    const sites=geometry.landmarks.filter(l=>l.type==='mercado');
+    if(market?.type!=='mercado'||sites.length!==1||!same(market.landmark,sites[0].position)||
+       !roadPoint(graph.plazaCenter)||!exact(market.access,2)||!exact(market.accessExclusions,2)||
+       !Array.isArray(areas)||areas.length<3)return null;
+    const {norm,square,entrance}=marketLayout(market.landmark,graph.plazaCenter,scale);
+    const polygon=square.points.map(norm);
+    if(!matches(market.polygon,polygon)||!matches(areas.at(-3),polygon))return null;
+    const [left,right]=market.access;
+    if(left?.link===right?.link)return null;
+    // Ambos accesos deben corresponder al mismo trazado nativo, incluidas sus franjas de 2 m.
+    const valid=[13.5,14.5,15.5].some(depth=>[-1,1].every((side,i)=>{
+      const a=market.access[i], expected=entrance(depth,side);
+      if(a?.widthMeters!==2||!same(a.from,norm(expected.from))||!same(a.to,norm(expected.to))||
+         !Number.isSafeInteger(a.link)||a.link<0||a.link>=graph.links.length)return false;
+      const link=graph.links[a.link], strip=expected.strip.points.map(norm);
+      return exact(link,2)&&link.some(k=>same(graph.points[k],a.from))&&
+        matches(market.accessExclusions[i],strip)&&matches(areas[areas.length-2+i],strip);
+    }));
+    if(!valid||!market.access.every(({from,to})=>
+      clearCorridor([[...from],[...to]],scale,{widthMain:2,approachMeters:0})===true))return null;
+    return sites[0];
+  }
+
   // M6B: bounded secondary loop growth, separate from accepted district draft.
   function coverageStreetDraft(d,node,options,sampler,required,maxGrade){
     const fallback=(reason,more={})=>({reason,retainsDistrictDraft:true,...more});
@@ -854,20 +1116,37 @@
     if(!Array.isArray(protectedInput)||protectedInput.length>64||![...protectedInput].every(convex))return fallback('invalid_protected_areas');
     if(!Number.isSafeInteger(technicalCap)||technicalCap<required.length||technicalCap>512)return fallback('invalid_technical_cap');
     if(occupancy!==undefined&&(!Number.isFinite(occupancy)||occupancy<1||occupancy>20))return fallback('invalid_household_occupancy');
-    const geometry={...d.geometry,protectedAreas:structuredClone(protectedInput)},g=geometry.roadGraph,scale=options._coverageScale;
+    const {roadGraph:g,marketReserve:market}=d.geometry,scale=options._coverageScale;
+    const generic=structuredClone(protectedInput);
+    let marketSite;
+    if(options.marketReservation===true || Object.hasOwn(d.geometry,'marketReserve')){
+      if(options.marketReservation!==true || !(marketSite=validatedMarketSite(d.geometry,scale,options.clearCorridor)))
+        return fallback('invalid_market_reservation');
+    }
+    // Las franjas llegan hasta la calle existente y sólo excluyen solares.
+    const roadProtected=marketSite?[...generic,market.polygon]:generic;
+    const geometry={...d.geometry,protectedAreas:marketSite?[...roadProtected,...market.accessExclusions]:generic};
     if(g.points.length>64||geometry.districts.length>8)return fallback('coverage_budget');
     const to=p=>p.map(v=>(v-.5)*scale),dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]),distance=(p,a,b)=>project(p,a,b).d,
       on=(p,a,b)=>Math.abs(cross(a,b,p))<1e-8&&distance(p,a,b)<1e-8;
     const oldRoads=g.links.map(([a,b])=>[g.points[a],g.points[b]]);
     const nearSite=(poly,pos,radius)=>contains(poly,pos)||segments([...poly,poly[0]]).some(([a,b])=>project(pos,a,b).d<=radius/scale);
-    for(const poly of protectedInput){if(geometry.gates.some(g=>nearSite(poly,g.position,5)))return fallback('protected_conflicts_gate');if(geometry.landmarks.some(l=>nearSite(poly,l.position,l.type==='plaza'?8:6)))return fallback('protected_conflicts_landmark');for(const [i,[a,b]] of oldRoads.entries()){const width=i<g.main.length-1?g.widthMain:g.widthBranch,margin=(width/2+1)/scale;if(contains(poly,a)||contains(poly,b)||segments([...poly,poly[0]]).some(([p,q])=>segmentDistance(a,b,p,q)<=margin))return fallback('protected_conflicts_road');}}
+    for(const poly of roadProtected){
+      if(geometry.gates.some(g=>nearSite(poly,g.position,5)))return fallback('protected_conflicts_gate');
+      if(geometry.landmarks.some(l=>!(marketSite && poly===market.polygon && l===marketSite) &&
+         nearSite(poly,l.position,l.type==='plaza'?8:6)))return fallback('protected_conflicts_landmark');
+      for(const [i,[a,b]] of oldRoads.entries()){
+        const width=i<g.main.length-1?g.widthMain:g.widthBranch,margin=(width/2+1)/scale;
+        if(contains(poly,a)||contains(poly,b)||segments([...poly,poly[0]]).some(([p,q])=>segmentDistance(a,b,p,q)<=margin))return fallback('protected_conflicts_road');
+      }
+    }
     const sample=[],seen=new Set();let protectedCount=0;
     for(const p of samples){const k=p.join(':');if(seen.has(k))continue;seen.add(k);if(oldRoads.some(r=>distance(p,...r)*scale<=32))continue;const n=sampler.ground(...to(p))?.n;
-      if(protectedInput.some(poly=>contains(poly,p))||sampler.water(...to(p))!==-Infinity||!n||n[1]<=0||Math.hypot(n[0],n[2])/n[1]>.12){protectedCount++;continue;}sample.push(p);}
+      if(roadProtected.some(poly=>contains(poly,p))||sampler.water(...to(p))!==-Infinity||!n||n[1]<=0||Math.hypot(n[0],n[2])/n[1]>.12){protectedCount++;continue;}sample.push(p);}
     const housing=lots=>{const census=Number.isFinite(node.population)?Math.max(0,node.population):null,representedHomes=lots.filter(b=>!b.service).length,requiredHomes=census===null||occupancy===undefined?null:Math.ceil(census/occupancy);return {census,householdOccupancy:occupancy??null,requiredHomes,representedHomes,deficit:requiredHomes===null?null:Math.max(0,requiredHomes-representedHomes),technicalCap,occupancyStatus:requiredHomes===null?'occupancy_not_configured':'assumption_not_bed_capacity'};};
     if(!sample.length)return fallback('no_unserved_developable_samples',{protectedCount,housing:housing(d.buildings)});
     function leg(i,target){const a=g.points[i],meters=dist(a,target)*scale;if(meters<10||meters>90||g.links.some(([j,k])=>{const p=g.points[j],q=g.points[k];if(i===j||i===k)return Math.abs(cross(p,q,target))<1e-8&&on(target,p,q);return on(target,p,q)||on(p,a,target)||on(q,a,target)||cross(a,target,p)*cross(a,target,q)<0&&cross(p,q,a)*cross(p,q,target)<0;}))return null;
-      const margin=(g.widthBranch/2+1)/scale;if(protectedInput.some(poly=>contains(poly,a)||contains(poly,target)||segments([...poly,poly[0]]).some(([p,q])=>segmentDistance(a,target,p,q)<=margin)))return null;
+      const margin=(g.widthBranch/2+1)/scale;if(roadProtected.some(poly=>contains(poly,a)||contains(poly,target)||segments([...poly,poly[0]]).some(([p,q])=>segmentDistance(a,target,p,q)<=margin)))return null;
       const bits=sample.map(p=>distance(p,a,target)*scale<=32),gain=bits.filter(Boolean).length;return gain?{i,target,meters,bits,gain}:null;}
     const loops=[];let examined=0;
     for(const district of geometry.districts){const xs=district.polygon.map(p=>p[0]),zs=district.polygon.map(p=>p[1]);for(const u of [.25,.5,.75])for(const v of [.25,.5,.75]){
@@ -928,6 +1207,9 @@
 
   function terrainDistrictDraft(result,node,template,services,options) {
     const fail=(reason,more={})=>({reason,legacyFallback:true,...more});
+    const reserve=options.marketReservation;
+    if('marketReservation' in options && typeof reserve!=='boolean')return fail('invalid_market_reservation');
+    if(reserve && options.widthProfile!==undefined)return fail('unsupported_market_options');
     if(template||node.type!=='pueblo'||node.waterIds?.length||result.geometry.water?.length||result.geometry.roadGraph)return fail('unsupported_layout');
     if(typeof options.terrainFor!=='function'||typeof options.clearCorridor!=='function')return fail('terrain_required');
     const maxGrade=options.maxDistrictGrade??.18;
@@ -940,22 +1222,76 @@
       const roadDraft=districtRoadDraft(geometry,base.buildings,axis.graph,scale,sampler,clearCorridor,options.minBranchMeters);
       let graph=roadDraft.graph;if(!checkedStreetGraph(graph,scale,sampler,clearCorridor,maxGrade))return fail('invalid_street_graph');
       const required=services.map(([id,preferredType])=>({id,preferredType,fallback:id==='almacen'||id==='cuartel'}));
+      const choose=(g,geo=geometry)=>selectLots({geometry:geo,graph:g,scale,footprints:options.footprints,required,targets,clearCorridor,fillExtra:true,maxLots:options.maxLots,candidateBudget:2048});
       // M5 selector once before repair and at most one further bounded selection.
-      const choose=g=>selectLots({geometry,graph:g,scale,footprints:options.footprints,required,targets,clearCorridor,fillExtra:true,maxLots:options.maxLots,candidateBudget:2048});
       let lots=choose(graph),added=[];
       if(lots.reason==='district_deficit'&&!lots.deficits.services.length){
         const missing=lots.deficits.districts.filter(d=>d.count===0).map(d=>d.district);
         if(missing.length){const repair=repairDistrictBranches(graph,geometry,missing,scale,sampler,clearCorridor,maxGrade);graph=repair.graph;added=repair.added;if(added.length)lots=choose(graph);}
       }
       if(lots.reason!==null||!required.every(s=>lots.buildings.some(b=>b.service===s.id))||!targets.every((n,i)=>lots.buildings.filter(b=>b.district===i).length>=n))return fail(lots.reason||'district_deficit',{deficits:lots.deficits,added});
-      const draft={reason:null,legacyFallback:false,geometry:{...geometry,roadGraph:graph},buildings:lots.buildings,targets,required:required.map(s=>s.id),added};
-       if(options.coverageStreets===true)draft.coverageDraft=coverageStreetDraft(draft,node,{...options,_coverageScale:scale},sampler,required,maxGrade);
+      let draft={reason:null,legacyFallback:false,geometry:{...geometry,roadGraph:graph},buildings:lots.buildings,targets,required:required.map(s=>s.id),added};
+      if(reserve){
+        const candidates=reserveMarketBeforeLots(geometry,graph,scale,sampler,clearCorridor,maxGrade);
+        let failure,step;
+        while(!(step=candidates.next()).done){
+          const candidate=step.value, marketLots=choose(candidate.graph,candidate.geometry);
+          if(marketLots.reason===null && required.every(s=>marketLots.buildings.filter(b=>b.service===s.id).length===1) &&
+             targets.every((n,i)=>marketLots.buildings.filter(b=>b.district===i).length>=n)){
+            draft={...draft,geometry:{...candidate.geometry,roadGraph:candidate.graph},buildings:marketLots.buildings};
+            break;
+          }
+          failure=fail('market_lot_deficit',{deficits:marketLots.deficits,added});
+        }
+        if(step.done)return failure??fail(step.value);
+      }
+       if(options.coverageStreets===true){
+         draft.coverageDraft=coverageStreetDraft(draft,node,{...options,_coverageScale:scale},sampler,required,maxGrade);
+         if(options.coveragePasses>1){
+           const accepted=draft.coveragePassDrafts=[];
+           let previous=draft.coverageDraft;
+           while(accepted.length<options.coveragePasses){
+             if(previous.reason!==null){
+               draft.coverageStopReason=previous.reason;
+               break;
+             }
+             const {eligibleBefore,eligibleAfter}=previous.coverage;
+             const buildings=previous.buildings;
+             if(eligibleAfter>=eligibleBefore||accepted.length &&
+                eligibleBefore!==accepted.at(-1).coverage.eligibleAfter){
+               draft.coverageStopReason='no_coverage_improvement';
+               break;
+             }
+             if(buildings.length < (accepted.at(-1)?.buildings.length ?? draft.buildings.length)){
+               draft.coverageStopReason='lot_regression';
+               break;
+             }
+             if(!required.every(s=>buildings.filter(b=>b.service===s.id).length===1)||
+                !targets.every((n,i)=>buildings.filter(b=>b.district===i).length>=n)){
+               draft.coverageStopReason='district_deficit';
+               break;
+             }
+             accepted.push(previous);
+             if(buildings.length>=options.maxLots){
+               draft.coverageStopReason='technical_cap';
+               break;
+             }
+             if(accepted.length<options.coveragePasses)
+               previous=coverageStreetDraft({...previous,targets:[...targets]},node,{...options,_coverageScale:scale},sampler,required,maxGrade);
+           }
+         }
+       }
        if(options.widthProfile!==undefined){const base=options.coverageStreets===true?draft.coverageDraft:draft;draft.widthDraft=base?.reason===null?streetWidthDraft(base,node,options,sampler,required,targets,maxGrade,scale):{reason:'coverage_required',retainsPreviousDraft:true};}
        return draft;
     }catch{return fail('terrain_error');}
   }
 
   function plan(worldId,node,template=null,options={}) {
+    if(options && Object.hasOwn(options,'marketReservation') && typeof options.marketReservation!=='boolean') throw new RangeError('invalid_market_reservation');
+    if(options?.marketReservation===true && options.districtTopology!==true) throw new RangeError('market_reservation_requires_district_topology');
+    const passes=options?.coveragePasses;
+    if(passes!==undefined && (options.coverageStreets!==true || !Number.isInteger(passes) || passes<1 || passes>4))
+      throw new RangeError('invalid_coverage_passes');
     const urbanAreaTargetM2=options?.urbanAreaTargetM2;
     const urban=urbanAreaTargetM2!==undefined;
     if (urban) {
@@ -1109,8 +1445,19 @@
     return buildingCatalog.get(id) || null;
   }
 
-  function validateTerrainSegment(a,b,sampler,width=6) {
+  function validateTerrainSegment(a,b,sampler,width=6,options) {
     const fail=reason=>({ok:false,reason});
+    const primary=arguments.length>4;
+    if (primary) {
+      try {
+        if (!options || typeof options!=='object' || Object.getPrototypeOf(options)!==Object.prototype ||
+            Reflect.ownKeys(options).length!==1 ||
+            Object.getOwnPropertyDescriptor(options,'roadClass')?.value!=='primary') return fail('invalid');
+      } catch {
+        return fail('invalid');
+      }
+    }
+    const primaryLimit=.10-1e-9;
     const finite=Number.isFinite;
     const point=p=>Array.isArray(p) && p.length===2 && finite(p[0]) && finite(p[1]);
     if (!point(a) || !point(b) || !finite(width) || width<=0 ||
@@ -1141,7 +1488,10 @@
           const grade=sampler.grade ? sampler.grade(x,z) : ground.grade ??
             (n?.[1]>0 && [n[0],n[1],n[2]].every(finite) ? Math.hypot(n[0],n[2])/n[1] : NaN);
           if (!finite(grade) || grade<0) return fail('invalid');
-          if (grade>.12+1e-9 || (i>0 && Math.abs(ground.y-previous[j])>(.12+1e-9)*ds) ||
+          if (primary) {
+            if (grade>=primaryLimit || (i>0 && Math.abs(ground.y-previous[j])>=primaryLimit*ds) ||
+                (j>0 && Math.abs(ground.y-left)>=primaryLimit*dt)) return fail('slope');
+          } else if (grade>.12+1e-9 || (i>0 && Math.abs(ground.y-previous[j])>(.12+1e-9)*ds) ||
               (j>0 && Math.abs(ground.y-left)>(.12+1e-9)*dt)) return fail('slope');
           previous[j]=left=ground.y;
         }
@@ -1227,10 +1577,106 @@
     return {ok:true};
   }
 
+  // El índice de cada torre corresponde al extremo final del lado original.
+  // Los dos recortes y las dos torres de la puerta requieren perfiles propios.
+  function terrainGateCandidates(input) {
+    const fail=reason=>({ok:false,reason,candidates:[]});
+    const {draft,connection,anchor=[0,0],towerRadius:r,wallThickness:t,overlap}=input??{};
+    const {id,type,from,to,bearing}=connection??{};
+    const {ring,area,towers,walls,towerPads,wallProfiles,reach}=draft??{};
+    const finite=Number.isFinite, eps=1e-8;
+    const label=s=>typeof s==='string' && s.trim().length>0;
+    const list=(a,n)=>Array.isArray(a) && a.length===n;
+    const point=p=>list(p,2) && finite(p[0]) && finite(p[1]);
+    const dist=(p,q)=>Math.hypot(p[0]-q[0],p[1]-q[1]);
+    const same=(p,q)=>point(p) && dist(p,q)<=eps;
+    if (type!=='terrestre' || !label(id) || !label(from) || !label(to) ||
+        from.trim()===to.trim() || !finite(bearing)) return fail('invalid_connection');
+    if (!point(anchor) || ![r,t,overlap,reach].every(finite) || r<=0 || r>50 ||
+        t<=0 || t>=2*r || overlap<0 || reach<=0 ||
+        Math.abs(reach-(Math.sqrt(r*r-(t/2)**2)-overlap))>eps) return fail('invalid_dimensions');
+    if (draft.ok!==true || draft.foundationPolicy!=='stepped-v1' || !Array.isArray(ring) ||
+        ring.length<4 || ring.length>17 || ![...ring].every(point) || dist(ring[0],ring.at(-1))!==0 ||
+        !finite(area) || area<=0) return fail('invalid_draft');
+    const sides=segments(ring), n=sides.length, base=r+.55;
+    if (![towers,walls,towerPads,wallProfiles].every(items=>list(items,n)) ||
+        !contains(ring,anchor)) return fail('invalid_draft');
+
+    const dx=Math.cos(bearing), dz=Math.sin(bearing);
+    let hit, twiceArea=0;
+    for (const [i,[a,b]] of sides.entries()) {
+      const x=a[0]-anchor[0], z=a[1]-anchor[1], length=dist(a,b);
+      if (!(length>2*base && length<=2000) || project(anchor,a,b).d<=eps)
+        return fail('invalid_ring');
+      const ux=(b[0]-a[0])/length, uz=(b[1]-a[1])/length;
+      const at=d=>[a[0]+ux*d,a[1]+uz*d];
+      const pad=towerPads[i], wall=walls[i], profile=wallProfiles[i];
+      if (!same(towers[i],b) || !same(pad?.center,b) || pad.radiusPhysical!==base || !finite(pad.y) ||
+          !list(wall,2) || !same(wall[0],at(reach)) || !same(wall[1],at(length-reach)) ||
+          !Array.isArray(profile) || !profile.length || profile.length>1024 ||
+          !same(profile[0]?.a,wall[0]) || !same(profile.at(-1)?.b,wall[1]))
+        return fail('invalid_draft');
+      let cursor=0;
+      for (const span of profile) {
+        if (span?.start!==cursor || !finite(span.end) || span.end<=cursor || !finite(span.y) ||
+            !same(span.a,at(reach+cursor-(cursor===0?0:.01))) ||
+            !same(span.b,at(reach+span.end+(span===profile.at(-1)?0:.01))))
+          return fail('invalid_draft');
+        cursor=span.end;
+      }
+      if (Math.abs(cursor-dist(...wall))>eps) return fail('invalid_draft');
+
+      const cross=x*uz-z*ux;
+      twiceArea+=cross*length;
+      const divisor=dx*uz-dz*ux;
+      if (Math.abs(divisor)<=Number.EPSILON*8) {
+        const forward=x*dx+z*dz;
+        if (Math.abs(cross)<=eps && Math.max(forward,forward+length*(ux*dx+uz*dz))>0)
+          return fail('ambiguous_ray');
+        continue;
+      }
+      const along=(x*dz-z*dx)/divisor;
+      if (cross/divisor<=0 || along < -eps || along>length+eps) continue;
+      if (hit || along<=eps || along>=length-eps) return fail('ambiguous_ray');
+      hit={edge:i,along,at,ux,uz,length};
+    }
+    if (!hit || !finite(twiceArea) || Math.abs(Math.abs(twiceArea)/2-area)>eps*Math.max(1,area))
+      return fail('invalid_ring');
+
+    const {edge,along,at,ux,uz,length}=hit;
+    const outward=Math.sign(twiceArea), candidates=[];
+    // Tras el corte cada tramo conserva una torre original y toca una nueva.
+    const incident=walls.map((_,i)=>[(i+n-1)%n,i]);
+    incident.splice(edge,1,[(edge+n-1)%n,n],[n+1,edge]);
+    for (const offset of [0,-4,4,-8,8,-12,12,-16,16]) {
+      const center=along+offset, left=center-3.55-r, right=center+3.55+r;
+      if (left<=2*base || length-right<=2*base) continue;
+      const position=at(center);
+      const gate={position,width:7.1,ends:[at(center-3.55),at(center+3.55)],
+        roadIndex:0,edge,towerIndices:[n,n+1],id};
+      const crossing=[-6,6].map(d=>[position[0]+d*outward*uz,position[1]-d*outward*ux]);
+      const nextTowers=[...towers,at(left),at(right)];
+      const nextWalls=walls.slice();
+      nextWalls.splice(edge,1,[walls[edge][0],at(left-reach)],[at(right+reach),walls[edge][1]]);
+      const geometry={ring,area,gate,towers:nextTowers,walls:nextWalls,towerRadius:r,wallThickness:t};
+      if (!validateGateCrossingSegment(...crossing,geometry).ok) continue;
+
+      if (nextTowers.some((p,i)=>nextTowers.slice(i+1).some(q=>dist(p,q)<=2*base) ||
+          nextWalls.some(([a,b],j)=>!incident[j].includes(i) && project(p,a,b).d<=base+t/2)))
+        continue;
+      if (nextWalls.some(([a,b],i)=>nextWalls.slice(i+1).some(([c,d])=>segmentDistance(a,b,c,d)<=t)))
+        continue;
+      candidates.push({...geometry,geometryOnly:true,edge,offset,crossing});
+    }
+    return candidates.length ? {ok:true,reason:null,geometryOnly:true,edge,candidates} : fail('no_clear_gate');
+  }
+
   // Diagnóstico de anillo sin accesos. Los radios solo sitúan las torres.
   // Cada disco o franja se evalúa una vez. La caché de puntos tiene su propio límite.
   function selectTerrainRing(input) {
     const fail=reason=>({ok:false,reason});
+    const stepped=input?.foundationPolicy==='stepped-v1';
+    if (!stepped && Object.hasOwn(input??{},'foundationPolicy')) return fail('invalid_input');
     const {center,radius,bearings,offsets,footprint,bounds,sampler,
       towerRadius:r,wallThickness,overlap,innerDryRadius=0}=input??{};
     const finite=Number.isFinite;
@@ -1243,13 +1689,14 @@
         ![radius,r,wallThickness,overlap,innerDryRadius].every(finite) ||
         radius<=0 || r<=0 || r>50 || wallThickness<=0 || wallThickness>=2*r ||
         overlap<0 || innerDryRadius<0 || typeof sampler?.ground!=='function' ||
-        typeof sampler.water!=='function' || (sampler.grade!==undefined && typeof sampler.grade!=='function'))
+        typeof sampler.water!=='function' || (!stepped && sampler.grade!==undefined && typeof sampler.grade!=='function'))
       return fail('invalid_input');
 
     const eps=1e-8, turn=2*Math.PI, half=wallThickness/2;
+    const baseRadius=stepped?r+.55:r;
     const reach=Math.sqrt(r*r-half*half)-overlap;
     const choices=[...new Set(offsets.map(d=>radius+d))].sort((a,b)=>b-a);
-    if (!(reach>0) || choices[0]>1000 || choices.at(-1)<=innerDryRadius+r)
+    if (!(reach>0) || choices[0]>1000 || choices.at(-1)<=innerDryRadius+baseRadius)
       return fail('invalid_dimensions');
     const angles=bearings.map(a=>((a%turn)+turn)%turn).sort((a,b)=>a-b);
     // Cada lado queda en su propio sector abierto salvo por sus extremos.
@@ -1320,13 +1767,41 @@
       return true;
     }
 
+    // El perfil consulta agua antes de altura en cada punto, incluso al subdividir.
+    const masonrySampler={
+      water:(x,z)=>contains(limit,[x,z])?sampler.water(x,z):NaN,
+      ground:(x,z)=>sampler.ground(x,z)
+    };
+    let remaining=4000000;
+    function certify(item,geometry) {
+      if (++evaluations>2000 || remaining<=0) throw sampleLimit;
+      const result=defensiveFoundationProfile({...geometry,bounds,sampler:masonrySampler,
+        maxSamples:Math.min(1000000,remaining)});
+      remaining-=result.samples;
+      if (result.reason==='sample_limit') throw sampleLimit;
+      if (result.reason==='terrain_error') throw new Error(result.reason);
+      if (!result.ok) return false;
+      item.foundation=result.pad??result.spans;
+      return true;
+    }
+    function validTower(from) {
+      return stepped ? certify(from,{kind:'torre',center:from.p,towerRadius:r}) : disk(from.p);
+    }
+    function validWall(edge) {
+      if (!stepped) return strip(edge);
+      const [a,b]=edge.wall;
+      if (!certify(edge,{kind:'muralla',a,b,wallThickness})) return false;
+      return Math.abs(edge.foundation[0].y-edge.from.foundation.y)<=.5 &&
+        Math.abs(edge.foundation.at(-1).y-edge.to.foundation.y)<=.5;
+    }
+
     const layers=angles.map(angle=>choices.map(d=>({
       d,p:[center[0]+d*Math.cos(angle),center[1]+d*Math.sin(angle)],edges:[]
     })));
     for (const [i,layer] of layers.entries()) {
       for (const from of layer) for (const to of layers[(i+1)%layers.length]) {
         const a=from.p, b=to.p, length=dist(a,b), area=cross(center,a,b)/2;
-        if (!(length>2*r && area>0 && finite(area))) continue;
+        if (!(length>2*baseRadius && area>0 && finite(area))) continue;
         const ux=(b[0]-a[0])/length, uz=(b[1]-a[1])/length;
         const wall=[[a[0]+reach*ux,a[1]+reach*uz],[b[0]-reach*ux,b[1]-reach*uz]];
         from.edges.push({from,to,a,length,area,ux,uz,wall});
@@ -1361,9 +1836,10 @@
     function conflict(path) {
       for (const {from} of path) {
         for (const edge of path) {
-          if (edge.from!==from && dist(from.p,edge.a)<=2*r) return [from,edge.from];
+          if (edge.from!==from && dist(from.p,edge.a)<=2*baseRadius) return [from,edge.from];
           const {t,d}=project(from.p,...edge.wall);
-          if (t>0 && t<1 && d<=r+half) return [from,edge];
+          const nonincident=stepped ? edge.from!==from && edge.to!==from : t>0 && t<1;
+          if (nonincident && d<=baseRadius+half) return [from,edge];
         }
       }
     }
@@ -1383,8 +1859,8 @@
           for (const item of pair) pending.push(new Set([...excluded,item]));
           continue;
         }
-        if (cycle.path.some(({from})=>!(from.valid??=disk(from.p))) ||
-            cycle.path.some(edge=>!(edge.valid??=strip(edge)))) {
+        if (cycle.path.some(({from})=>!(from.valid??=validTower(from))) ||
+            cycle.path.some(edge=>!(edge.valid??=validWall(edge)))) {
           pending.push(excluded);
           continue;
         }
@@ -1398,7 +1874,101 @@
     ring.push([...ring[0]]);
     return {ok:true,reason:null,angles,radii:best.path.map(edge=>edge.from.d),ring,area:best.area,
       walls:best.path.map(edge=>edge.wall),towers:ring.slice(1).map(p=>[...p]),reach,
-      seam:Math.max(0,r-Math.hypot(reach,half))};
+      seam:Math.max(0,r-Math.hypot(reach,half)),
+      ...(stepped && {foundationPolicy:'stepped-v1',towerPads:best.path.map(edge=>edge.to.foundation),
+        wallProfiles:best.path.map(edge=>edge.foundation)})};
+  }
+
+  // Ajuste local sin accesos. El desplazamiento solo describe el centro del anillo.
+  function fitTerrainRingArea(input) {
+    let attempts=0, samples=0, foundCycle=false;
+    const fail=reason=>({ok:false,reason,attempts,samples});
+    const stepped=Object.hasOwn(input??{},'foundationPolicy');
+    if (stepped && input.foundationPolicy!=='stepped-v1') return fail('invalid_input');
+    const {center,footprint,bounds,sampler,towerRadius,wallThickness,overlap,innerDryRadius=0,
+      targetAreaM2,toleranceRatio=.05,maxSamples=1000000}=input??{};
+    if (!Array.isArray(center) || center.length!==2 || ![...center].every(Number.isFinite) ||
+        !Number.isFinite(targetAreaM2) || targetAreaM2<=0 ||
+        !Number.isFinite(toleranceRatio) || toleranceRatio<0 || toleranceRatio>.05 ||
+        !Number.isInteger(maxSamples) || maxSamples<1 || maxSamples>1000000 ||
+        typeof sampler?.water!=='function' || typeof sampler.ground!=='function' ||
+        (!stepped && sampler.grade!==undefined && typeof sampler.grade!=='function')) return fail('invalid_input');
+
+    // Todos los ensayos deben caber en el dominio radial del selector.
+    const turn=2*Math.PI, offsets=[0,-4,-8,-12,-16];
+    const sizes=[8,12,16].map(n=>({n,nominal:Math.sqrt(targetAreaM2/(n/2*Math.sin(turn/n)))}));
+    if (sizes[0].nominal+4>1000 || sizes.at(-1).nominal+offsets.at(-1)<=innerDryRadius+towerRadius)
+      return fail('invalid_dimensions');
+
+    // El selector captura las excepciones del terreno. Distinguir el corte
+    // propio de un fallo del proveedor sin reiniciar el contador entre ciclos.
+    let capped=false;
+    function sample(method,x,z) {
+      if (samples>=maxSamples) {
+        capped=true;
+        throw new RangeError('sample_limit');
+      }
+      samples++;
+      return sampler[method](x,z);
+    }
+    const counted={
+      water(x,z) {
+        const level=sample('water',x,z);
+        if (level!==-Infinity && !Number.isFinite(level)) throw new TypeError('water');
+        return level;
+      },
+      ground(x,z) {
+        const ground=sample('ground',x,z);
+        if (!Number.isFinite(ground?.y)) throw new TypeError('ground');
+        if (stepped) return ground;
+        if (!counted.grade && ground.grade==null) {
+          const normal=ground.n;
+          if (!(normal?.[1]>0) || ![normal[0],normal[1],normal[2]].every(Number.isFinite))
+            throw new TypeError('normal');
+        } else if (!counted.grade && (!Number.isFinite(ground.grade) || ground.grade<0))
+          throw new TypeError('grade');
+        return ground;
+      }
+    };
+    if (!stepped && sampler.grade) counted.grade=(x,z)=>{
+      const grade=sample('grade',x,z);
+      if (!Number.isFinite(grade) || grade<0) throw new TypeError('grade');
+      return grade;
+    };
+
+    const common={footprint,bounds,sampler:counted,towerRadius,wallThickness,overlap,innerDryRadius,offsets};
+    if (stepped) common.foundationPolicy='stepped-v1';
+    // Las sumas de sectores equivalentes pueden diferir por redondeo.
+    const epsilon=16*Number.EPSILON*targetAreaM2;
+    function search(shifts,phases) {
+      let best;
+      for (const offset of shifts) {
+        const origin=[center[0]+offset[0],center[1]+offset[1]];
+        for (const {n,nominal} of sizes) for (const phase of phases) {
+          const radius=nominal+(phase===0 || phase===.5 ? 4 : 0);
+          const bearings=Array.from({length:n},(_,i)=>(i+phase)*turn/n);
+          attempts++;
+          const cycle=selectTerrainRing({...common,center:origin,radius,bearings});
+          if (!cycle.ok) {
+            if (capped) return fail('sample_limit');
+            if (cycle.reason!=='no_safe_cycle') return fail(cycle.reason);
+            continue;
+          }
+          foundCycle=true;
+          const areaErrorM2=Math.abs(cycle.area-targetAreaM2);
+          if (!Number.isFinite(cycle.area) || cycle.area<=0) return fail('invalid_area');
+          if (areaErrorM2>targetAreaM2*toleranceRatio || (best && areaErrorM2>=best.areaErrorM2-epsilon)) continue;
+          best={...cycle,center:origin,offset,n,phase,radius,targetAreaM2,areaErrorM2,
+            errorRatio:areaErrorM2/targetAreaM2};
+          // El primer óptimo ya gana cualquier empate posterior.
+          if (areaErrorM2<=epsilon) return best;
+        }
+      }
+      return best;
+    }
+    const result=search([[0,0]],[0,.5,.25,.75]) ??
+      search([[-12,0],[12,0],[0,-12],[0,12]],[0,.5]);
+    return result ? {...result,attempts,samples} : fail(foundCycle?'area_unreachable':'no_safe_cycle');
   }
 
   // Diagnóstico en metros locales [x,z]. bounds=[minX,minZ,maxX,maxZ],
@@ -1807,5 +2377,608 @@
     return fail('blocked');
   }
 
-  return Object.freeze({plan,planSettlementDefenses,draftTerrainPerimeter,selectTerrainRing,validateTerrainSegment,validateGateCrossingSegment,traceTerrainPath,contains,project,segments,serviceRule,routeCost,selectRoute,reservePublicGarden});
+  // Coordenadas locales en metros. Cada llamada al terreno consume presupuesto,
+  // incluso en las franjas que luego se subdividen.
+  function defensiveFoundationProfile(input) {
+    const {kind,center,towerRadius:r,a,b,wallThickness:t,bounds,sampler,maxSamples=1000000}=input??{};
+    const policyVersion=1, step=.25;
+    let samples=0;
+    const fail=reason=>({ok:false,reason,kind,policyVersion,samples});
+    const success=plan=>({ok:true,reason:null,kind,policyVersion,samples,...plan});
+    function coordinates(p,n) {
+      if (!Array.isArray(p) || p.length!==n) return false;
+      for (let i=0;i<n;i++) {
+        if (!Object.hasOwn(p,i) || !Number.isFinite(p[i]) || Math.abs(p[i])>1e9) return false;
+      }
+      return true;
+    }
+    if (!coordinates(bounds,4) || bounds[0]>=bounds[2] || bounds[1]>=bounds[3] ||
+        !Number.isInteger(maxSamples) || maxSamples<1 || maxSamples>1000000 ||
+        typeof sampler?.ground!=='function' || typeof sampler.water!=='function')
+      return fail('invalid_input');
+
+    let minY, maxY;
+    function check(x,z) {
+      if (x<bounds[0] || z<bounds[1] || x>bounds[2] || z>bounds[3]) return 'out_of_bounds';
+      if (samples>=maxSamples) return 'sample_limit';
+      samples++;
+      const water=sampler.water(x,z);
+      if (water!==-Infinity) return Number.isFinite(water)?'wet':'invalid_water';
+      if (samples>=maxSamples) return 'sample_limit';
+      samples++;
+      const y=sampler.ground(x,z)?.y;
+      if (!Number.isFinite(y)) return 'invalid_ground';
+      minY=Math.min(minY,y);
+      maxY=Math.max(maxY,y);
+      return null;
+    }
+    const levels=()=>({y:minY,minY,maxY,rise:maxY-minY});
+    try {
+      if (kind==='torre') {
+        if (!coordinates(center,2) || !Number.isFinite(r) || r<=0 || r>50)
+          return fail('invalid_tower');
+        const [x,z]=center, radiusPhysical=r+.55, rings=Math.ceil(radiusPhysical/step);
+        minY=Infinity;
+        maxY=-Infinity;
+        const error=check(x,z);
+        if (error) return fail(error);
+        for (let i=1;i<=rings;i++) {
+          const radius=radiusPhysical*i/rings, count=4*Math.ceil(Math.PI*radius/(2*step));
+          for (let j=0;j<count;j++) {
+            const angle=2*Math.PI*j/count;
+            const error=check(x+radius*Math.cos(angle),z+radius*Math.sin(angle));
+            if (error) return fail(error);
+            if (maxY-minY>.5) return fail('tower_rise');
+          }
+        }
+        return success({pad:{center:[x,z],radiusPhysical,...levels()}});
+      }
+      if (kind!=='muralla' || !coordinates(a,2) || !coordinates(b,2) ||
+          !Number.isFinite(t) || t<=0 || t>100 || !(t/2>0)) return fail('invalid_wall');
+      const length=Math.hypot(b[0]-a[0],b[1]-a[1]);
+      if (length<1 || length>1000) return fail('invalid_length');
+      const ux=(b[0]-a[0])/length, uz=(b[1]-a[1])/length;
+      const at=d=>[a[0]+ux*d,a[1]+uz*d];
+      const half=t/2, lanes=Math.ceil(half/step);
+      const count=Math.ceil(length/17.98), pending=[], spans=[];
+      for (let i=count;i>0;i--) pending.push([i===1 ? 0 : length*(i-1)/count,i===count ? length : length*i/count]);
+      while (pending.length) {
+        const [start,end]=pending.pop();
+        const from=start===0 ? [a[0],a[1]] : at(start-.01);
+        const to=end===length ? [b[0],b[1]] : at(end+.01);
+        const dx=to[0]-from[0], dz=to[1]-from[1], physical=Math.hypot(dx,dz);
+        const rows=Math.ceil(physical/step);
+        minY=Infinity;
+        maxY=-Infinity;
+        // Recorrer toda la franja antes de dividir: el nuevo muestreo podría
+        // omitir un punto mojado o inválido de la malla original.
+        for (let i=0;i<=rows;i++) {
+          const x=from[0]+dx*i/rows, z=from[1]+dz*i/rows;
+          for (let j=-lanes;j<=lanes;j++) {
+            const offset=half*j/lanes;
+            const error=check(x-dz/physical*offset,z+dx/physical*offset);
+            if (error) return fail(error);
+          }
+        }
+        if (maxY-minY>.5) {
+          const core=end-start;
+          if (core<2) return fail('wall_rise');
+          if (spans.length+pending.length+2>1024) return fail('span_limit');
+          // Conservar la capacidad de formar tramos de al menos un metro.
+          const units=Math.floor(core);
+          const mid=start+core*Math.floor(units/2)/units;
+          pending.push([mid,end],[start,mid]);
+          continue;
+        }
+        const previous=spans.at(-1);
+        if (previous && Math.abs(previous.y-minY)>.5) return fail('wall_step');
+        spans.push({a:from,b:to,start,end,...levels()});
+      }
+      return success({spans});
+    } catch {
+      return fail('terrain_error');
+    }
+  }
+
+  function attachTerrainGate(input) {
+    let attempts=0, samples=0;
+    const fail=reason=>({ok:false,reason,attempts,samples});
+    const geometry=terrainGateCandidates(input);
+    if (!geometry.ok) return fail(geometry.reason);
+    const {draft,bounds,sampler,maxSamples=1000000}=input;
+    const {ring,area,towerPads,wallProfiles,reach,seam}=draft;
+    if (!Array.isArray(bounds) || bounds.length!==4 ||
+        ![...bounds].every(v=>Number.isFinite(v) && Math.abs(v)<=1e9) ||
+        bounds[0]>=bounds[2] || bounds[1]>=bounds[3] ||
+        !Number.isInteger(maxSamples) || maxSamples<1 || maxSamples>1000000 ||
+        typeof sampler?.ground!=='function' || typeof sampler.water!=='function' ||
+        (sampler.grade!==undefined && typeof sampler.grade!=='function'))
+      return fail('invalid_input');
+
+    // terrainGateCandidates ya cotejó centros, radios, extremos y solapes.
+    // Verificar las cotas y las subdivisiones originales antes de consultar el terreno.
+    const n=towerPads.length;
+    const validPoint=p=>Math.abs(p[0])<=1e9 && Math.abs(p[1])<=1e9;
+    function validLevels({y,minY,maxY,rise}) {
+      return [y,minY,maxY,rise].every(Number.isFinite) && y===minY &&
+        rise===maxY-minY && rise>=0 && rise<=.5;
+    }
+    const joins=(span,pad)=>Math.abs(span.y-pad.y)<=.5;
+    if (!(input.wallThickness/2>0) || !towerPads.every(p=>validPoint(p.center) && validLevels(p)))
+      return fail('invalid_draft');
+    for (const [i,profile] of wallProfiles.entries()) {
+      const [a,b]=draft.walls[i];
+      const length=Math.hypot(b[0]-a[0],b[1]-a[1]);
+      if (!validPoint(a) || !validPoint(b) || length<1 || length>1000)
+        return fail('invalid_draft');
+      let index=0, previous=towerPads[(i+n-1)%n];
+      function validSegment(start,end) {
+        const span=profile[index];
+        if (!span || span.start!==start) return false;
+        if (span.end===end) {
+          if (!validLevels(span) || !joins(span,previous)) return false;
+          previous=span;
+          index++;
+          return true;
+        }
+        // Solo se admiten cortes que pueda producir defensiveFoundationProfile.
+        const core=end-start;
+        if (core<2 || span.end>end) return false;
+        const units=Math.floor(core);
+        const mid=start+core*Math.floor(units/2)/units;
+        return validSegment(start,mid) && validSegment(mid,end);
+      }
+      const count=Math.ceil(length/17.98);
+      for (let j=0;j<count;j++) {
+        if (!validSegment(length*j/count,j+1===count ? length : length*(j+1)/count))
+          return fail('invalid_draft');
+      }
+      if (index!==profile.length || !joins(previous,towerPads[i])) return fail('invalid_draft');
+    }
+
+    // Ambos validadores capturan excepciones. Conservar el motivo del corte
+    // y contar solo las consultas que llegan al proveedor.
+    let stopped, reason;
+    function sample(method,x,z) {
+      if (x<bounds[0] || x>bounds[2] || z<bounds[1] || z>bounds[3]) {
+        stopped='out_of_bounds';
+        throw new RangeError(stopped);
+      }
+      if (samples>=maxSamples) {
+        stopped='sample_limit';
+        throw new RangeError(stopped);
+      }
+      samples++;
+      return sampler[method](x,z);
+    }
+    const counted={
+      water(x,z) {
+        const level=sample('water',x,z);
+        if (level!==-Infinity && !Number.isFinite(level)) throw new TypeError('water');
+        return level;
+      },
+      ground:(x,z)=>sample('ground',x,z)
+    };
+    if (sampler.grade) counted.grade=(x,z)=>sample('grade',x,z);
+
+    candidates: for (const {edge,offset,crossing,towers,walls,gate,towerRadius,wallThickness} of geometry.candidates) {
+      if (samples>=maxSamples) return fail('sample_limit');
+      attempts++;
+      const lane=validateTerrainSegment(...crossing,counted,6);
+      if (!lane.ok) {
+        reason=stopped??lane.reason;
+        if (reason==='sample_limit' || reason==='terrain_error' || reason==='invalid') return fail(reason);
+        stopped=null;
+        continue;
+      }
+
+      const pads=[], profiles=[];
+      for (const part of [
+        {kind:'torre',center:towers[n],towerRadius},
+        {kind:'torre',center:towers[n+1],towerRadius},
+        {kind:'muralla',a:walls[edge][0],b:walls[edge][1],wallThickness},
+        {kind:'muralla',a:walls[edge+1][0],b:walls[edge+1][1],wallThickness}
+      ]) {
+        if (samples>=maxSamples) return fail('sample_limit');
+        const result=defensiveFoundationProfile({...part,bounds,sampler:counted,maxSamples:maxSamples-samples});
+        if (!result.ok) {
+          reason=result.reason;
+          if (reason==='sample_limit' || reason==='terrain_error' || reason==='invalid_ground')
+            return fail(reason);
+          continue candidates;
+        }
+        if (result.pad) pads.push(result.pad);
+        else profiles.push(result.spans);
+      }
+      const [left,right]=profiles;
+      if (!joins(left[0],towerPads[(edge+n-1)%n]) || !joins(left.at(-1),pads[0]) ||
+          !joins(right[0],pads[1]) || !joins(right.at(-1),towerPads[edge])) {
+        reason='wall_step';
+        continue;
+      }
+      const nextProfiles=wallProfiles.slice();
+      nextProfiles.splice(edge,1,left,right);
+      return {ok:true,reason:null,foundationPolicy:'stepped-v1',ring,area,towers,
+        towerPads:[...towerPads,...pads],walls,wallProfiles:nextProfiles,gates:[gate],
+        reach,seam,crossing,edge,offset,attempts,samples};
+    }
+    return fail(reason);
+  }
+
+  // Metros locales. La dirección regional apunta desde la villa hacia el vecino.
+  // El contexto aporta una arista incidente, la máscara dryMask(x,z) y el terreno.
+  function draftVillaRoute(input) {
+    const full=input?.fullCorridorV1===true;
+    const grid=full?2:4;
+    const {atlas,node,edgeId,plan:draft,roadContext,bounds,step=grid,maxNodes=full?1200:512,maxSamples=2000000}=input??{};
+    const {geometry,scale}=draft??{};
+    const {sampler,clearCorridor,dryMask}=roadContext??{};
+    let samples=0, attempts=0, visited=0;
+    const fail=reason=>({ok:false,reason,path:[],attempts,samples,visited});
+    const empty=a=>Array.isArray(a) && a.length===0;
+    const integer=(v,max)=>Number.isInteger(v) && v>=1 && v<=max;
+    const label=s=>typeof s==='string' && s.length<=128 && s.trim().length>0;
+    const world=atlas?.world;
+    if (world?.meta?.id!=='eirden' || world.meta.mode!=='eirden' || world.meta.version!==1 ||
+        !(atlas.nodeById instanceof Map) ||
+        !(atlas.edgesByNode instanceof Map) || !Array.isArray(world.nodes) ||
+        !Array.isArray(world.edges) || !label(node?.id)) return fail('invalid_input');
+    const canonical=atlas.nodeById.get(node.id);
+    if (canonical!==node || !world.nodes.includes(canonical) ||
+        canonical.type!=='villa' || !empty(canonical.waterIds) || canonical.cityLayoutId!=null ||
+        !empty(geometry?.walls) || !empty(geometry.water) || !empty(geometry.gates))
+      return fail('unsupported_layout');
+    if (!Number.isFinite(scale) || scale<60 || scale>500 ||
+        step!==grid ||
+        !integer(maxNodes,2048) || !integer(maxSamples,4000000) ||
+        typeof sampler?.ground!=='function' || typeof sampler.water!=='function' ||
+        (sampler.grade!==undefined && typeof sampler.grade!=='function') ||
+        typeof dryMask!=='function' || typeof clearCorridor!=='function' ||
+        typeof roadContext.certifyCore!=='function' ||
+        (full && typeof roadContext.certifyCorridorDisk!=='function')) return fail('invalid_input');
+
+    const incident=atlas.edgesByNode.get(canonical.id);
+    if (!label(edgeId) || !Array.isArray(incident)) return fail('invalid_connection');
+    const link=incident.find(entry=>entry?.edge?.id===edgeId);
+    const edge=link?.edge;
+    if (!edge || !world.edges.includes(edge) || edge.type!=='terrestre' ||
+        !Number.isFinite(edge.distanceKm) || edge.distanceKm<=0 ||
+        (edge.bidirectional!==undefined && typeof edge.bidirectional!=='boolean') ||
+        !label(edge.from) || !label(edge.to) || edge.from.trim()===edge.to.trim() ||
+        !(edge.from===canonical.id || (edge.to===canonical.id && edge.bidirectional===true)))
+      return fail('invalid_connection');
+    const neighborId=edge.from===canonical.id ? edge.to : edge.from;
+    const neighbor=atlas.nodeById.get(neighborId);
+    if (link.nodeId!==neighborId || neighbor?.id!==neighborId || !world.nodes.includes(neighbor) ||
+        ![canonical.x,canonical.y,neighbor.x,neighbor.y].every(Number.isFinite))
+      return fail('invalid_connection');
+    const direction=[neighbor.x-canonical.x,neighbor.y-canonical.y];
+    const length=Math.hypot(...direction);
+    if (!Number.isFinite(length) || !length) return fail('invalid_connection');
+    const expected=plan('eirden',canonical,null);
+    if (draft.key!==expected.key || scale!==expected.scale) return fail('invalid_plan');
+    const dx=direction[0]/length, dz=direction[1]/length, half=scale/2;
+    const limits=bounds??[-half,-half,half,half];
+    if (!Array.isArray(limits) || limits.length!==4 ||
+        ![...limits].every(v=>Number.isFinite(v) && Math.abs(v)<=half)) return fail('invalid_bounds');
+    const [left,top,right,bottom]=limits;
+    if (left>=right || top>=bottom) return fail('invalid_bounds');
+    const inside=(x,z)=>x>=left && x<=right && z>=top && z<=bottom;
+    // El eje queda dentro del plano. La huella de 3 m puede rebasar su borde.
+    const rawInside=full
+      ? (x,z)=>Math.abs(x)<=half+1.5 && Math.abs(z)<=half+1.5
+      : inside;
+
+    // Un solo presupuesto para todos los intentos, incluidos los rechazos.
+    let stopped=null;
+    function call(owner,method,...args) {
+      if (samples>=maxSamples) {
+        stopped='sample_limit';
+        throw new RangeError(stopped);
+      }
+      samples++;
+      return owner[method](...args);
+    }
+    const counted={
+      water(x,z) {
+        if (!rawInside(x,z) || call(roadContext,'dryMask',x,z)!==true) return Infinity;
+        return call(sampler,'water',x,z);
+      },
+      ground:(x,z)=>call(sampler,'ground',x,z)
+    };
+    if (sampler.grade) counted.grade=(x,z)=>call(sampler,'grade',x,z);
+    const normalized=point=>point.map(v=>.5+v/scale);
+    const minNormalY=1/Math.hypot(1,.10-1e-9);
+    function validateEdge(a,b) {
+      const segment=validateTerrainSegment(a,b,counted,3,{roadClass:'primary'});
+      if (segment.reason==='terrain_error' || segment.reason==='invalid') {
+        stopped=stopped??'terrain_error';
+        throw new Error(stopped);
+      }
+      if (!segment.ok || call(roadContext,'clearCorridor',[normalized(a),normalized(b)],
+          scale,{widthMain:3,approachMeters:0})!==true) return false;
+      if (full) {
+        // Cinco discos por tramo de 2 m, incluidas ambas juntas.
+        for (let k=0;k<=4;k++) {
+          const x=a[0]+(b[0]-a[0])*k/4, z=a[1]+(b[1]-a[1])*k/4;
+          if (call(roadContext,'certifyCorridorDisk',x,z,1.75,minNormalY)!==true) return false;
+        }
+      }
+      return true;
+    }
+
+    function validCore([x,z]) {
+      if (!inside(x-4,z-4) || !inside(x+4,z+4) ||
+          call(roadContext,'certifyCore',x,z,4,1/Math.hypot(1,.10))!==true) return false;
+      // Vértices y centros de celdas de 1 m, incluido el límite del disco.
+      for (const offset of [0,.5]) {
+        for (let i=-4+offset;i<=4;i++) {
+          for (let j=-4+offset;j<=4;j++) {
+            if (i*i+j*j<=16 && counted.water(x+i,z+j)!==-Infinity) return false;
+          }
+        }
+      }
+      return true;
+    }
+
+    function access(offset) {
+      const x=-dz*offset, z=dx*offset;
+      if (!full) return [dx*radius-dz*offset,dz*radius+dx*offset];
+      // Intersección de la recta desplazada con el lado dominante.
+      if (Math.abs(dx)>=Math.abs(dz)) {
+        const side=Math.sign(dx)*half;
+        return [side,z+dz*((side-x)/dx)];
+      }
+      const side=Math.sign(dz)*half;
+      return [x+dx*((side-z)/dz),side];
+    }
+    const radius=.4*scale, limit=Math.min(maxNodes,2048);
+    const moves=[[1,0],[0,1],[-1,0],[0,-1]];
+    const offsets=[0,4,-4,8,-8,12,-12,16,-16,20,-20];
+    if (full) offsets.push(24,-24,28,-28,32,-32);
+    for (const offset of offsets) {
+      const start=access(offset);
+      if (!inside(...start)) continue;
+      if (visited>=limit) return fail('cap');
+      attempts++;
+      visited++;
+      const queue=[{i:0,j:0,point:start,parent:null}];
+      const seen=new Set(['0,0']);
+      const nearest=Math.hypot(...start.map(v=>v-step*Math.round(v/step)));
+      let best=null, bestRadius=scale*.3;
+      // BFS ortogonal: cada punto tiene un camino comprobado desde este acceso.
+      for (let head=0;head<queue.length && visited<limit;head++) {
+        const current=queue[head];
+        for (const [di,dj] of moves) {
+          const i=current.i+di, j=current.j+dj, key=i+','+j;
+          const point=[start[0]+i*step,start[1]+j*step];
+          if (seen.has(key) || !inside(...point)) continue;
+          const next={i,j,point,parent:current};
+          const r=Math.hypot(...point);
+          try {
+            if (!validateEdge(current.point,point)) continue;
+            if (r<=bestRadius && (!best || r<bestRadius) && validCore(point)) {
+              best=next;
+              bestRadius=r;
+            }
+          } catch {
+            return fail(stopped??'validator_error');
+          }
+          seen.add(key);
+          queue.push(next);
+          visited++;
+          if (visited>=limit || bestRadius===nearest) break;
+        }
+        if (bestRadius===nearest) break;
+      }
+      if (best) {
+        const path=[];
+        for (let p=best;p;p=p.parent) path.push(p.point);
+        path.reverse();
+        return {ok:true,reason:null,edgeId,direction,offset,path,core:[...best.point],
+          distance:(path.length-1)*step,attempts,samples,visited,
+          ...(full?{fullCorridorV1:true,ready:true}:{provisional:true})};
+      }
+      if (visited>=limit) return fail('cap');
+    }
+    return fail('blocked');
+  }
+
+  function validVillaKit(kit) {
+    const {w,d,door}=kit??{};
+    return !Array.isArray(kit) && !Array.isArray(door) && door?.side===2 &&
+      [w,d,door.at,door.w].every(Number.isFinite) && w>0 && d>0 &&
+      door.at>=0 && door.at<=1 && door.w>0 && door.w<=2 &&
+      door.w/2<=Math.min(door.at,1-door.at)*w;
+  }
+
+  function villaEntry(kit,x,z,yaw,envelope,at) {
+    const c=Math.cos(yaw),s=Math.sin(yaw),step=1;
+    const halo=step*(Math.abs(c)+Math.abs(s));
+    const w=kit.w+.16+2*halo,d=kit.d+.16+2*halo;
+    const u=(.5-kit.door.at)*kit.w;
+    const world=v=>[x+u*c+v*s,z+v*c-u*s];
+    // Reservar la transición máxima antes de consultar el terreno.
+    const apron=world(Math.max(envelope[3],d/2+.35,kit.d/2+.08)+.20);
+    return {w,d,path:[at,apron,world(kit.d/2)],width:2,doorWidth:kit.door.w};
+  }
+
+  function villaCertificate(certifyLot,candidate,entry) {
+    const {x,z,yaw,envelope:[left,right,back,front]}=candidate;
+    const result=certifyLot(candidate);
+    if (result?.ok!==true || Array.isArray(result) ||
+        Object.keys(result).some(k=>!['ok','y','foundationMark','reason'].includes(k))) return null;
+    const {foundationMark:mark,y}=result;
+    if (mark?.kind!=='llano' || Array.isArray(mark) ||
+        Object.keys(mark).some(k=>!['kind','x','z','yaw','y','w','d','soft'].includes(k))) return null;
+    const {w,d,soft}=mark;
+    if (mark.x!==x || mark.z!==z || mark.yaw!==yaw ||
+        ![x,z,yaw,y,w,d,soft].every(Number.isFinite) || mark.y!==y-.10 ||
+        w!==entry.w || d!==entry.d || soft<=0 || soft>.35 ||
+        w/2+soft>Math.min(-left,right)+1e-8 ||
+        d/2+soft>Math.min(-back,front)+1e-8) return null;
+    return {y,foundationMark:{kind:'llano',x,z,yaw,y:y-.10,w,d,soft}};
+  }
+
+  function draftVillaLots(input) {
+    const {atlas,node,plan:draft,edgeId,roadContext,footprints,nativeKits,clearCorridor,certifyLot,maxLots=17,candidateBudget=2048,
+      padMargin=1.43}=input??{};
+    const required=[{id:'posada'},{id:'herreria'}];
+    const fail=reason=>({ok:false,reason,buildings:[],foundationMarks:[],
+      deficits:{services:required.map(s=>s.id),homes:Number.isSafeInteger(maxLots)&&maxLots>=2?maxLots-2:null}});
+    if (typeof clearCorridor!=='function' || typeof certifyLot!=='function' ||
+        !Number.isSafeInteger(maxLots) || maxLots<2 || maxLots>512 ||
+        !Number.isFinite(padMargin) || padMargin<0) return fail('invalid_input');
+    if (!Number.isSafeInteger(candidateBudget) || candidateBudget<1 || candidateBudget>2048)
+      return fail('candidate_budget');
+    const route=draftVillaRoute({atlas,node,plan:draft,edgeId,roadContext,fullCorridorV1:true});
+    if (!route.ok) return fail(route.reason);
+    if (route.ok!==true || route.ready!==true || route.fullCorridorV1!==true || route.provisional)
+      return fail('invalid_route');
+    const {path,core}=route;
+    const {scale,geometry:geo}=draft;
+    const point=p=>Array.isArray(p)&&p.length===2&&[...p].every(Number.isFinite);
+    const protectedAreas=geo.protectedAreas??[];
+    if (!Array.isArray(protectedAreas) || ![...protectedAreas].every(poly=>Array.isArray(poly) &&
+        poly.length>=3 && [...poly].every(p=>point(p)&&p.every(v=>v>=0&&v<=1)))) return fail('invalid_plan');
+    const points=path.map(p=>p.map(v=>v/scale+.5)),main=points.map((_,i)=>i);
+    const graph={points,main,links:main.slice(1).map(i=>[i-1,i]),widthMain:3};
+    // Ventana nominal de búsqueda, sin inferir un perímetro ni superficie ocupada.
+    const geometry={walls:[],protectedAreas,districts:[{type:'residencial',polygon:[[0,0],[1,0],[1,1],[0,1]]}]};
+    // Paso nativo de villa de 1 m, más .08 de cimiento y .35 de transición.
+    const lots=selectLots({geometry,graph,scale,footprints,nativeKits,required,targets:[maxLots-2],
+      clearCorridor,certifyLot,maxLots,candidateBudget,rural:{core,padMargin:Math.max(1.43,padMargin)}});
+    if (!lots.foundationMarks) return fail(lots.reason);
+    const homes=lots.deficits.districts[0]?.missing??0;
+    return {...lots,route,ok:lots.reason===null,reason:lots.reason==='district_deficit'?'home_deficit':lots.reason,
+      deficits:{services:lots.deficits.services,homes}};
+  }
+
+  function draftVillaBranches(input) {
+    const {atlas,node,plan:draft,edgeId,roadContext,maxBranches=2}=input??{};
+    const valid=Number.isInteger(maxBranches) && maxBranches>=0 && maxBranches<=2;
+    const fail=reason=>({ok:false,reason,graph:{points:[],links:[]},branchPaths:[],
+      deficits:{branches:valid?maxBranches:null}});
+    if (!valid) return fail('invalid_input');
+    try {
+      const route=draftVillaRoute({atlas,node,plan:draft,edgeId,roadContext,fullCorridorV1:true});
+      if (!route.ok || !route.ready || !route.fullCorridorV1 || route.provisional)
+        return fail(route.reason??'invalid_route');
+      const {scale,geometry}=draft;
+      const areas=geometry.protectedAreas??[];
+      const local=p=>p.map(v=>(v-.5)*scale);
+      if (!Array.isArray(areas) || ![...areas].every(poly=>Array.isArray(poly) && poly.length>=3 &&
+          [...poly].every(p=>Array.isArray(p) && p.length===2 &&
+            [...p].every(v=>Number.isFinite(v) && v>=0 && v<=1)))) return fail('invalid_plan');
+      const protectedAreas=areas.map(poly=>poly.map(local));
+      const {path,core}=route;
+      const points=path.map(p=>[...p]), main=points.map((_,i)=>i);
+      const links=main.slice(1).map(i=>[i-1,i]);
+      const roles=links.map(()=>'primary'), branchPaths=[];
+      const graph={points,links,roles,main,widthMain:3,widthBranch:3,units:'m'};
+      const roads=segments(path);
+      const {sampler}=roadContext;
+      const normal=1/Math.hypot(1,.12);
+      const radius=1.75, limit=scale/2-radius;
+      const distance=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+      const norm=p=>p.map(v=>.5+v/scale);
+      const inside=(p,r)=>p.every(v=>Math.abs(v)+r<=scale/2);
+      function reserved(a,b,r) {
+        return project(core,a,b).d<=4+r || protectedAreas.some(poly=>
+          contains(poly,a) || segments([...poly,poly[0]]).some(([c,d])=>segmentDistance(a,b,c,d)<=r));
+      }
+      const terrain={
+        ground:(x,z)=>sampler.ground(x,z),
+        water:(x,z)=>roadContext.dryMask(x,z)===true?sampler.water(x,z):Infinity
+      };
+      if (sampler.grade) terrain.grade=(x,z)=>sampler.grade(x,z);
+      function certified(a,b) {
+        const check=validateTerrainSegment(a,b,terrain,3);
+        if (check.reason==='terrain_error' || check.reason==='invalid') throw new Error('terrain_error');
+        if (!check.ok || roadContext.clearCorridor([norm(a),norm(b)],scale,
+            {widthMain:3,approachMeters:0})!==true) return false;
+        const n=Math.ceil(distance(a,b)/.5);
+        for (let i=0;i<=n;i++) {
+          const x=a[0]+(b[0]-a[0])*i/n, z=a[1]+(b[1]-a[1])*i/n;
+          if (roadContext.certifyCorridorDisk(x,z,radius,normal)!==true) return false;
+        }
+        return true;
+      }
+
+      // Salidas perpendiculares en tramos rectos. Ordenar por desnivel acumulado
+      // antes de gastar el presupuesto de A* en rodeos.
+      const candidates=[];
+      for (let i=4;maxBranches && i<path.length-4;i+=2) {
+        const start=path[i], prev=path[i-1], next=path[i+1];
+        if (!inside(start,radius) || distance(prev,next)<3.99 || distance(start,core)<10) continue;
+        for (const side of [-1,1]) {
+          const dx=Math.sign(next[1]-prev[1])*side, dz=-Math.sign(next[0]-prev[0])*side;
+          let y=sampler.ground(...start)?.y, climb=0;
+          for (let m=2;m<=32;m+=2) {
+            const end=[start[0]+dx*m,start[1]+dz*m];
+            if (!inside(end,radius)) break;
+            const h=sampler.ground(...end)?.y;
+            if (!Number.isFinite(h) || !Number.isFinite(y)) break;
+            climb+=Math.abs(h-y);
+            y=h;
+            if (m<20 || m%4 || !inside(end,4) || reserved(end,end,4) ||
+                roads.some(([a,b])=>project(end,a,b).d<20) ||
+                terrain.water(...end)!==-Infinity) continue;
+            candidates.push({i,start,end,dx,dz,score:climb/m+.001*(32-m)});
+          }
+        }
+      }
+      candidates.sort((a,b)=>a.score-b.score);
+      const used=new Set();
+      let attempts=0;
+      for (const {i,start,end,dx,dz} of candidates) {
+        if (branchPaths.length>=maxBranches || attempts>=6) break;
+        if (used.has(i) || branchPaths.some(p=>distance(start,p[0])<12 ||
+            segments(p).some(([a,b])=>project(end,a,b).d<20))) continue;
+        // Disco de terreno candidato, sin asignar huella, servicio ni vivienda.
+        if (roadContext.certifyCore(...end,4,normal)!==true) continue;
+        attempts++;
+        const advance=p=>(p[0]-start[0])*dx+(p[1]-start[1])*dz;
+        function validateEdge(a,b) {
+          if (!inside(a,radius) || !inside(b,radius) || reserved(a,b,radius)) return false;
+          // Sólo se solapan las huellas en la salida perpendicular del eje.
+          if (advance(a)<4 && (advance(b)<=advance(a) || distance(start,b)>advance(b)+1e-8))
+            return false;
+          for (const [c,d] of roads) {
+            if (advance(a)<4 && project(start,c,d).d<3.5) continue;
+            if (segmentDistance(a,b,c,d)<=3.5) return false;
+          }
+          return certified(a,b);
+        }
+        const bounds=[Math.max(-limit,Math.min(start[0],end[0])-8),
+          Math.max(-limit,Math.min(start[1],end[1])-8),
+          Math.min(limit,Math.max(start[0],end[0])+8),
+          Math.min(limit,Math.max(start[1],end[1])+8)];
+        const result=traceTerrainPath({start,end,bounds,step:2,maxNodes:2048,validateEdge});
+        if (result.reason==='validator_error') return fail(result.reason);
+        if (!result.ok || result.distance>40) continue;
+        const legs=segments(result.path);
+        if (legs.some(([a,b],k)=>k>=2 && legs.slice(0,k-1).some(([c,d])=>segmentDistance(a,b,c,d)<1e-8)))
+          continue;
+        used.add(i);
+        branchPaths.push(result.path);
+        roads.push(...legs);
+        let from=i;
+        for (const p of result.path.slice(1)) {
+          links.push([from,points.length]);
+          roles.push('branch');
+          from=points.length;
+          points.push([...p]);
+        }
+      }
+      const missing=maxBranches-branchPaths.length;
+      if (missing && !branchPaths.length) return fail('blocked');
+      return {ok:!missing,reason:missing?'branch_deficit':null,route,graph,branchPaths,attempts,
+        deficits:{branches:missing}};
+    } catch {
+      return fail('validator_error');
+    }
+  }
+
+  return Object.freeze({plan,urbanCoverageHexes,planSettlementDefenses,draftTerrainPerimeter,selectTerrainRing,fitTerrainRingArea,validateTerrainSegment,validateGateCrossingSegment,terrainGateCandidates,attachTerrainGate,traceTerrainPath,draftVillaRoute,draftVillaLots,draftVillaBranches,contains,project,segments,serviceRule,routeCost,selectRoute,reservePublicGarden,defensiveFoundationProfile});
 });
