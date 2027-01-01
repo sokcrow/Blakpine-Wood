@@ -41,8 +41,9 @@
     const nrm = a => { const l = Math.hypot(...a) || 1; return a.map(v => v / l); };
     O.TOOLS.cucharon = {name: 'Cucharón', use: 'Menea el caldero.', carry: 'mano', kind: 'contundente', harmless: true, make: () => [stick([0, -.10, 0], [0, .40, 0], .022, 'mango', {tint: MIEL}), ...put([lathe([[.02, 0, 'mango'], [.045, .02], [.05, .05], [.035, .05], [0, .03]], {n: 8, turns: 1, tint: MIEL})], {y: .40})], tip: [0, .43, 0]};
     O.TOOLS.cuchillo = {name: 'Cuchillo de cocina', use: 'Pica verdura.', carry: 'mano', kind: 'cortante', make: () => [stick([0, -.06, 0], [0, .06, 0], .026, 'mango', {tint: MADERA}), slab(.006, .19, .045, 'metal', {at: [0, .06, .008]})], tip: [0, .24, 0]};
-    O.MOVES.menea = {tool: 'cucharon', T: 2.6, at(u) { const a = u * TAU; return {p: [-.03 + .040 * sin(a), .605, .235 + .035 * cos(a)], d: nrm([-.10 * sin(a), -1, .22 - .10 * cos(a)]), e: [0, 0, 1], lean: .10}; }};
-    O.MOVES.filetea = {tool: 'cuchillo', T: .9, at(u) { const k = abs(sin(u * TAU)); return {p: [.02 + .03 * sin(u * PI), .560 + .035 * k, .16], d: nrm([-.12, -.20 + .28 * k, 1]), e: [0, 1, 0], lean: .15}; }};
+    // El tronco acompaña a la cuchara medio compás después; el cuchillo cae dos veces por vuelta y rebota en la tabla.
+    O.MOVES.menea = {tool: 'cucharon', T: 2.6, at(u) { const a = u * TAU, b = a - .5; return {p: [-.03 + .040 * sin(a), .605 + .004 * sin(a * 2), .235 + .035 * cos(a)], d: nrm([-.10 * sin(a), -1, .22 - .10 * cos(a)]), e: [0, 0, 1], lean: .12 + .030 * cos(b), twist: .065 * sin(b), side: .010 * sin(b), dip: .005 + .005 * cos(b)}; }};
+    O.MOVES.filetea = {tool: 'cuchillo', T: .9, at(u) { const v = u * 2 % 1, r = v / .55, k = v < .55 ? r * r * (3 - 2 * r) : 1 - ((v - .55) / .45) ** 2, w = u * TAU; return {p: [.035 - .015 * cos(w), .560 + .035 * k, .16 + .010 * k], d: nrm([-.12, -.20 + .28 * k, 1]), e: [0, 1, 0], lean: .17 - .012 * k, twist: .02 * sin(w), side: .005 * sin(w), dip: .004 * (1 - k)}; }};
   }
 
   // ---- los planos

@@ -40,3 +40,37 @@ test('interacción frente al jugador, con distancia, desnivel y paredes', () => 
   space.add([F.box(0,0,1,3,3,.2)]);
   assert.ok(!can([0,0,2]) && !can([0,0,2],false));
 });
+
+test('cada oficio se hace con todo el cuerpo: el tronco y la cadera acompañan, y el tronco arranca antes que la mano', () => {
+  for (const k in O.MOVES) {
+    const m = O.MOVES[k], n = 240, R = Array.from({length: n}, (_, i) => m.at(i / n, i / n * m.T, m.tool)), span = f => Math.max(...R.map(f)) - Math.min(...R.map(f));
+    for (const r of R) for (const v of ['lean', 'twist', 'dip', 'side']) assert(Number.isFinite(r[v] || 0), `${k}: ${v}`);
+    assert(span(r => r.lean || 0) + span(r => r.twist || 0) > .03, k + ': el tronco no se mueve');
+    assert(span(r => r.side || 0) + span(r => r.advance || 0) > .004, k + ': el peso no cambia de pie');
+    // Tampoco hay brincos del cuerpo entre un cuadro y otro, ni al dar la vuelta.
+    for (let i = m.once ? 1 : 0; i < n; i++) { const a = R[(i + n - 1) % n], b = R[i], t = m.T / n; for (const [v, top] of [['lean', 6.5], ['twist', 7], ['dip', 1.2], ['side', 1]]) assert(Math.abs((b[v] || 0) - (a[v] || 0)) / t < top, `${k}: ${v} brinca en ${(i / n).toFixed(2)}`); }
+  }
+  for (const k of ['cava', 'pica', 'forja']) {
+    const m = O.MOVES[k], top = f => { let b = 0, at = 0; for (let i = 0; i < 400; i++) { const v = f(m.at(i / 400, 0, m.tool)); if (v > b || !i) { b = v; at = i / 400; } } return at; };
+    assert(top(r => -r.lean) < top(r => r.p[1]), k + ': el tronco debe bajar antes que las manos');
+  }
+});
+
+test('pala, azada y hacha se usan como en la vida real', () => {
+  const met = (k, u) => { const m = O.MOVES[k], t = O.TOOLS[m.tool].tip, r = m.at(u), at = y => r.p.map((v, i) => v * 1.7 + r.d[i] * (y - r.s)); return {r, tip: at(t[1]).map((v, i) => v + r.e[i] * t[2]), main: at(r.s), other: at(r.s + r.l)}; };
+  const dist = (a, b) => Math.hypot(...a.map((v, i) => v - b[i]));
+  // Pala: manos separadas, el pie sobre la hoja mientras entra, palanca con el puño abajo y la tierra sale a un lado con los pies girados.
+  for (let u = 0; u < 1; u += .02) assert.ok(dist(met('palea', u).main, met('palea', u).other) > .34, 'las manos de la pala van separadas');
+  const foot = met('palea', .2), pry = met('palea', .46), toss = met('palea', .76); assert.ok(foot.tip[1] < -.08 && foot.r.feet.R[1] * 1.7 > .1, 'el pie empuja la hoja'); assert.ok(met('palea', .28).tip[1] < -.2, 'la hoja entra en la tierra');
+  assert.ok(pry.other[1] < foot.other[1] - .12, 'el puño baja para hacer palanca'); assert.ok(pry.r.dip * 1.7 > .15 && pry.r.lean > .7, 'se agacha con las piernas'); assert.ok(toss.tip[0] > .5 && toss.r.turn > .6 && toss.r.feet.L[3] > .7, 'gira el cuerpo entero para tirarla');
+  // Azada: no pasa de la cabeza, cae delante de los pies y se jala hacia el cuerpo por el suelo.
+  let high = 0; for (let u = 0; u < 1; u += .01) high = Math.max(high, met('cava', u).tip[1]); assert.ok(high > 1.1 && high < 1.65, 'la azada sube al pecho ' + high);
+  const hit = met('cava', .505), drag = met('cava', .9); assert.ok(hit.tip[1] < 0 && hit.tip[2] > hit.r.feet.L[2] * 1.7 + .3); assert.ok(drag.tip[1] > -.06 && drag.tip[1] < .02 && drag.tip[2] < hit.tip[2] - .1, 'jala la tierra');
+  // Hacha: la mano corre por el mango, sube sobre la cabeza y al pegar las dos van juntas, el mango a nivel y las rodillas dobladas.
+  const grab = met('lena', .33), top = met('lena', .63), chop = met('lena', O.MOVES.lena.hit + .01); assert.ok(dist(grab.main, grab.other) > .45); assert.ok(top.tip[1] > 2 && top.tip[2] < 0); assert.ok(dist(chop.main, chop.other) < .15 && Math.abs(chop.r.d[1]) < .15 && chop.r.dip * 1.7 > .1); assert.ok(chop.tip[1] > .5 && chop.tip[1] < .75 && Math.abs(chop.tip[2] - .97) < .1, 'pega en el tronco');
+});
+
+test('ninguna herramienta se carga igual que otra', () => {
+  const ids = Object.keys(O.CARRY).filter(k => O.TOOLS[k]), R = ids.map(k => O.CARRY[k]()); assert.ok(ids.length >= 20);
+  for (let i = 0; i < ids.length; i++) for (let j = 0; j < i; j++) { const a = R[i], b = R[j], turn = Math.acos(Math.max(-1, Math.min(1, a.d.reduce((t, v, n) => t + v * b.d[n], 0)))) * 57.3, move = Math.hypot(...a.p.map((v, n) => (v - b.p[n]) * 170)), two = (a.l !== undefined || !!a.q) !== (b.l !== undefined || !!b.q); assert.ok(turn > 12 || move > 3 || two, ids[i] + ' y ' + ids[j] + ' se cargan igual'); }
+});
