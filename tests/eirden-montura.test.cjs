@@ -113,7 +113,7 @@ test('IK de marcha atrás: los apoyos compensan el desplazamiento negativo y no 
  const d=state.distance;for(let i=0;i<60;i++)state=T.motion(p,p,1/60,state);a.equal(state.distance,d);a.ok(state.stride<.001);
 });
 
-test('el GLB de Codex conserva las cuatro animaciones en vista sencilla y aplica Walk hacia atrás',async()=>{
+test('el GLB conserva las cuatro animaciones en vista sencilla y aplica Walk hacia atrás',async()=>{
  const fs=require('node:fs'),vm=require('node:vm'),path=require('node:path'),ctx=vm.createContext({THREE,console,ArrayBuffer,Uint8Array,TextDecoder,TextEncoder,Promise});
  vm.runInContext(fs.readFileSync(path.join(__dirname,'../juego/assets/vendor/GLTFLoader.js'),'utf8'),ctx);
  const file=fs.readFileSync(path.join(__dirname,'../forest-horror/biblioteca/modelos_glb/caballo.glb')),buf=file.buffer.slice(file.byteOffset,file.byteOffset+file.byteLength);
@@ -121,7 +121,7 @@ test('el GLB de Codex conserva las cuatro animaciones en vista sencilla y aplica
  const scene=new THREE.Scene(),view={state:{shadows:false},flat:true,model(){const n=new THREE.Group();scene.add(n);return n;},unmodel(n){scene.remove(n);}};
  const rig=T.buildHorse(view,C,{saddle:true});
  a.ok(T.attachHorseGLB(rig,glb,true));a.equal(rig.glbState,'ready');a.equal(rig.armature.skinNode.visible,false);
- a.equal(rig.glb.proxies.length,7);a.ok(rig.glb.proxies.every(p=>p.mesh.isMesh&&!p.mesh.isSkinnedMesh&&!p.source.visible&&p.p.array.every(Number.isFinite)));
+ a.equal(rig.glb.proxies.length,3,'cuerpo, silla y brida; sin arnés de tiro');a.ok(rig.glb.proxies.every(p=>p.mesh.isMesh&&!p.mesh.isSkinnedMesh&&!p.source.visible&&p.p.array.every(Number.isFinite)));
  const p=rig.glb.proxies[0],rest=p.p.array.slice();
  const pos={x:0,z:0,yaw:0,ridden:true};
  for(let i=0;i<7;i++){pos.z-=R.REVERSE*.06;T.poseRig(rig,pos,0,.06);}

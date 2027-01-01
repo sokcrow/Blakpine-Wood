@@ -177,14 +177,14 @@
      h.ridden=true;ride={h,who:me,phase:'montando',t:0,side,origin:[...me.pos],yaw:me.yaw,speed:0,gear:0,blocked:false,lastSafe:[...me.pos]};
      sync(me,0);return true;
    }
-   function sync(me,bob){
-     const r=ride,h=r.h,p=r.phase==='montando'?smooth(r.t):r.phase==='desmontando'?1-smooth(r.t):1;
+   function sync(me,bob,saddle=null){
+     const r=ride,h=r.h,even=t=>t*.6+smooth(t)*.4,p=r.phase==='montando'?even(r.t):r.phase==='desmontando'?1-even(r.t):1;
      const origin=r.phase==='desmontando'?r.end.pos:r.origin,dy=SEAT.y-(me.height||1.75)*.50;
      const [x,z]=offset(h,0,SEAT.z);
      const k=r.phase==='montando'?smooth((r.t-.15)/.85):r.phase==='desmontando'?1-smooth(r.t/.87):1;
-     me.pos=[mix(origin[0],x,k),mix(origin[1],h.y+dy+bob,p),mix(origin[2],z,k)];me.yaw=r.phase==='montando'?r.yaw+turn(r.yaw,h.yaw)*p:h.yaw;
+     me.pos=[mix(origin[0],x,k),mix(origin[1],h.y+dy+bob,p),mix(origin[2],z,k)];me.yaw=r.phase==='montando'?r.yaw+turn(r.yaw,h.yaw)*smooth(r.t/.6):h.yaw;
      me.speed=abs(r.speed);me.vel=[sin(h.yaw)*r.speed,0,cos(h.yaw)*r.speed];me.mode='mounted';me.floor={y:h.y,n:[0,1,0],s:null};me.lift=0;me.offer=null;
-     me.mount={blend:p,seatY:h.y+SEAT.y+bob,seatZ:SEAT.z,horseScale:SCALE,horseY:h.y+bob,center:[h.x,h.z],yaw:h.yaw,gait:r.speed<-.03?'paso':GAITS[r.gear].id,speed:abs(r.speed),reversing:r.speed<-.03,phase:r.phase,side:r.side};
+     me.mount={blend:p,seatY:h.y+SEAT.y+bob,seatZ:SEAT.z,horseScale:SCALE,horseY:h.y+bob,center:[h.x,h.z],yaw:h.yaw,gait:r.speed<-.03?'paso':GAITS[r.gear].id,speed:abs(r.speed),reversing:r.speed<-.03,phase:r.phase,side:r.side,...saddle,from:r.phase==='montando'?{pos:r.origin,yaw:r.yaw}:r.phase==='desmontando'?r.end:null};
    }
    function stop(me){
      if(!ride||ride.who!==me||ride.phase!=='montado')return {ok:false,why:'Espera a terminar de montar.'};
@@ -198,7 +198,7 @@
      if(me.mode!=='mounted'){ride.h.ridden=false;delete me.mount;ride=null;return null;}
      const r=ride,h=r.h;dt=clamp(dt,0,.1);r.blocked=false;
      if(r.phase!=='montado'){
-       r.t=min(1,r.t+dt/(r.phase==='montando'?.88:.72));
+       r.t=min(1,r.t+dt/.95);
        if(r.phase==='desmontando'&&r.t>=1){
          const q=landing(h,me);if(!q||hypot(q.pos[0]-r.end.pos[0],q.pos[2]-r.end.pos[2])>.24){r.phase='montado';r.t=1;sync(me,0);return r;}
          h.ridden=false;delete me.mount;me.put(q.pos,q.yaw);ride=null;return null;
@@ -238,7 +238,7 @@
      if(hypot(last.x-h.x,last.z-h.z)>1e-6||abs(turn(h.yaw,last.yaw))>1e-6)apply(h,last);
      if(abs(r.speed)<.03)r.speed=0;r.check=(r.check||0)+dt;if(r.check>=.6){r.check=0;const q=landing(h,me);if(q)r.lastSafe=q.pos;}sync(me,0);return r;
    }
-   function pose(me,bob){if(ride&&ride.who===me)sync(me,bob);}
+   function pose(me,bob,saddle){if(ride&&ride.who===me)sync(me,bob,saddle);}
    function save(){return Object.fromEntries(list.map(h=>[h.id,{x:+h.x.toFixed(3),y:+h.y.toFixed(3),z:+h.z.toFixed(3),yaw:+h.yaw.toFixed(4)}]));}
    function safePlayer(me){return ride?.who===me?(landing(ride.h,me)?.pos||ride.lastSafe):null;}
    return {near,recoveryNear,mountedRecovery,action,recover,cartBodies,start,stop,change,update,pose,save,safePlayer,get current(){return ride;},get gait(){return ride?gaits[ride.gear]:null;}};
