@@ -1,6 +1,6 @@
 'use strict';
 const {test} = require('node:test'), assert = require('node:assert/strict');
-const X = require('../juego/mundo/fh-mundo-edificios.js'), G = require('../juego/mundo/fh-mundo-gremios.js'), {K, L, F, perdidos, encimados, expuestos, estorbos} = require('./ayuda/casas.cjs');
+const X = require('../juego/mundo/fh-mundo-edificios.js'), G = require('../juego/mundo/fh-mundo-gremios.js'), {K, L, F, salidos, perdidos, encimados, expuestos, estorbos} = require('./ayuda/casas.cjs');
 const OFICIOS = {obrador: [...Object.keys(X.OFICIOS), ...Object.keys(X.SERV)], herreria: [null, 'armero'], concejo: [null, 'gremio'], mercado: [null, 'pescado']}, VAR = {molino: ['viento', 'agua'], iglesia: ['parroquia', 'fuerte']};
 const todos = function* (semillas) { for (const uso of [...Object.keys(X.USOS), 'cementerio', 'faro']) for (const oficio of OFICIOS[uso] || [null]) for (const variante of VAR[uso] || [null]) for (const tam of ['chica', 'mediana', 'grande']) for (let s = 1; s <= semillas; s++) yield {id: 'c', uso, oficio, variante, tam, ...(oficio === 'gremio' && {duerme: 'aparte'}), clima: ['templado', 'nieve', 'calor', 'costa'][(s + tam.length) % 4], seed: s * 7 + tam.length, pueblo: 'p' + s}; };
 const nombre = o => [o.uso, o.oficio, o.variante, o.tam].filter(Boolean).join(' ');
@@ -16,3 +16,4 @@ test('ninguna torre, campanario, faro, molino o cripta es de adorno', () => {
     for (const u of p.usos) if (!p.spots[u.id + SITIO[u.kind]]) malas.push(n + ' sin ' + u.kind); for (const t of q.things) if (t.caracol && !(t.id + '.alto' in q.puntos)) malas.push(n + ' no se sube a ' + t.id);
     for (const [re, k] of [[/^(iglesia|catedral|capilla|concejo|academia)/, 'campana'], [/^molino/, 'molino'], [/^faro/, 'faro']]) if (re.test(n) && !p.usos.some(u => u.kind === k)) malas.push(n + ' le falta ' + k);
   } assert.deepEqual([...new Set(malas)].slice(0, 20), []); });
+test('ningún mueble ni adorno de edificio atraviesa pared, piso o techo, ni se sale de su cuarto', () => { const malas = []; for (const o of todos(1)) malas.push(...salidos(K.arma(o), nombre(o))); assert.deepEqual([...new Set(malas)].slice(0, 20), []); });
