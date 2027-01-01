@@ -35,8 +35,8 @@
   /* Lo que gana quien trae esta ropa. copos y soles: enteros; lo abrigado quita un sol por cada dos copos. por: lo de cada lugar. list: sus prendas de la mochila.
    * warm, de 0 a 1, es para los gestos de frío. snow: botas forradas; grip: guantes; dry: capa con capucha. */
   function perks(s, list = null) {
-    if (!s) return {copos: 0, soles: 0, por: {}, warm: .3, snow: false, grip: false, dry: false}; const por = places(s, list || []), G = list ? gifts(list) : null, c = Object.values(por), copos = c.reduce((n, p) => n + p[0], 0), soles = c.reduce((n, p) => n + p[1], 0) - floor(copos / 2); s = Equipo.beneath(s); const has = t => (s.accessories || []).some(a => a.type === t);
-    return {copos, soles, por, warm: clamp(Gesto.warmth(s) + (G?.warm || 0), 0, 1), snow: s.shoes?.type === 'bota_piel' || !!G?.snow, grip: has('guantes') || !!G?.grip, dry: on(s.outer) && s.outer.cape === 'capucha'};
+    if (!s) return {copos: 0, soles: 0, por: {}, warm: .3, snow: false, grip: false, dry: false, wax: false}; const por = places(s, list || []), G = list ? gifts(list) : null, c = Object.values(por), W = Equipo.wearing(s.arnes), fx = W?.full ? W.set.fx : {}, sum = c.reduce((n, p) => n + p[0], 0), copos = max(0, sum + (fx.copos || 0)), soles = c.reduce((n, p) => n + p[1], 0) - floor(sum / 2) + (fx.soles || 0); s = Equipo.beneath(s); const has = t => (s.accessories || []).some(a => a.type === t);
+    return {copos, soles, por, warm: clamp(Gesto.warmth(s) + (G?.warm || 0) + max(0, fx.copos || 0) * .12, 0, 1), snow: s.shoes?.type === 'bota_piel' || !!G?.snow, grip: has('guantes') || !!G?.grip, dry: !!fx.wax || on(s.outer) && s.outer.cape === 'capucha', wax: !!fx.wax};
   }
   /* Los niveles: desde qué grados y cuántas piezas piden. was: el lado y nivel de antes, para no brincar en la orilla. */
   const COLD = [13.5, 1.5, -10.5], HEAT = [27.5, 37.5];
@@ -65,7 +65,7 @@
   /* Lo que lleva la cuenta de alguien: se empapa, se seca y el cuerpo tarda en notarlo. step() devuelve el vidrio de ahora. */
   function body() {
     const me = {v: 0, soak: 0, level: 0, first: true, step(dt, sky, P, c = {}) {
-      const rain = !c.inside && !P.dry ? sky.rain || 0 : 0; me.soak = c.water ? min(1, me.soak + dt * .5) : clamp(me.soak + dt * (rain * .03 - (rain > .04 ? 0 : .006 + (c.inside ? .008 : 0) + .05 * (c.fire || 0))), 0, 1);
+      const rain = !c.inside && !P.dry ? sky.rain || 0 : 0; me.soak = c.water && !P.wax ? min(1, me.soak + dt * .5) : clamp(me.soak + dt * (rain * .03 - (rain > .04 ? 0 : .006 + (c.inside ? .008 : 0) + .05 * (c.fire || 0))), 0, 1);
       const C = {...c, soak: me.soak}, to = sense(sky, P, C, me.band); me.band = need(felt(sky, C), me.band); me.v = me.first ? to : me.v + (to - me.v) * (1 - Math.exp(-dt * .45)); me.first = false; return me.level = level(me.v, me.level);
     }}; return me;
   }

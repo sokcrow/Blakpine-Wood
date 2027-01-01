@@ -36,7 +36,7 @@
       // Sacar todo lo de una bolsa, para soltarla o que se la lleven.
       empty(s) { const c = all[s] || {}; delete all[s]; return c; },
       // La que más trae, mirando primero la cintura: es la que se lleva un ladrón.
-      fattest() { const l = me.list(), w = l.filter(s => /^cintura/.test(s)); return (w.length ? w : l).sort((a, b) => have(b) - have(a))[0] || null; },
+      fattest() { const l = me.list().filter(s => !/^bolsillo/.test(s)), w = l.filter(s => /^cintura/.test(s)); return (w.length ? w : l).sort((a, b) => have(b) - have(a))[0] || null; },
       save: () => { const o = {}; for (const s of Object.keys(all).sort()) o[s] = {...all[s]}; return o; }, load(v) { all = {}; if (v && typeof v === 'object') for (const s of Object.keys(v)) { const c = clean(v[s]); if (count(c)) { if (order().includes(s)) all[s] = c; else put(c); } } fit(); }, back(v) { all = v; }
     }; const copy = me.copy = () => Object.fromEntries(Object.entries(all).map(([k, c]) => [k, {...c}])); return me;
   }
