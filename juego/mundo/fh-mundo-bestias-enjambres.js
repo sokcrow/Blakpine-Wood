@@ -43,7 +43,7 @@
   function models(D) {
     if (stock.has(D)) return stock.get(D);
     const S = B.skeleton(), list = []; for (let i = 0; i < D.n; i++) list.push(D.parts(S, i));
-    const build = fine => { const M = B.builder(); list.forEach((P, i) => D.mesh(M, P, fine, i)); const m = M.done(); m.cache = {}; return m; };
+    const build = fine => { const M = B.builder({sober: true}); list.forEach((P, i) => D.mesh(M, P, fine, i)); const m = M.done(); m.cache = {}; return m; };
     const out = {...S, list, models: [build(true), build(false)]}; stock.set(D, out); return out;
   }
 

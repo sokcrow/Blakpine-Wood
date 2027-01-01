@@ -38,7 +38,7 @@
       for (const m of [1, -1]) M.ball(S.body, [m * .20, .50, .25], [.11, .10, .10], fine ? 9 : 5, fine ? 5 : 2, C.glow, {ink: .7});
       M.ball(S.body, [0, .30, -.52], [.12, .09, .10], fine ? 8 : 5, fine ? 4 : 2, C.glow2, {ink: .7});
       M.loft(S.head, [[0, .34, .28, .15, .12], [0, .36, .40, .19, .15], [0, .34, .52, .14, .11], [0, .31, .58, .07, .05]], n, C.dark);
-      for (const m of [1, -1]) { M.ball(S.head, [m * .14, .42, .50], [.075, .075, .07], fine ? 8 : 5, fine ? 4 : 2, C.eye, {ink: .6}); M.ball(S.head, [m * .16, .43, .565], [.022, .03, .012], 4, 2, C.dark, {ink: 0}); }
+      for (const m of [1, -1]) { M.ball(S.head, [m * .14, .42, .50], [.052, .052, .048], fine ? 8 : 5, fine ? 4 : 2, C.eye, {ink: .6}); M.ball(S.head, [m * .16, .43, .565], [.022, .03, .012], 4, 2, C.dark, {ink: 0}); }
       S.jaws.forEach((id, k) => { const m = k ? -1 : 1; M.loft(id, [[m * .09, .28, .46, .055, .045], [m * .19, .26, .63, .045, .035], [m * .11, .24, .77, .025, .02], [m * .02, .24, .80, .004, .004]], fine ? 6 : 4, C.horn); });
       S.ants.forEach((id, k) => { const m = k ? -1 : 1; M.loft(id, [[m * .09, .46, .46, .018, .018], [m * .22, .68, .58, .014, .014], [m * .34, .74, .74, .012, .012]], 4, C.dark); M.ball(id, [m * .34, .74, .74], [.04, .04, .04], fine ? 6 : 4, 2, C.glow2); });
       for (const L of S.legs) limb(M, L, ln, .06, C.leg, C.dark, C.shine);
@@ -75,7 +75,7 @@
       }
       const h = S.segs[0];
       M.loft(h, [[0, .26, .57, .11, .09], [0, .31, .68, .22, .15], [0, .31, .81, .21, .14], [0, .29, .91, .10, .07]], fine ? 12 : 7, C.dark);
-      for (const m of [1, -1]) { M.ball(h, [m * .12, .40, .82], [.07, .07, .065], fine ? 8 : 5, fine ? 4 : 2, C.eye, {ink: .6}); M.ball(h, [m * .13, .41, .882], [.018, .045, .01], 4, 2, C.dark, {ink: 0}); }
+      for (const m of [1, -1]) { M.ball(h, [m * .12, .40, .82], [.05, .05, .046], fine ? 8 : 5, fine ? 4 : 2, C.eye, {ink: .6}); M.ball(h, [m * .13, .41, .882], [.018, .045, .01], 4, 2, C.dark, {ink: 0}); }
       S.fangs.forEach((id, k) => { const m = k ? -1 : 1; M.loft(id, [[m * .11, .22, .74, .06, .05], [m * .22, .18, .92, .045, .038], [m * .14, .14, 1.04, .022, .02], [m * .03, .13, 1.06, .003, .003]], fine ? 6 : 4, C.shell, {paint: (p, j) => j > 1 ? C.fang : C.shell}); });
       S.ants.forEach((id, k) => { const m = k ? -1 : 1; M.loft(id, [[m * .08, .40, .80, .02, .02], [m * .22, .58, .96, .015, .015], [m * .38, .52, 1.14, .006, .006]], 4, C.band); });
       const tz = .66 - (SEGS - 1) * SEG - .08;
@@ -113,7 +113,7 @@
       M.loft(S.body, [[0, .50, -.62, .14, .12], [0, .54, -.44, .32, .24], [0, .60, -.12, .40, .33], [0, .60, .20, .36, .30], [0, .56, .44, .22, .20]], n, C.shell, {paint: (p, i) => p[1] < .42 ? C.belly : i === 2 && p[1] > .70 ? C.shine : C.shell});
       for (const [z, y, h] of [[-.40, .74, .16], [-.14, .90, .20], [.14, .88, .17]]) M.loft(S.body, [[0, y - .03, z, .20, .05], [0, y + h * .45, z - .08, .11, .035], [0, y + h, z - .18, .008, .008]], fine ? 7 : 4, C.dark);
       M.loft(S.head, [[0, .56, .38, .19, .17], [0, .60, .56, .24, .20], [0, .56, .72, .18, .14], [0, .50, .84, .09, .07]], n, C.shell, {paint: (p, i) => i > 2 ? C.dark : C.shell});
-      for (const m of [1, -1]) { M.ball(S.head, [m * .15, .70, .68], [.085, .095, .075], fine ? 9 : 5, fine ? 5 : 2, C.white, {ink: .7}); M.ball(S.head, [m * .155, .70, .748], [.038, .05, .015], 5, 2, C.eye, {ink: 0}); M.loft(S.head, [[m * .09, .46, .80, .045, .04], [m * .12, .36, .90, .025, .022], [m * .03, .32, .94, .004, .004]], ln, C.belly); }
+      for (const m of [1, -1]) { M.ball(S.head, [m * .15, .70, .68], [.052, .058, .046], fine ? 9 : 5, fine ? 5 : 2, '#c9a23a', {ink: .7}); M.ball(S.head, [m * .155, .70, .748], [.038, .05, .015], 5, 2, C.eye, {ink: 0}); M.loft(S.head, [[m * .09, .46, .80, .045, .04], [m * .12, .36, .90, .025, .022], [m * .03, .32, .94, .004, .004]], ln, C.belly); }
       S.ants.forEach((id, k) => { const m = k ? -1 : 1; M.loft(id, [[m * .12, .72, .62, .035, .035], [m * .28, 1.02, .82, .025, .025], [m * .42, 1.08, 1.10, .02, .02], [m * .50, .92, 1.30, .015, .015]], ln, C.dark); for (const [x, y, z] of [[.34, 1.06, .96], [.42, 1.08, 1.10], [.47, 1.01, 1.21], [.50, .92, 1.30]]) M.ball(id, [m * x, y, z], [.075, .075, .05], fine ? 7 : 4, 2, C.feather, {ink: .6}); });
       M.loft(S.tail, [[0, .54, -.56, .13, .11], [0, .58, -.78, .085, .075], [0, .68, -.96, .055, .05], [0, .72, -1.04, .05, .045]], ln, C.leg);
       for (const a of [-1.1, -.55, 0, .55, 1.1]) M.loft(S.tip, [[0, .72, -1.02, .05, .02], [Math.sin(a) * .18, .72 + Math.cos(a) * .18, -1.12, .08, .018], [Math.sin(a) * .32, .72 + Math.cos(a) * .32, -1.16, .008, .008]], fine ? 6 : 4, C.feather, {paint: (p, i) => i > 1 ? C.dark : C.shine});
@@ -143,7 +143,7 @@
       const C = this.coat, n = fine ? 14 : 8, ln = fine ? 7 : 4;
       M.loft(S.body, [[0, .90, -.66, .36, .28], [0, .96, -.32, .54, .40], [0, 1.00, .08, .58, .42], [0, .98, .44, .46, .34], [0, .94, .68, .30, .24], [0, .90, .78, .12, .10]], n, C.shell, {paint: p => p[1] < .80 ? C.belly : p[1] > 1.26 ? C.shine : C.shell});
       for (const m of [1, -1]) for (const [x, y, z, h] of [[.28, 1.30, -.40, .22], [.32, 1.34, -.02, .26], [.26, 1.24, .34, .18]]) M.loft(S.body, [[m * x, y - .06, z, .085, .085], [m * (x + .10), y + h, z - .12, .006, .006]], fine ? 6 : 4, C.dark);
-      for (const m of [1, -1]) { M.loft(S.body, [[m * .18, 1.14, .62, .06, .06], [m * .24, 1.34, .74, .05, .05]], 5, C.shell); M.ball(S.body, [m * .25, 1.40, .76], [.11, .11, .10], fine ? 9 : 5, fine ? 5 : 2, C.eye, {ink: .7}); M.ball(S.body, [m * .255, 1.40, .855], [.03, .08, .018], 5, 2, C.pupil, {ink: 0}); }
+      for (const m of [1, -1]) { M.loft(S.body, [[m * .18, 1.14, .62, .06, .06], [m * .24, 1.34, .74, .05, .05]], 5, C.shell); M.ball(S.body, [m * .25, 1.40, .76], [.075, .075, .07], fine ? 9 : 5, fine ? 5 : 2, C.eye, {ink: .7}); M.ball(S.body, [m * .255, 1.40, .855], [.03, .08, .018], 5, 2, C.pupil, {ink: 0}); }
       S.tents.forEach((id, k) => { const x = (k - 2) * .11, long = .55 - Math.abs(k - 2) * .06; M.loft(id, [[x, .84, .68, .06, .06], [x * 1.3, .68, .84, .048, .048], [x * 1.6, .84 - long, .90, .03, .03], [x * 1.9, .80 - long, 1.02, .012, .012]], ln, C.tent); });
       M.loft(S.tail, [[0, .88, -.58, .34, .24], [0, .82, -.86, .30, .20], [0, .72, -1.10, .23, .15], [0, .62, -1.32, .16, .10]], n, C.shell, {paint: (p, i) => i % 2 ? C.dark : C.shell});
       for (const a of [-.9, 0, .9]) M.loft(S.fan, [[0, .62, -1.28, .10, .05], [Math.sin(a) * .22, .58, -1.28 - Math.cos(a) * .28, .17, .035], [Math.sin(a) * .36, .54, -1.28 - Math.cos(a) * .52, .02, .01]], fine ? 7 : 4, C.shine, {paint: (p, i) => i > 1 ? C.tip : C.shine});
@@ -168,7 +168,7 @@
   const XORN = {
     sprawl: true,
     gait: {cycle: .7, duty: .66, lift: .11},
-    coat: {rock: '#7a6a9a', light: '#a992c8', dark: '#3c3256', mouth: '#3a0e1c', tooth: '#fff0c8', eye: '#ffd83a', pupil: '#201428', claw: '#e8d8a8', gem: '#5ce8e0'},
+    coat: {rock: '#7a6a9a', light: '#a992c8', dark: '#3c3256', mouth: '#3a0e1c', tooth: '#fff0c8', eye: '#d8a830', pupil: '#201428', claw: '#e8d8a8', gem: '#5ce8e0'},
     bones(S) {
       const body = S.bone('cuerpo', [0, .78, 0]), lids = [0, 1, 2].map(k => { const a = PI / 3 + k * TAU / 3; return S.bone('mandibula_' + k, [sin(a) * .20, 1.20, cos(a) * .20], body); }), arms = [0, 1, 2].map(k => { const a = PI / 3 + k * TAU / 3, s = sin(a), c = cos(a), u = S.bone('brazo_' + k, [s * .40, .90, c * .40], body), f = S.bone('mano_' + k, [s * .80, .76, c * .80], u); return {a, u, f}; }), legs = [];
       [0, 1, 2].forEach(k => { const a = k * TAU / 3 + PI, s = sin(a), c = cos(a); legs.push(leg(S, body, 'pata_' + k, s > .1 ? 1 : s < -.1 ? -1 : 0, [s * .28, .44, c * .28], [s * .58, .02, c * .58], .30, .34, k / 3)); });
@@ -180,7 +180,7 @@
       spin([[.34, .06], [.38, .34], [.58, .48], [.86, .52], [1.08, .44], [1.20, .32]], C.rock, (i, j) => i > 3 ? C.light : (i + j * 2) % 5 === 0 ? C.dark : C.rock);
       spin([[1.20, .32], [1.14, .22], [1.02, .02]], C.mouth);
       S.lids.forEach((id, k) => { const a = PI / 3 + k * TAU / 3, s = sin(a), c = cos(a); M.loft(id, [[s * .26, 1.18, c * .26, .20, .06], [s * .17, 1.34, c * .17, .13, .045], [s * .07, 1.42, c * .07, .02, .015]], fine ? 7 : 4, C.light); for (const o of fine ? [-.07, .07] : [0]) M.loft(id, [[s * .15 + c * o, 1.30, c * .15 - s * o, .03, .03], [s * .04 + c * o, 1.22, c * .04 - s * o, .004, .004]], 3, C.tooth, {ink: .5}); });
-      for (let k = 0; k < 3; k++) { const a = k * TAU / 3, s = sin(a), c = cos(a); M.ball(S.body, [s * .47, .98, c * .47], [.13, .12, .13], fine ? 10 : 6, fine ? 5 : 3, C.eye, {ink: .7}); M.ball(S.body, [s * .595, .98, c * .595], [.035, .07, .035], 5, 2, C.pupil, {ink: 0}); if (fine) M.loft(S.body, [[s * .45 - c * .17, 1.08, c * .45 + s * .17, .045, .035], [s * .56, 1.15, c * .56, .06, .045], [s * .45 + c * .17, 1.12, c * .45 - s * .17, .02, .02]], fine ? 5 : 3, C.dark); }
+      for (let k = 0; k < 3; k++) { const a = k * TAU / 3, s = sin(a), c = cos(a); M.ball(S.body, [s * .47, .98, c * .47], [.092, .085, .092], fine ? 10 : 6, fine ? 5 : 3, C.eye, {ink: .7}); M.ball(S.body, [s * .595, .98, c * .595], [.035, .07, .035], 5, 2, C.pupil, {ink: 0}); if (fine) M.loft(S.body, [[s * .45 - c * .17, 1.08, c * .45 + s * .17, .045, .035], [s * .56, 1.15, c * .56, .06, .045], [s * .45 + c * .17, 1.12, c * .45 - s * .17, .02, .02]], fine ? 5 : 3, C.dark); }
       if (fine) for (const [x, y, z] of [[.30, .60, .38], [-.44, .74, .12], [.10, .56, -.47]]) M.loft(S.body, [[x, y, z, .06, .06], [x * 1.25, y + .12, z * 1.25, .004, .004]], 5, C.gem);
       for (const A of S.arms) { const s = sin(A.a), c = cos(A.a); M.loft(A.u, [[s * .36, .90, c * .36, .13, .13], [s * .62, .98, c * .62, .10, .10], [s * .82, .76, c * .82, .085, .085]], ln, C.rock); M.loft(A.f, [[s * .80, .78, c * .80, .09, .09], [s * .92, .56, c * .92, .13, .12], [s * .96, .46, c * .96, .10, .09]], ln, C.light); for (const o of fine ? [-.08, 0, .08] : [0]) M.loft(A.f, [[s * .96 + c * o, .48, c * .96 - s * o, .035, .035], [s * 1.06 + c * o * 1.5, .34, c * 1.06 - s * o * 1.5, .004, .004]], 3, C.claw, {ink: .4}); }
       for (const L of S.legs) limb(M, L, ln, .14, C.rock, C.dark, C.light);
@@ -236,7 +236,7 @@
   const stock = new Map();
   function models(D) {
     if (stock.has(D)) return stock.get(D);
-    const S = B.skeleton(), P = D.bones(S), build = fine => { const M = B.builder(); D.mesh(M, P, fine); const m = M.done(); m.cache = {}; return m; };
+    const S = B.skeleton(), P = D.bones(S), build = fine => { const M = B.builder({sober: true}); D.mesh(M, P, fine); const m = M.done(); m.cache = {}; return m; };
     const out = {...S, P, models: [build(true), build(false)]}; stock.set(D, out); return out;
   }
 

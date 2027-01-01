@@ -15,9 +15,10 @@
   function luck(text) { let h = 2166136261; for (const c of String(text)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return () => { h = Math.imul(h ^ h >>> 15, h | 1); h ^= h + Math.imul(h ^ h >>> 7, h | 61); return ((h ^ h >>> 14) >>> 0) / 4294967296; }; }
 
   /* ---- constructor de mallas de pocos triángulos. Cada vértice trae color, cuánto contorno lleva y a qué hueso sigue. */
-  function builder() {
+  // sobrio: los mismos colores con menos saturación y algo más oscuros, para que no se vea de caricatura.
+  function builder({sober = false} = {}) {
     const P = [], C = [], K = [], B = [], B2 = [], W2 = [], I = [];
-    const color = new Map(), rgb = hex => { let c = color.get(hex); if (!c) color.set(hex, c = new THREE.Color(hex)); return c; };
+    const color = new Map(), rgb = hex => { let c = color.get(hex); if (!c) { color.set(hex, c = new THREE.Color(hex)); if (sober) { const h = {}; c.getHSL(h); c.setHSL(h.h, h.s * .55, h.l * (h.l > .7 ? .82 : .9)); } } return c; };
     const vert = (p, hex, bone, ink) => { const c = rgb(hex); P.push(p[0], p[1], p[2]); C.push(c.r, c.g, c.b); K.push(ink); const two = Array.isArray(bone); B.push(two ? bone[0] : bone); B2.push(two ? bone[1] : 0); W2.push(two ? bone[2] : 0); return P.length / 3 - 1; };
     const tri = (a, b, c) => I.push(a, b, c);
     /* Un tubo que sigue una línea: rings = [[x, y, z, ancho, alto, color?]]. sides: lados del corte. Las puntas se cierran. */

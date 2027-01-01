@@ -31,7 +31,7 @@
       legs.push({m, i, ids: [a, b, c], hip: hip.clone(), foot: foot.clone(), knee: J.knee, ankle: J.ankle});
     });
     const build = fine => {
-      const M = B.builder(), n = fine ? 10 : 6, ln = fine ? 6 : 3;
+      const M = B.builder({sober: D === HUNTER}), n = fine ? 10 : 6, ln = fine ? 6 : 3;
       // cabeza y pecho
       M.loft(torax, [[0, .58, -.24, .14, .11], [0, .62, -.08, .30, .20], [0, .64, .14, .34, .23], [0, .65, .34, .27, .22], [0, .64, .50, .20, .17], [0, .62, .58, .10, .09]], n, D.skin, {paint: p => p[1] > .78 && abs(p[0]) < .10 ? D.dark : D.skin});
       // panza: grande, alta y con galones
@@ -41,7 +41,7 @@
       fangs.forEach((id, k) => { const m = k ? -1 : 1; M.loft(id, [[m * .11, .64, .46, .10, .10], [m * .12, .58, .60, .095, .095], [m * .11, .45, .66, .06, .06]], ln, D.dark); M.loft(id, [[m * .11, .46, .66, .038, .038], [m * .09, .34, .67, .022, .022], [m * .05, .27, .62, .004, .004]], fine ? 5 : 3, D.fang, {ink: .5}); });
       palps.forEach((id, k) => { const m = k ? -1 : 1; M.loft(id, [[m * .19, .58, .46, .055, .055], [m * .30, .60, .66, .06, .06], [m * .30, .44, .80, .05, .05], [m * .27, .32, .84, .018, .018]], ln, D.leg, {paint: (p, i) => i === 2 ? D.band : D.leg}); });
       // ocho ojos: dos grandes al frente y seis chicos alrededor
-      for (const m of [1, -1]) for (const [x, y, z, s] of [D.huge ? [.095, .77, .52, .095] : [.07, .745, .525, .058], [.17, .735, .475, .036], [.075, .825, .455, .032], [.19, .80, .40, .028]]) { if (!fine && s < .04) continue; M.ball(torax, [m * x, y, z], [s, s, s], fine ? 7 : 4, fine ? 4 : 2, D.eye, {ink: .6}); if (fine && s > .04) M.ball(torax, [m * x - .018, y + .022, z + s * .86], [.014, .014, .012], 4, 2, '#fff2d8', {ink: 0}); }
+      for (const m of [1, -1]) for (const [x, y, z, s] of [D.huge ? [.085, .765, .52, .072] : [.07, .745, .525, .058], [.17, .735, .475, .036], [.075, .825, .455, .032], [.19, .80, .40, .028]]) { if (!fine && s < .04) continue; M.ball(torax, [m * x, y, z], [s, s, s], fine ? 7 : 4, fine ? 4 : 2, D.eye, {ink: .6}); if (fine && s > .04) M.ball(torax, [m * x - .018, y + .022, z + s * .86], [.014, .014, .012], 4, 2, '#fff2d8', {ink: 0}); }
       for (const L of legs) {
         const h = L.hip, k = L.knee, a = L.ankle, f = L.foot, at = (p, q, t, w, c) => [mix(p.x, q.x, t), mix(p.y, q.y, t), mix(p.z, q.z, t), w, w, c], lg = D.leg, bd = D.band, [i0, i1, i2] = L.ids;
         M.loft(i0, [at(h, k, 0, .085), at(h, k, .18, .11), at(h, k, .55, .072), at(h, k, .88, .070), at(h, k, 1.03, .082)], ln, lg, {paint: (p, i) => i >= 3 ? bd : lg});

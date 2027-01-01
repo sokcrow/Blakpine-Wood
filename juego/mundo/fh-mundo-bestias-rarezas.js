@@ -16,7 +16,7 @@
     const S = B.skeleton(), parts = D.bones(S);
     const tents = (D.tents ? D.tents(parts) : []).map((T, i) => { const at = S.rest[T.parent], pts = B.curve(...T.shape(0, {}, 0), T.len).map(p => p.add(V(...at))), ids = []; for (let k = 0; k < T.len.length; k++) ids.push(S.bone(`tentaculo_${i}_${k}`, pts[k].toArray(), k ? ids[k - 1] : T.parent)); return {...T, i, pts, ids}; });
     const build = fine => {
-      const M = B.builder(); D.mesh(M, parts, fine);
+      const M = B.builder({sober: true}); D.mesh(M, parts, fine);
       for (const T of tents) { const N = T.len.length; M.loft(i => i === 0 ? [T.parent, T.ids[0], .5] : i < N ? [T.ids[i - 1], T.ids[i], .5] : T.ids[N - 1], T.pts.map((p, i) => { const rr = i === N ? T.thin : mix(T.thick, T.thin * 2, i / (N - 1)); return [p.x, p.y, p.z, rr, rr]; }), fine ? 6 : 3, T.color, {paint: (p, i) => i >= N - 1 ? T.tip : i % 2 ? T.band : T.color}); if (T.ball) { const e = T.pts[N]; M.ball(T.ids[N - 1], [e.x, e.y, e.z], [T.ball, T.ball, T.ball], fine ? 6 : 4, fine ? 3 : 2, T.tip); } }
       const m = M.done(); m.cache = {}; return m;
     };
@@ -46,7 +46,7 @@
   // Mezcla los cuatro puntos de una pose con los de otra.
   const blend = (pts, to, k) => { if (k) pts.forEach((p, i) => p.lerp(V(...to[i]), clamp(k))); return pts; };
   const tent = (parent, len, thick, thin, color, band, tip, a, shape, extra = {}) => ({parent, len, thick, thin, color, band, tip, side: V(cos(a), 0, -sin(a)), shape, ...extra});
-  const eye = (M, bone, [x, y, z], r, fine, white = '#fff4d0', pupil = '#1c1008') => { M.ball(bone, [x, y, z], [r, r * 1.05, r * .85], fine ? 10 : 6, fine ? 5 : 3, white, {ink: .7}); M.ball(bone, [x, y, z + r * .84], [r * .32, r * .56, r * .18], 5, 2, pupil, {ink: 0}); };
+  const eye = (M, bone, [x, y, z], radius, fine, white = '#fff4d0', pupil = '#1c1008') => { const r = radius * .65; z += (radius - r) * .6; M.ball(bone, [x, y, z], [r, r * 1.05, r * .85], fine ? 10 : 6, fine ? 5 : 3, white, {ink: .7}); M.ball(bone, [x, y, z + r * .84], [r * .32, r * .56, r * .18], 5, 2, pupil, {ink: 0}); };
   const fang = (M, bone, from, to, w, sides, color = '#fff0c8') => M.loft(bone, [[...from, w, w], [...to, .004, .004]], sides, color, {ink: .5});
 
   /* ---- Manto oscuro (Pequeño): una campana con un ojo y faldón de tentáculos. Flota; posado cuelga del techo. */

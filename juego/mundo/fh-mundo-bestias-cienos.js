@@ -38,10 +38,10 @@
     const key = name + fine; if (things.has(key)) return things.get(key);
     const M = B.builder(), n = fine ? 7 : 4, bone = '#e8dcc0', iron = '#8d97a3', gold = '#f0bc3c', wood = '#6b4226', L = (rings, hex, o) => M.loft(0, rings, n, hex, o);
     const femur = (a, b) => { L([[...a, .045, .045], [...b, .045, .045]], bone); for (const p of [a, b]) M.ball(0, p, [.08, .08, .08], n, fine ? 4 : 2, bone); };
-    if (name === 'ojo') { M.ball(0, [0, 0, 0], [.105, .115, .095], fine ? 10 : 7, fine ? 6 : 4, '#fff6d8'); M.ball(0, [0, .005, .085], [.035, .062, .02], 5, 2, '#1c1008'); }
+    if (name === 'ojo') { M.ball(0, [0, 0, 0], [.072, .078, .066], fine ? 10 : 7, fine ? 6 : 4, '#cbbf9c'); M.ball(0, [0, .004, .06], [.024, .044, .014], 5, 2, '#1c1008'); }
     if (name === 'boca') { M.ball(0, [0, 0, 0], [.14, .085, .055], fine ? 10 : 7, 3, '#3a0d18'); for (const y of [-1, 1]) for (let i = -2; i <= 2; i += fine ? 1 : 2) M.loft(0, [[i * .048, y * (.065 - abs(i) * .008), .045, .022, .018], [i * .048, y * .008, .07, .002, .002]], 3, '#fff0d0', {ink: .4}); }
     if (name === 'nucleo') { M.ball(0, [0, 0, 0], [.11, .075, .11], 7, 3, '#c0561a'); M.ball(0, [.02, .05, .02], [.05, .04, .05], 5, 2, '#ffb43c'); }
-    if (name === 'ascua') { M.ball(0, [0, 0, 0], [.125, .095, .08], fine ? 10 : 7, 4, '#ff4fd2'); M.ball(0, [0, -.005, .07], [.028, .062, .022], 5, 2, '#fff0ff'); }
+    if (name === 'ascua') { M.ball(0, [0, 0, 0], [.08, .06, .052], fine ? 10 : 7, 4, '#b0408e'); M.ball(0, [0, -.004, .046], [.018, .04, .014], 5, 2, '#fff0ff'); }
     if (name === 'burbuja') { M.ball(0, [0, 0, 0], [.13, .11, .13], 8, 4, '#3a2a52'); M.ball(0, [-.04, .07, .05], [.035, .03, .035], 4, 2, '#b892ea'); }
     if (name === 'calavera') { M.ball(0, [0, .04, 0], [.17, .17, .19], fine ? 10 : 6, fine ? 6 : 3, bone); L([[0, -.08, .05, .10, .07], [0, -.13, .12, .08, .05]], bone); for (const x of [-.065, .065]) M.ball(0, [x, .03, .165], [.048, .052, .035], n, fine ? 3 : 2, '#1d1712'); M.ball(0, [0, -.04, .185], [.02, .028, .02], 4, 2, '#1d1712'); }
     if (name === 'hueso') femur([-.25, -.08, 0], [.25, .08, 0]);
@@ -134,10 +134,10 @@
   const domes = new Map();
   // Cada cieno: sus tres tonos, cuánto más grande es, qué tan alto se para y qué lleva encima.
   const GRAY = {name: 'gris', rock: '#7d8288', dark: '#4d535c', wet: '#c3ccd4', grow: 1, tall: 1, rust: true};
-  const OCHRE = {name: 'ocre', rock: '#e0a21e', dark: '#9c5a10', wet: '#ffe27a', grow: 1.6, tall: 1.15, scraps: [['ojo', -.17, .36, .52, 0, -.2, 0], ['ojo', .19, .40, .50, 0, .2, 0], ['nucleo', -.34, .40, -.10, 0, 0, 0], ['nucleo', .30, .42, -.24, 0, 0, 0], ['nucleo', .02, .49, .02, 0, 0, 0], ['hueso', -.12, .42, -.42, .3, .8, .2]]};
+  const OCHRE = {name: 'ocre', rock: '#a8822e', dark: '#664414', wet: '#d6bc72', grow: 1.6, tall: 1.15, scraps: [['ojo', -.17, .36, .52, 0, -.2, 0], ['ojo', .19, .40, .50, 0, .2, 0], ['nucleo', -.34, .40, -.10, 0, 0, 0], ['nucleo', .30, .42, -.24, 0, 0, 0], ['nucleo', .02, .49, .02, 0, 0, 0], ['hueso', -.12, .42, -.42, .3, .8, .2]]};
   const PUDDING = {name: 'negro', rock: '#1d1826', dark: '#0b090f', wet: '#7b4fb0', grow: 1.75, tall: 1.4, scraps: [['ascua', -.19, .37, .58, -.2, -.2, -.35], ['ascua', .19, .37, .58, -.2, .2, .35], ['ascua', .02, .50, .34, -.5, 0, 0], ['burbuja', -.36, .38, -.14, 0, 0, 0], ['burbuja', .28, .44, -.20, 0, 0, 0], ['burbuja', -.05, .48, -.20, 0, 0, 0], ['calavera', .20, .40, .10, -.3, .4, .3]]};
   // Farfullador: una masa de carne llena de ojos y bocas que no paran. Mediano según el SRD 5.1.
-  const MOUTHER = {name: 'boca', rock: '#c9707a', dark: '#7a3348', wet: '#f4b0a4', grow: 1, tall: 1.75, bit: 1.5, scraps: [['ojo', -.22, .36, .50, 0, -.3, 0], ['boca', .14, .22, .66, 0, .15, .2], ['ojo', .34, .42, .34, 0, .7, 0], ['ojo', .06, .50, .24, -.5, 0, 0], ['boca', -.30, .42, .18, -.5, -.7, -.3], ['boca', .42, .32, -.10, -.3, 1.5, .2], ['ojo', -.44, .34, -.14, 0, -1.5, 0], ['boca', .02, .46, -.34, -.8, 3.1, 0], ['ojo', -.14, .52, -.06, -1.2, 0, 0], ['ojo', .20, .40, -.44, 0, 2.6, 0], ['boca', -.38, .22, .40, 0, -.8, .4]]};
+  const MOUTHER = {name: 'boca', rock: '#8e6064', dark: '#502a36', wet: '#bc928c', grow: 1, tall: 1.75, bit: 1.05, scraps: [['ojo', -.22, .36, .50, 0, -.3, 0], ['boca', .14, .22, .66, 0, .15, .2], ['ojo', .34, .42, .34, 0, .7, 0], ['ojo', .06, .50, .24, -.5, 0, 0], ['boca', -.30, .42, .18, -.5, -.7, -.3], ['boca', .42, .32, -.10, -.3, 1.5, .2], ['ojo', -.44, .34, -.14, 0, -1.5, 0], ['boca', .02, .46, -.34, -.8, 3.1, 0], ['ojo', -.14, .52, -.06, -1.2, 0, 0], ['ojo', .20, .40, -.44, 0, 2.6, 0], ['boca', -.38, .22, .40, 0, -.8, .4]]};
   function dome(n, rings, D = GRAY) {
     const key = D.name + n + ':' + rings; if (domes.has(key)) return domes.get(key);
     const P = [], K = [], I = [], C = [], rock = new THREE.Color(D.rock), dark = new THREE.Color(D.dark), wet = new THREE.Color(D.wet), c = new THREE.Color();

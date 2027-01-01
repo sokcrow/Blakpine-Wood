@@ -87,9 +87,9 @@
     const wings = [1, -1].flatMap(m => [0, 1].map(k => ({m, k, id: S.bone(`ala_${m > 0 ? 'i' : 'd'}${k + 1}`, [m * .10, .43 - k * .05, .02 - k * .10], body)})));
     const legs = []; [.08, -.02, -.12].forEach((z, i) => { for (const m of [1, -1]) legs.push({m, i, id: S.bone(`pata_${m > 0 ? 'i' : 'd'}${i + 1}`, [m * .09, .24, z], body)}); });
     const build = fine => {
-      const M = B.builder(), n = fine ? 10 : 6;
+      const M = B.builder({sober: true}), n = fine ? 10 : 6;
       M.loft(body, [[0, .33, -.24, .03, .03], [0, .33, -.18, .10, .10], [0, .34, -.05, .17, .17], [0, .35, .08, .15, .15], [0, .36, .17, .09, .09]], n, T.fur, {paint: p => p[1] < .27 ? T.belly : p[1] > .45 ? T.dark : T.fur});
-      for (const m of [1, -1]) { M.ball(body, [m * .085, .42, .15], [.075, .075, .065], fine ? 10 : 5, fine ? 5 : 2, T.eye, {ink: .7}); M.ball(body, [m * .095, .42, .212], [.028, .036, .012], 5, 2, T.pupil, {ink: 0}); }
+      for (const m of [1, -1]) { M.ball(body, [m * .085, .42, .15], [.046, .046, .04], fine ? 10 : 5, fine ? 5 : 2, T.eye, {ink: .7}); M.ball(body, [m * .095, .42, .212], [.028, .036, .012], 5, 2, T.pupil, {ink: 0}); }
       M.loft(beak, [[0, .33, .15, .05, .05], [0, .30, .27, .022, .022], [0, .24, .44, .004, .004]], fine ? 7 : 4, T.beak, {paint: (p, i) => i ? T.beak : T.dark});
       for (const W of wings) {
         const {m, k, id} = W, long = k ? .72 : 1, y = .43 - k * .05, z = .02 - k * .10;
