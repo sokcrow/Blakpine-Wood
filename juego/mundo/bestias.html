@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,"><title>Lumen · Criaturas de cueva</title>
+<style>
+body{margin:0;background:#1b2026;color:#f6eddb;font:16px system-ui;overflow:hidden}
+canvas{display:block;touch-action:none;cursor:grab}
+header,footer{position:fixed;left:0;right:0;text-align:center}header{top:3%;pointer-events:none}footer{bottom:3%}
+h1{margin:4px;font:28px Georgia}p{color:#c3cbd6;font-size:13px;margin:6px}
+button{border:1px solid #ffffff42;color:inherit;background:#252c35;border-radius:24px;padding:10px 14px;margin:3px;font:inherit;cursor:pointer}
+button[aria-pressed=true]{background:#efc38c;color:#1b2026}
+@media(max-height:480px){header{display:none}button{padding:5px 10px}}
+</style>
+<header><h1 id="name"></h1></header>
+<footer><div id="kinds"></div><div id="acts"></div><p id="info"></p></footer>
+<script src="../assets/vendor/three.min.js"></script>
+<script src="../core/fh-soft-renderer.js"></script>
+<script src="fh-mundo-bestias-cuerpo.js"></script>
+<script src="fh-mundo-bestias-aranas.js"></script>
+<script src="fh-mundo-bestias-cienos.js"></script>
+<script>
+const Q=new URLSearchParams(location.search),Bestias=FHMundoBestiasCuerpo,scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(30,1,.1,100);
+const renderer=FHSoftRenderer.create(THREE,{antialias:true,preserveDrawingBuffer:true},{force:Q.has('simple')});
+renderer.outputEncoding=THREE.sRGBEncoding;renderer.setPixelRatio(Math.min(2,devicePixelRatio));renderer.setClearColor(0x2b333c);document.body.prepend(renderer.domElement);
+const ground=new THREE.GridHelper(36,36,0x66727e,0x3d4751);scene.add(ground);
+// una persona de 1.75 m para comparar tamaños
+const person=new THREE.Group(),grey=new THREE.MeshBasicMaterial({color:0x8a93a0});
+const part=(w,h,d,y,x=0)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),grey);m.position.set(x,y,0);person.add(m);};
+part(.16,.82,.18,.41,-.11);part(.16,.82,.18,.41,.11);part(.46,.62,.24,1.13);part(.26,.27,.26,1.60);scene.add(person);
+let rig=null,walking=false,yaw=0,dist=0,angle=.75,clock=new THREE.Clock();
+const cam={r:10,h:1.1};
+function choose(kind){rig&&rig.dispose();rig=Bestias.create({kind,seed:'muestra',flat:!!renderer.isSoftRenderer});scene.add(rig.node);const d=Bestias.def(kind);document.querySelector('#name').textContent=d.name;cam.h=d.height*.42;person.position.set(-(d.radius+.9),0,0);
+ document.querySelector('#info').textContent=rig.parts.tris[0]+' triángulos de cerca · '+rig.parts.tris[1]+' de lejos'+(renderer.isSoftRenderer?' · Vista sencilla':'');press('#kinds',kind);}
+const press=(row,id)=>document.querySelectorAll(row+' button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.id===id));
+const button=(row,id,label,fn)=>{const b=document.createElement('button');b.textContent=label;b.dataset.id=id;b.onclick=fn;document.querySelector(row).append(b);};
+for(const k of Bestias.kinds())button('#kinds',k,Bestias.def(k).name,()=>choose(k));
+for(const [id,label] of [['quieto','Quieto'],['caminar','Caminar'],['atacar','Atacar'],['golpe','Recibir golpe'],['caer','Caer']])button('#acts',id,label,()=>{if(id==='quieto'||id==='caminar'){walking=id==='caminar';rig.play('levantar');}else{if(rig.down)rig.play('levantar');walking=false;rig.play(id);}press('#acts',id);});
+const canvas=renderer.domElement;canvas.onpointerdown=e=>canvas.setPointerCapture(e.pointerId);canvas.onpointermove=e=>{if(canvas.hasPointerCapture(e.pointerId))angle-=e.movementX*.012;};
+onresize=()=>{renderer.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();};onresize();
+choose(Bestias.kinds().includes(Q.get('k'))?Q.get('k'):'giant-spider');press('#acts','quieto');
+function advance(dt){const v=walking?(rig.kind==='gelatinous-cube'?.75:1.5):0;dist+=v*dt;rig.step(dt,{x:0,z:dist,yaw:0,far:0});}
+// La cámara sigue al cuerpo, que camina hacia +z.
+function draw(){const r=Math.max(cam.r,cam.r*.75/camera.aspect);camera.position.set(r*Math.sin(angle),cam.h+r*.28,dist+r*Math.cos(angle));camera.lookAt(0,cam.h,dist);ground.position.z=Math.floor(dist);person.position.z=dist;renderer.render(scene,camera);}
+if(!Q.has('lamina'))(function frame(){advance(Math.min(.05,clock.getDelta()));draw();requestAnimationFrame(frame);})();
+</script></html>
