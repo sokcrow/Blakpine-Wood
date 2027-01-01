@@ -2,7 +2,7 @@
 // Cuerpos de las criaturas de cueva: tamaño real, nada bajo el piso en ningún gesto, patas sin doblarse al revés y versión de lejos más ligera.
 // node tools/bestias-test.cjs
 const a = require('node:assert/strict'), path = require('node:path'), M = n => require(path.resolve(__dirname, '../juego/mundo/fh-mundo-bestias-' + n + '.js'));
-const B = M('cuerpo'); M('aranas'); M('cienos'); M('cuadrupedos'); M('voladores'); M('hongos'); M('tentaculos'); M('insectos'); M('enjambres'); const THREE = require('../juego/assets/vendor/three.min.js');
+const B = M('cuerpo'); M('aranas'); M('cienos'); M('cuadrupedos'); M('voladores'); M('hongos'); M('tentaculos'); M('insectos'); M('enjambres'); M('rarezas'); const THREE = require('../juego/assets/vendor/three.min.js');
 const report = {};
 // Los puntos de todo lo que se ve, en el mundo. En Vista sencilla la piel ya viene calculada.
 function points(rig) {
@@ -19,11 +19,12 @@ const SIZE = {'giant-spider': [[2.4, 3.05], [1.0, 1.35], [2.2, 3.05]], 'gelatino
   'giant-fire-beetle': [[1.2, 1.6], [.6, 1.1], [1.2, 1.8]], 'giant-centipede': [[.7, 1.1], [.3, .7], [1.7, 2.4]], 'giant-crab': [[1.6, 2.4], [.8, 1.3], [1.3, 2.2]],
   stirge: [[.8, 1.4], [.25, .7], [.6, 1.0]], 'swarm-of-rats': [[1.0, 1.9], [.18, .45], [1.0, 1.9]], 'swarm-of-bats': [[1.0, 1.9], [.5, 1.7], [1.0, 1.9]],
   'ochre-jelly': [[2.0, 3.0], [.8, 1.3], [2.0, 3.0]], 'black-pudding': [[2.1, 3.2], [1.1, 1.6], [2.1, 3.2]],
-  'gibbering-mouther': [[1.2, 1.9], [.8, 1.25], [1.2, 1.9]], 'rust-monster': [[1.1, 1.6], [.9, 1.4], [2.2, 2.9]], chuul: [[2.4, 3.1], [1.4, 1.9], [2.8, 3.7]], xorn: [[1.6, 2.3], [1.25, 1.65], [1.2, 2.0]]};
+  'gibbering-mouther': [[1.2, 1.9], [.8, 1.25], [1.2, 1.9]], 'rust-monster': [[1.1, 1.6], [.9, 1.4], [2.2, 2.9]], chuul: [[2.4, 3.1], [1.4, 1.9], [2.8, 3.7]], xorn: [[1.6, 2.3], [1.25, 1.65], [1.2, 2.0]],
+  darkmantle: [[.8, 1.5], [.5, 1.1], [.8, 1.5]], grick: [[.8, 1.6], [.8, 1.4], [2.0, 3.0]], mimic: [[1.1, 1.9], [.9, 1.5], [.9, 1.6]], roper: [[2.2, 3.4], [2.5, 2.75], [1.6, 3.0]], cloaker: [[2.6, 3.6], [.4, 1.6], [2.4, 3.4]]};
 for (const kind of B.kinds()) {
   const R = report[kind] = {}; const make = () => B.create({kind, seed: 'prueba', flat: true});
   const rig = make(); let z = 0, x = 0;
-  const run = (secs, s = {}, check) => { for (let t = 0; t < secs; t += 1 / 30) { z += (s.v || 0) / 30; rig.step(1 / 30, {x, z, yaw: 0, far: s.far || 0, techo: s.techo}); check?.(t); } };
+  const run = (secs, s = {}, check) => { for (let t = 0; t < secs; t += 1 / 30) { z += (s.v || 0) / 30; rig.step(1 / 30, {x, z, yaw: 0, far: s.far || 0, techo: s.techo, posado: s.posado}); check?.(t); } };
   run(1); const stand = box(points(rig)); R.mide = stand.size.map(v => +v.toFixed(2));
   SIZE[kind].forEach(([lo, hi], k) => a.ok(stand.size[k] >= lo && stand.size[k] <= hi, `${kind} mide ${R.mide}`));
   let low = 0; const floor = name => () => { const y = box(points(rig)).lo[1]; low = Math.min(low, y); a.ok(y > -.03, `${kind} ${name}: se hunde ${y.toFixed(3)}`); };
@@ -46,6 +47,8 @@ for (const kind of B.kinds()) {
   else a.ok(fallen.hi[1] < stand.hi[1] * .85, kind + ' no cae: ' + fallen.hi[1] + ' de ' + stand.hi[1]);
   a.ok(fallen.lo[1] < .06, kind + ' caído flota ' + fallen.lo[1]);
   rig.play('levantar'); run(2, {}, floor('levantar')); a.ok(box(points(rig)).hi[1] > stand.hi[1] * .9, 'no se levanta');
+  // haciéndose pasar por otra cosa (colgado, cofre, piedra, tela): tampoco se hunde
+  if (/darkmantle|mimic|roper|cloaker/.test(kind)) { run(2, {posado: true, techo: 2.8}, floor('posado')); const p = box(points(rig)); R.posado = p.size.map(v => +v.toFixed(2)); if (kind === 'darkmantle') a.ok(p.hi[1] > 2.6 && p.hi[1] < 2.82, 'no cuelga del techo: ' + p.hi[1]); run(1); }
   // de lejos pesa menos
   run(.3, {far: 30}); a.equal(rig.lod, 1); const [near, far] = rig.parts.tris; R.triangulos = [near, far]; a.ok(near < 6000 && far < near * .6, kind + " pesado: " + near + ' / ' + far);
   if (kind === 'gelatinous-cube') { run(1, {techo: 2.8}); const h = box(points(rig)).hi[1]; a.ok(h < 2.8, 'no pasa bajo el techo: ' + h); R.bajo_techo_2_8 = +h.toFixed(2); }
