@@ -22,7 +22,14 @@
   // Un lugar por su nombre: los escritos a mano, o una villa generada, que se arma de su receta.
   const mapOf = id => Object.hasOwn(MAPS, id) ? MAPS[id]() : Aldea?.from(id) || null, HAMLETS = 'lumen.villas', hamlets = () => { try { const v = JSON.parse(root.localStorage.getItem(HAMLETS) || '[]'); return Array.isArray(v) ? v.filter(k => Aldea?.read(k)).slice(0, 8) : []; } catch { return []; } }, remember = id => { if (Aldea?.read(id)) try { root.localStorage.setItem(HAMLETS, JSON.stringify([id, ...hamlets().filter(k => k !== id)].slice(0, 8))); } catch { /* sin almacén dura lo que la visita */ } }, TREK = 180;
   function chosen() { let id = new URLSearchParams(root.location.search).get('mapa'); try { id ||= root.localStorage.getItem(WHERE); } catch {} return id && mapOf(id) || MAPS.odhar() || root.FHMundoCampo; }
+  const rehearsalPlacement=new WeakMap();
   function visit(id, options = {}) {
+    let rehearsalOptions=null;
+    if(Object(options)===options&&'nativeRehearsalTicket' in options){
+      const t=Object.getOwnPropertyDescriptor(options,'nativeRehearsalTicket'),r=Object.getOwnPropertyDescriptor(options,'road'),old=root.FHMundo;
+      if(!t||!Object.hasOwn(t,'value')||!t.value||!r||!Object.hasOwn(r,'value')||!r.value||r.value.id!==id||['session','atlas','journey','qa','qaSettlementVariant','qaStorage'].some(k=>k in options)||worldTransition||!old?.live||old.worldSession||old.routeContext||old.party||old.room||old.mounted||old.combate?.on)return false;
+      rehearsalOptions=root.FHMundoProceduralRehearsalNative?.takePlacement(id,r.value,t.value);if(!rehearsalOptions)return false;
+    }
     if (Object(options) === options && ('qaSettlementVariant' in options || 'qaStorage' in options || 'qa' in options)) {
       return visitWorld(Object.getOwnPropertyDescriptor(options, 'session')?.value, {qa:options, source:id});
     }
@@ -51,7 +58,8 @@
     note?.replaceChildren();
     hud.replaceChildren(...(note ? [note] : []));
     remember(id);
-    const scene = root.FHMundo = start({map: next, who, worldSession: session, restoreWorld: false});
+    if(rehearsalOptions)rehearsalPlacement.set(next,rehearsalOptions);
+    let scene;try{scene=root.FHMundo=start({map:next,who,worldSession:session,restoreWorld:false});}finally{rehearsalPlacement.delete(next);}
     if (atlas) scene.openAtlas(report);
     else if (report) scene.trato.note(report);
     return scene;
@@ -1142,7 +1150,8 @@
       }
     }
     if (taggedRestore) lockHexLocal(true);
-    const place = L.place(map), view = V.create({THREE, canvas, place, forceSoft}), shop = A.workshop({win: root}), taller = shop; let serial = 0;
+    const rehearsalOptions=rehearsalPlacement.get(map);rehearsalPlacement.delete(map);
+    const place = rehearsalOptions ? L.place(map,rehearsalOptions) : L.place(map), view = V.create({THREE, canvas, place, forceSoft}), shop = A.workshop({win: root}), taller = shop; let serial = 0;
     // Lo que cambió en este lugar, y el cuerpo de quien juega entre pelea y pelea.
     // La escena piloto tiene su propio almacén, sin tocar los datos persistentes del asentamiento.
     const snapshot = routeContext?.snapshot, memory = new Map();
