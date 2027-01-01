@@ -40,3 +40,18 @@ test('interacción frente al jugador, con distancia, desnivel y paredes', () => 
   space.add([F.box(0,0,1,3,3,.2)]);
   assert.ok(!can([0,0,2]) && !can([0,0,2],false));
 });
+
+test('cada oficio se hace con todo el cuerpo: el tronco y la cadera acompañan, y el tronco arranca antes que la mano', () => {
+  for (const k in O.MOVES) {
+    const m = O.MOVES[k], n = 240, R = Array.from({length: n}, (_, i) => m.at(i / n, i / n * m.T, m.tool)), span = f => Math.max(...R.map(f)) - Math.min(...R.map(f));
+    for (const r of R) for (const v of ['lean', 'twist', 'dip', 'side']) assert(Number.isFinite(r[v] || 0), `${k}: ${v}`);
+    assert(span(r => r.lean || 0) + span(r => r.twist || 0) > .03, k + ': el tronco no se mueve');
+    assert(span(r => r.side || 0) > .004, k + ': el peso no cambia de pie');
+    // Tampoco hay brincos del cuerpo entre un cuadro y otro, ni al dar la vuelta.
+    for (let i = m.once ? 1 : 0; i < n; i++) { const a = R[(i + n - 1) % n], b = R[i], t = m.T / n; for (const [v, top] of [['lean', 6.5], ['twist', 7], ['dip', 1.2], ['side', 1]]) assert(Math.abs((b[v] || 0) - (a[v] || 0)) / t < top, `${k}: ${v} brinca en ${(i / n).toFixed(2)}`); }
+  }
+  for (const k of ['cava', 'lena', 'pica', 'forja']) {
+    const m = O.MOVES[k], top = f => { let b = 0, at = 0; for (let i = 0; i < 400; i++) { const v = f(m.at(i / 400, 0, m.tool)); if (v > b || !i) { b = v; at = i / 400; } } return at; };
+    assert(top(r => -r.lean) < top(r => r.p[1]), k + ': el tronco debe bajar antes que las manos');
+  }
+});
