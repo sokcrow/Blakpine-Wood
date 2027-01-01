@@ -27,12 +27,12 @@
     const s = D.SPELLS[id]; if (!s) return null;
     // Alcance: los de área que salen de ti miden su forma; los demás, su alcance.
     const reach = s.cone || (s.ring ? s.ring : s.line || s.reach);
-    return {id, level: s.level, reach, harm: !s.heal, heal: !!s.heal, dice: s.dice, self: !!(s.heal || s.ring), blanco: s.heal ? 'persona' : 'dano', use: FIGHT[id] || ''};
+    return {id, level: s.level, reach, harm: !s.heal, heal: !!s.heal, dice: s.dice, self: !!(s.heal || s.ring), blanco: s.heal ? 'persona' : 'dano', use: FIGHT[id] || s.use || '', ...(s.name && {name: s.name}), ...(s.plus && {plus: s.plus}), ...(s.bonus && {quick: true})};
   }
   // Los conjuros que tiene esta ficha, trucos primero.
   function of(h) {
     const level = D.levelOf(h), slots = D.slotsOf(h.classId, level).length;
-    const own = Object.keys(OWN).filter(k => { const s = OWN[k]; return s.race?.includes(h.speciesId) || s.who.includes(h.classId) && (!s.level || slots >= s.level); });
+    const own = Object.keys(OWN).filter(k => { const s = OWN[k]; if (k === 'palabra' && D.SPELLS['healing-word']) return false; return s.race?.includes(h.speciesId) || s.who.includes(h.classId) && (!s.level || slots >= s.level); });
     return [...D.spellsOf(h), ...own].map(entry).sort((a, b) => a.level - b.level);
   }
   /* A quiénes alcanza un conjuro lanzado desde «from» (pies del lanzador) hacia «to». people: [{pos, who}]. Los de área no distinguen. */
@@ -51,6 +51,6 @@
     }).map(v => v.who);
   }
   // Cuánto cura fuera de pelea.
-  const heal = (s, mod, roll) => { let n = 0; for (let i = 0; i < s.dice[0]; i++) n += roll(s.dice[1]); return Math.max(1, n + mod); };
+  const heal = (s, mod, roll) => { let n = 0; for (let i = 0; i < s.dice[0]; i++) n += roll(s.dice[1]); return Math.max(1, n + (s.plus || 0) + mod); };
   return {OWN, entry, of, reached, heal};
 });

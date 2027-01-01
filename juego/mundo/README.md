@@ -38,6 +38,7 @@ Prueba en vivo: `juego/mundo/index.html`. Todo se mide en metros. Lo que se ve, 
 | `fh-mundo-grimorio.js` | Qué conjuros tiene cada quien (clase, nivel, linaje), para qué sirven fuera de pelea, a quién alcanzan |
 | `fh-mundo-lanzar.js` | Conjurar fuera de pelea: lista, blanco (tocando o «Al frente»), aviso si es ataque, gasto del espacio; luz y puertas |
 | `fh-mundo-alarma.js` | En poblado, cuando atacas a alguien: testigos que ayudan, avisan, huyen o se esconden; la guardia llega caminando y pide que te rindas |
+| `fh-mundo-saber.js` | Trae al duelo los conjuros de daño y curación de `juego/rules/dnd` y las 334 criaturas del bestiario; un `stats` de encuentro puede nombrar cualquiera |
 | `fh-mundo-efectos.js` | Conjuros y golpes: forma y color según el daño, chocan con lo que tocan los cuerpos |
 | `fh-mundo-rutina.js` | El día de cada quien, las calles y el mercado (existencias, caja y precios). Puras cuentas |
 | `fh-mundo-vecinos.js` | Quién vive en las casas, quién entra al pueblo cada día (`crowd`) y a quién le toca cuerpo según dónde andas |
