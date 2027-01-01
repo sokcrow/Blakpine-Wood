@@ -136,7 +136,7 @@
   }
 
   /* Terreno: ondulación suave más rasgos (colina, hoyo, zanja, camino, llano). Se muestrea fino, pero nada se mueve por casillas. */
-  function terrain({size = 96, seed = 1, wave = .5, marks = [], step = .75, exteriorRelief, regionalRelief} = {}) {
+  function terrain({size = 96, seed = 1, wave = .5, marks = [], step = .75, exteriorRelief, regionalRelief} = {}, {authorizeWater} = {}) {
     const materialRoads = new Set();
     for (const m of marks) {
       if (!('materialOnly' in m)) continue;
@@ -208,7 +208,17 @@
       }
     }
     const n = Math.ceil(size / step) + 1, half = size / 2, Y = new Float32Array(n * n), tone = new Uint8Array(n * n);
+    const noCarveMarks=marks.filter(m=>'noCarve' in m);
+    let approvedWater=null;
+    if(noCarveMarks.length){
+      const m=noCarveMarks[0];
+      if(noCarveMarks.length!==1||marks.some(o=>o!==m&&(o.kind==='rio'||o.kind==='agua_poligono'))||!Object.hasOwn(m,'noCarve')||m.noCarve!==true||m.kind!=='agua_poligono'||m.type!=='lake'||m.connectedBoundary!=='north'||m.deep!==0||!regional||!Number.isFinite(m.level)||typeof m.id!=='string'||!Array.isArray(m.polygon)||m.polygon.length<3||m.polygon.length>4096||!m.polygon.every(p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite))||typeof authorizeWater!=='function')throw new RangeError('Native flood authorization required');
+      const descriptor=Object.freeze({...m,polygon:Object.freeze(m.polygon.map(p=>Object.freeze(p.slice())))});
+      if(authorizeWater(Object.freeze({kind:'native-connected-lake-no-carve',mark:m,descriptor,size,seed,step,regionalRelief}))!==true)throw new RangeError('Native flood denied');
+      approvedWater=descriptor;
+    }
     const polygonWaters = marks.filter(m => m.kind === 'agua_poligono').map(m => {
+      if(m===noCarveMarks[0])m=approvedWater;
       const x=m.polygon.map(p=>p[0]), z=m.polygon.map(p=>p[1]);
       return {...m,shore:[...m.polygon,m.polygon[0]],bounds:[min(...x),min(...z),max(...x),max(...z)]};
     });
@@ -314,7 +324,7 @@
           if (k > .02 && y < m.level + .3) rock = 3;
         }
       }
-      for (const m of polygonWaters) if (inWater(m,x,z)) {
+      for (const m of polygonWaters) if (m.noCarve!==true&&inWater(m,x,z)) {
         y = min(y,m.level-m.deep*ease(0,4,line(m.shore,x,z)));
         wet = 1;
         rock = 3;
@@ -331,6 +341,19 @@
       tone[j * n + i] = r ? r > 1 ? r : 2 : p > 1.5 ? 4 : gravel ? 5 : p > .5 ? 1 : 0;
     }
     const at = (i, j) => Y[clamp(j, 0, n - 1) * n + clamp(i, 0, n - 1)];
+    const nativeFlood=new Map();
+    for(const mark of polygonWaters)if(mark.noCarve===true){
+      const connected=new Uint8Array(n*n),queue=new Int32Array(n*n);let read=0,write=0;
+      for(let i=0;i<n;i++){if(!(Y[i]<mark.level))throw new RangeError('Native north lake boundary not flooded');connected[i]=1;queue[write++]=i;}
+      while(read<write){const k=queue[read++],i=k%n,j=floor(k/n);for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1],[1,-1],[-1,1]]){const x=i+dx,z=j+dz,m=z*n+x;if(x<0||z<0||x>=n||z>=n||connected[m]||Y[m]>=mark.level)continue;connected[m]=1;queue[write++]=m;}}
+      nativeFlood.set(mark,connected);
+    }
+    function polygonWet(mark,x,z){
+      const mask=nativeFlood.get(mark);if(!mask)return inWater(mark,x,z);
+      if(abs(x)>half||abs(z)>half||!(ground(x,z).y<mark.level))return false;
+      const u=clamp((x+half)/step,0,n-1),v=clamp((z+half)/step,0,n-1),i=min(floor(u),n-2),j=min(floor(v),n-2),k=j*n+i;
+      return !!((u-i)+(v-j)<=1?mask[k]||mask[k+1]||mask[k+n]:mask[k+n+1]||mask[k+1]||mask[k+n]);
+    }
     // La altura sale del mismo triángulo que se dibuja: el pie nunca flota ni se hunde.
     function ground(x, z) {
       const limit = exteriorHeight ? n - 1 : n - 1.001, u = clamp((x + half) / step, 0, limit), v = clamp((z + half) / step, 0, limit);
@@ -358,7 +381,7 @@
       return [sample.flowDir[0] * k, sample.flowDir[1] * k];
     }
     function wetMarkAt(x, z) {
-      for (const mark of polygonWaters) if (inWater(mark, x, z)) return {mark, sample: null, level: mark.level};
+      for (const mark of polygonWaters) if (polygonWet(mark, x, z)) return {mark, sample: null, level: mark.level};
       if (!nearRiver(x, z)) return null;
       const y = ground(x, z).y;
       for (const mark of rivers) {
@@ -370,7 +393,7 @@
       return null;
     }
     const water = riverSamples.size ? (x, z) => wetMarkAt(x, z)?.level ?? -Infinity : (x, z) => {
-      for (const m of polygonWaters) if (inWater(m,x,z)) return m.level;
+      for (const m of polygonWaters) if (polygonWet(m,x,z)) return m.level;
       if (nearRiver(x, z)) for (const m of rivers) if (line(m.points, x, z) < m.w / 2 + 1 && ground(x, z).y < m.level) return m.level;
       return -Infinity;
     };
@@ -392,7 +415,7 @@
       if (!Number.isFinite(level)) return dry;
       const depth = max(0, level - ground(x, z).y);
       if (!Number.isFinite(depth) || depth === 0) return dry;
-      const polygon = winner ? winner.mark.kind === 'agua_poligono' : polygonWaters.find(m => inWater(m, x, z));
+      const polygon = winner ? winner.mark.kind === 'agua_poligono' : polygonWaters.find(m => polygonWet(m, x, z));
       const mark = winner ? winner.mark : polygon || rivers.find(m => m.level === level && line(m.points, x, z) < m.w / 2 + 1);
       const kind = mark?.type;
       let type = polygon ? 'lake' : 'river';
@@ -675,6 +698,7 @@
     const clear = (distance, limit) => Number.isFinite(distance) &&
       distance - limit > 8 * Number.EPSILON * max(1, abs(x), abs(z), limit);
     for (const mark of polygonWaters) {
+      if(mark?.noCarve===true)return false; // no spawn authority from a geometry-only connected flood
       const polygon = mark?.polygon;
       if (!validPath(polygon, 3) || ('kind' in mark && mark.kind !== 'agua_poligono')) return false;
       const shore = [...polygon, polygon[0]];
