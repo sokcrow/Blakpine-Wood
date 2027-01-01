@@ -20,6 +20,13 @@
     scout: {hp: 16, ac: 13, dex: 14, con: 12, int: 11, cr: .5, xp: 100, attacks: [arm('espada', 'Espada corta', 4, 1, 6, 2, 'perforante', {times: 2}), arm('arco', 'Arco largo', 4, 1, 8, 2, 'perforante', {ranged: true, reach: 150, far: 600, times: 2})]},
     berserker: {hp: 67, ac: 13, dex: 12, con: 17, int: 9, cr: 2, xp: 450, reckless: true, attacks: [arm('hacha', 'Gran hacha', 5, 1, 12, 3, 'cortante')]},
     orc: {hp: 15, ac: 13, dex: 12, con: 16, int: 7, cr: .5, xp: 100, rush: true, attacks: [arm('hacha', 'Gran hacha', 5, 1, 12, 3, 'cortante'), arm('jabalina', 'Jabalina', 5, 1, 6, 3, 'perforante', {ranged: true, reach: 30, far: 120})]},
+    // Los de las cuevas, con los números de sus hojas de 5e (2014).
+    kobold: {hp: 5, ac: 12, dex: 15, con: 9, int: 8, cr: .125, xp: 25, pack: true, attacks: [arm('daga', 'Daga', 4, 1, 4, 2, 'perforante'), arm('honda', 'Honda', 4, 1, 4, 2, 'contundente', {ranged: true, reach: 30, far: 120})]},
+    goblin: {hp: 7, ac: 15, dex: 14, con: 10, int: 10, cr: .25, xp: 50, attacks: [arm('cimitarra', 'Cimitarra', 4, 1, 6, 2, 'cortante'), arm('arco', 'Arco corto', 4, 1, 6, 2, 'perforante', {ranged: true, reach: 80, far: 320})]},
+    skeleton: {hp: 13, ac: 13, dex: 14, con: 15, int: 6, cr: .25, xp: 50, attacks: [arm('espada', 'Espada corta', 4, 1, 6, 2, 'perforante'), arm('arco', 'Arco corto', 4, 1, 6, 2, 'perforante', {ranged: true, reach: 80, far: 320})]},
+    zombie: {hp: 22, ac: 8, dex: 6, con: 16, int: 3, cr: .25, xp: 50, attacks: [arm('golpe', 'Golpe', 3, 1, 6, 1, 'contundente')]},
+    ghoul: {hp: 22, ac: 12, dex: 15, con: 10, int: 7, cr: 1, xp: 200, attacks: [arm('garras', 'Garras', 4, 2, 4, 2, 'cortante')]},
+    bugbear: {hp: 27, ac: 16, dex: 14, con: 13, int: 8, cr: 1, xp: 200, attacks: [arm('lucero', 'Lucero del alba', 4, 2, 8, 2, 'perforante')]},
     bandit: {hp: 11, ac: 12, dex: 12, con: 12, int: 10, cr: .125, xp: 25, attacks: [arm('cimitarra', 'Cimitarra', 3, 1, 6, 1, 'cortante'), arm('ballesta', 'Ballesta ligera', 3, 1, 8, 1, 'perforante', {ranged: true, reach: 80, far: 320})]},
     veteran: {hp: 58, ac: 17, dex: 13, con: 14, int: 10, cr: 3, xp: 700, attacks: [arm('espada', 'Espada larga', 5, 1, 8, 3, 'cortante', {times: 2}), arm('ballesta', 'Ballesta pesada', 3, 1, 10, 1, 'perforante', {ranged: true, reach: 100, far: 400})]}
   });
