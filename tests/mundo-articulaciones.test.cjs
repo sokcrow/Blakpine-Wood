@@ -42,3 +42,34 @@ test('la mano da media vuelta sin estrangular el antebrazo: el giro se reparte d
     const now = width(true), before = width(false); assert.ok(now > .93, `${name}: la muñeca se adelgaza a ${now.toFixed(2)}`); assert.ok(before < .85, `${name}: antes ${before.toFixed(2)}`); ik.detach(); b.dispose();
   }
 });
+
+/* La tarjeta gráfica suma los cuatro pesos de cada punto; la Vista sencilla (fh-soft-renderer) para en el primer peso vacío. Las dos deben dar el mismo cuerpo. */
+const GENTE = {...PEOPLE, niña: {beingId: 'commoner', seed: 'n2', age: 'nina'}, mediano: {speciesId: 'halfling', seed: 'm1'}, kobold: {beingId: 'kobold', seed: 'k'}, orco: {speciesId: 'half-orc', seed: 'o1'}, draconido: {speciesId: 'dragonborn', seed: 'd1'}, guardia: {beingId: 'guard', seed: 'g'}, caballero: {beingId: 'knight', seed: 'c'}, mago: {beingId: 'mage', seed: 'm'}, cura: {beingId: 'priest', seed: 'p'}, bandido: {beingId: 'bandit', seed: 'b'}, abrigada: {beingId: 'commoner', seed: 'a3'}};
+function puntos(b, geo, first) {
+  const mesh = b.meshes[0], G = geo.attributes; b.group.updateMatrixWorld(true); mesh.skeleton.update(); const B = mesh.skeleton.boneMatrices, P = G.position.array, I = G.skinIndex.array, W = G.skinWeight.array, out = new Float32Array(P.length), inv = mesh.matrixWorld.clone(); inv.invert ? inv.invert() : inv.getInverse(mesh.matrixWorld); const e = inv.elements;
+  for (let v = 0; v < P.length / 3; v++) { let x = 0, y = 0, z = 0; for (let k = v * 4; k < v * 4 + 4; k++) { const q = W[k] / 255; if (!q) { if (first) break; continue; } const a = I[k] * 16, p = P[v * 3], r = P[v * 3 + 1], s = P[v * 3 + 2]; x += q * (B[a] * p + B[a + 4] * r + B[a + 8] * s + B[a + 12]); y += q * (B[a + 1] * p + B[a + 5] * r + B[a + 9] * s + B[a + 13]); z += q * (B[a + 2] * p + B[a + 6] * r + B[a + 10] * s + B[a + 14]); } out[v * 3] = e[0] * x + e[4] * y + e[8] * z + e[12]; out[v * 3 + 1] = e[1] * x + e[5] * y + e[9] * z + e[13]; out[v * 3 + 2] = e[2] * x + e[6] * y + e[10] * z + e[14]; }
+  return out;
+}
+test('ningún punto de la piel o la ropa se sale del cuerpo, ni en 3D ni en la Vista sencilla, de cerca y de lejos', () => {
+  const Gentio = require('../juego/mundo/fh-mundo-gentio.js'), space = F.space({ground: () => ({y: 0, n: [0, 1, 0]})});
+  for (const [name, profile] of Object.entries(GENTE)) {
+    const b = person(profile), tall = b.height / b.rig.scale, w = Paso.walker(space, Paso.traits({str: 16, dex: 12, height: b.height, girth: b.girth}), {at: [0, 0, 0]}), before = b.meshes[0].geometry.attributes.skinIndex.array.slice(), weight = b.meshes[0].geometry.attributes.skinWeight.array.slice(), ik = Cuerpo.create(b, space, {height: b.height}); b.play('Reposo');
+    // El motor trae unos pocos puntos con un peso de 1/255 después de un hueco: no se notan.
+    const geos = new Set(b.meshes.map(m => m.geometry)); for (const g of b.far?.geos || []) geos.add(g);
+    for (const g of geos) { const W = g.attributes.skinWeight.array; for (let i = 0; i < W.length; i += 4) for (let k = 1; k < 4; k++) assert.ok(W[i + k] < 3 || W[i + k - 1], `${name}: peso vacío en medio, punto ${i / 4}`); }
+    for (let t = 0; t < 3; t += 1 / 30) {
+      w.tool = 'pala'; w.work = t > .3 ? 'palea' : null; w.step(1 / 30, {}); ik.set(w, w.pos, w.yaw, 1 / 30); b.step(1 / 30, 1); if (Math.round(t * 30) % 15) continue;
+      for (const g of geos) { const full = puntos(b, g, false), soft = puntos(b, g, true); for (let i = 0; i < full.length; i++) assert.ok(Math.abs(full[i] - soft[i]) < .01 * tall, `${name}: la Vista sencilla pone el punto ${i / 3 | 0} en otro lado`); }
+      // Contra la piel sin reparto: a lo más se mueve lo ancho de un brazo con su manga.
+      const g = b.meshes[0].geometry, now = puntos(b, g, false), old = puntos(b, {attributes: {position: g.attributes.position, skinIndex: {array: before}, skinWeight: {array: weight}}}, false); for (let v = 0; v < now.length / 3; v++) { const d = Math.hypot(now[v * 3] - old[v * 3], now[v * 3 + 1] - old[v * 3 + 1], now[v * 3 + 2] - old[v * 3 + 2]); assert.ok(d < .16 * tall, `${name}: el punto ${v} se aleja ${d.toFixed(2)}`); }
+    }
+    ik.detach(); b.dispose();
+  }
+});
+test('el escudo chico cuelga pegado a la cadera aunque el antebrazo tenga sus huesos de giro', () => {
+  const Mochila = require('../juego/mundo/fh-mundo-mochila.js'), space = F.space({ground: () => ({y: 0, n: [0, 1, 0]})});
+  for (const [name, profile] of Object.entries(GENTE)) for (const small of [true, false]) {
+    const b = person(profile), hang = () => { const o = {group: new THREE.Group()}; o.group.add(new THREE.Mesh(new THREE.BoxGeometry(.34, .34, .06))); Mochila.sling(THREE, b, o, {small}); const p = o.group.position.clone(); o.group.parent.remove(o.group); return p; };
+    const before = hang(), ik = Cuerpo.create(b, space, {height: b.height}), after = hang(); assert.ok(before.distanceTo(after) * b.rig.scale < .005, `${name}: se separa ${(before.distanceTo(after) * b.rig.scale * 100).toFixed(1)} cm`); ik.detach(); b.dispose();
+  }
+});
