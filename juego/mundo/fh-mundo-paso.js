@@ -167,7 +167,7 @@
     const slick = (g, o) => { const more = g && g.dc > 0 && space.slick ? space.slick(o?.p || me.pos, o?.n, me) : 0; return more ? {...g, dc: g.dc + more, name: g.name + (more > 2 ? ' con hielo' : /^(Muro|Tronco)/.test(g.name) ? ' mojado' : ' mojada')} : g; };
     // Agarrarse a una pared: 10 + Atletismo basta para lo fácil; lo difícil se tira una vez por pared.
     function cling(o) {
-      if (!o.grip || noClimb(o.s)) return false; if (o.s?.ladder) return mount(o.s.ladder); const grip = slick(o.grip, o), key = o.s, sum = 10 + who.athletics; if (!who.free && !passed.has(key) && sum < grip.dc) { if (tired > 0) return false; const d = roll(), total = d + who.athletics, ok = total >= grip.dc; say('tirada', {skill: 'Atletismo', d, total, dc: grip.dc, ok, name: grip.name}); if (!ok) { tired = 1.6; me.vel = [o.n[0] * 1.2, 1.4, o.n[2] * 1.2]; me.mode = 'air'; me.peak = me.pos[1]; return false; } }
+      if (!o.grip || noClimb(o.s)) return false; if (o.s?.ladder) return mount(o.s.ladder); if (me.laden) { if (nagged <= 0) { nagged = 4; say('aviso', {text: 'Con una mano ocupada no puedes trepar'}); } return false; } const grip = slick(o.grip, o), key = o.s, sum = 10 + who.athletics; if (!who.free && !passed.has(key) && sum < grip.dc) { if (tired > 0) return false; const d = roll(), total = d + who.athletics, ok = total >= grip.dc; say('tirada', {skill: 'Atletismo', d, total, dc: grip.dc, ok, name: grip.name}); if (!ok) { tired = 1.6; me.vel = [o.n[0] * 1.2, 1.4, o.n[2] * 1.2]; me.mode = 'air'; me.peak = me.pos[1]; return false; } }
       if (key) passed.add(key); stow(); me.mode = 'climb'; me.wall = o; me.vel = [0, 0, 0]; me.move = [0, 0]; face(o.n); if (me.pos[1] - me.floor.y < .3) me.pos[1] += .22; say('escala', {name: grip.name, feet: inFeet(who.pace(grip))}); return true;
     }
     function jump(dx, dz, run) {
@@ -301,15 +301,17 @@
     }
     /* Paredes angostas. Se mide el hueco y se compara con el cuerpo: si pasa de frente, sigue; si no, de lado y a media velocidad (así se cobra apretarse en 5e).
      * Un arma larga a la espalda abulta: si es lo único que estorba, se la descuelga, la lleva en la mano y la vuelve a colgar al salir. */
-    const load = () => me.armed?.back && me.draw < 1 ? who.size.pack : 0; let look_ = 0, nagged = 0, freed = 0;
+    /* packed: lo que abulta la mochila puesta, en metros; haul: cómo la lleva pecho a tierra (empuja o jala); laden: trae una mano ocupada. Los pone fh-mundo-mochila. */
+    me.packed = 0; me.haul = null; me.laden = false; let crept = 0, caught = 0;
+    const load = () => me.armed?.back && me.draw < 1 ? who.size.pack : 0, bulky = () => { if (nagged <= 0) { nagged = 4; say('mochila'); } }; let look_ = 0, nagged = 0, freed = 0;
     function squeeze(dt, want, dx, dz) {
       const size = who.size, was = me.tight; nagged = max(0, nagged - dt); let t = null, out = {r: R, k: 1, turn: 0}, d = want ? [dx, dz] : was?.axis; if (was && want) { const c = was.axis[0] * dx + was.axis[1] * dz; if (abs(c) > .25) d = [was.axis[0] * Math.sign(c), was.axis[1] * Math.sign(c)]; }
       if (d && (was || look_++ % 3 === 0)) t = Site.slot(space, me.pos, d[0], d[1], {height: H(), wide: max(size.wide * 1.15, 2 * R + .02) + .28}); if (t && !want && !t.here) t = null;
       me.tight = t; let side = false; if (t) {
-        freed = 0; const pack = load(); t.fit = t.width >= max(size.wide * 1.15, 2 * R + .02) ? 'holgado' : t.width >= size.wide * 1.15 ? 'justo' : t.width >= size.deep + pack ? 'lado' : t.width >= size.deep ? 'estorba' : 'no'; side = t.fit === 'lado';
+        freed = 0; const pack = load(); t.fit = t.width >= max(size.wide * 1.15, 2 * R + .02) ? 'holgado' : t.width >= size.wide * 1.15 ? 'justo' : t.width >= size.deep + max(pack, me.packed) ? 'lado' : me.packed && t.width >= size.deep ? 'mochila' : t.width >= size.deep ? 'estorba' : 'no'; side = t.fit === 'lado';
         if (t.fit === 'estorba' && !me.drawn) { me.drawn = true; me.unslung = true; say('angosto', {pack: true}); } if (me.unslung && me.draw < 1) out.k = 0; if (t.fit === 'no' && nagged <= 0) { nagged = 5; say('angosto', {width: t.width, need: size.deep}); }
         if (t.fit === 'justo') { out.r = min(R, t.width / 2 - .015); out.k = .8; } if (side) { out.k = .5; if (me.slim > .7) out.r = clamp(t.width / 2 - .015, .05, R); }
-        if (want && !['no', 'estorba'].includes(t.fit) && abs(t.off) < .34) { const k = t.off * min(1, dt * 6); me.pos[0] += t.n[0] * k; me.pos[2] += t.n[1] * k; }
+        if (t.fit === 'mochila' && want) bulky(); if (want && !['no', 'estorba', 'mochila'].includes(t.fit) && abs(t.off) < .34) { const k = t.off * min(1, dt * 6); me.pos[0] += t.n[0] * k; me.pos[2] += t.n[1] * k; }
       } else if (me.unslung && (freed += dt) > .7) { me.unslung = false; me.drawn = false; }
       me.slim = clamp(me.slim + (side ? 1 : -1) * dt * 4, 0, 1); if (side) { const a = atan2(d[0], d[1]), near = v => abs(((v - me.yaw) % (2 * PI) + 3 * PI) % (2 * PI) - PI), lead = me.armed?.side === 'L' ? -1 : 1; me.flank = me.slim > .3 ? near(a + PI / 2) < near(a - PI / 2) ? 1 : -1 : lead; out.yaw = a + me.flank * PI / 2; } return out;
     }
@@ -324,8 +326,8 @@
     }
     function lie(v = !me.lying) { if (v && me.wet > .25) { say('aviso', {text: 'Aquí hay agua'}); return false; }
       if (v === me.lying) return true; const p = me.pos; if (v) {
-        if (me.mode !== 'ground' || me.slim > .3) return false; let q = null, yaw = me.yaw; for (const t of [0, .5, -.5, 1, -1, PI / 2, -PI / 2]) { q = lay(p, me.yaw + t, load()); if (q && hypot(q[0] - p[0], q[2] - p[2]) < .6) { yaw = me.yaw + t; break; } q = null; }
-        if (!q) { say('aviso', {text: 'Aquí no cabes acostado'}); return false; } me.lying = true; me.slide_ = [q[0] - p[0], q[2] - p[2], yaw]; me.vel = [0, 0, 0]; me.nook = null; say('suelo'); return true;
+        if (me.mode !== 'ground' || me.slim > .3) return false; let q = null, yaw = me.yaw; for (const t of [0, .5, -.5, 1, -1, PI / 2, -PI / 2]) { q = lay(p, me.yaw + t, max(load(), me.packed)); if (q && hypot(q[0] - p[0], q[2] - p[2]) < .6) { yaw = me.yaw + t; break; } q = null; }
+        if (!q) { if (me.packed && lay(p, me.yaw, load())) bulky(); else say('aviso', {text: 'Aquí no cabes acostado'}); return false; } me.lying = true; me.slide_ = [q[0] - p[0], q[2] - p[2], yaw]; me.vel = [0, 0, 0]; me.nook = null; say('suelo'); return true;
       }
       if (space.roomAbove(p[0], p[1] + .05, p[2]) < tall * .54) { say('techo'); return false; } me.lying = false; return true;
     }
@@ -338,7 +340,9 @@
         me.floor = support(p[0], p[2], p[1] + .3);
         p[1] = me.floor.y;
       }
-      const pack = load(); let v = 0; if (want && me.prone > .85) { let a = ((atan2(dx, dz) - me.yaw) % (2 * PI) + 3 * PI) % (2 * PI) - PI; const back = abs(a) > 2.3; if (back) a -= Math.sign(a) * PI; me.yaw += clamp(a, -1.7 * dt, 1.7 * dt); v = who.walk * .5 * max(0, Math.cos(a)) ** 2 * want * (back ? -.7 : 1); }
+      const pack = max(load(), me.packed); nagged = max(0, nagged - dt); let v = 0; if (want && me.prone > .85) { let a = ((atan2(dx, dz) - me.yaw) % (2 * PI) + 3 * PI) % (2 * PI) - PI; const back = abs(a) > 2.3; if (back) a -= Math.sign(a) * PI; me.yaw += clamp(a, -1.7 * dt, 1.7 * dt); v = who.walk * .5 * max(0, Math.cos(a)) ** 2 * want * (back ? -.7 : 1) * (me.haul ? 2 / 3 : 1); }
+      // Jalada bajo un techo bajo, a veces se atora: Atletismo CD 10 la zafa.
+      if (me.haul === 'jala' && v && space.roomAbove(p[0], p[1] + .05, p[2]) < tall * .5) { if (caught > 0) { v = 0; if ((caught -= dt) <= 0) { const d = roll(), total = d + who.athletics, ok = total >= 10; caught = ok ? 0 : 1.6; say('tirada', {skill: 'Atletismo', d, total, dc: 10, ok, name: 'Mochila atorada', good: 'La zafas.', bad: 'Sigue atorada.'}); } } else if ((crept += abs(v) * dt) > 3) { crept = 0; if (roll() <= 5) { caught = 1.2; say('aviso', {text: 'Se atoró la mochila'}); } } }
       const go = (v_, yaw) => {
         const s = v_ < 0 ? -1 : 1, q = [x0 + Math.sin(yaw) * v_ * dt, p[1], z0 + Math.cos(yaw) * v_ * dt];
         if (bounded) clipHorizontal(q);
@@ -348,7 +352,10 @@
         if (p[1] - f.y > .4 || p[1] - space.floorAt(h[0], h[2], p[1] + .35).y > .6 || f.n[1] < STEEP) return false;
         p[0] = r[0]; p[2] = r[2]; p[1] = f.y; me.floor = f; return true;
       };
-      if (want && me.prone > .85) { if (!go(v, me.yaw) && !go(v, yaw0)) { p[0] = x0; p[2] = z0; me.yaw = yaw0; } const c = along(p, me.yaw, .6); if (pack && !me.drawn && space.roomAbove(c[0], p[1] + .05, c[2]) + .05 < who.size.flat + pack) { me.drawn = true; me.unslung = true; say('angosto', {pack: true}); } }
+      if (want && me.prone > .85) { if (!go(v, me.yaw) && !go(v, yaw0)) { p[0] = x0; p[2] = z0; me.yaw = yaw0; }
+        // ¿Es la mochila lo que topa? Casi no avanzó, y sin ella puesta sí cabría un poco más allá.
+        if (me.packed && abs(v) > .05 && hypot(p[0] - x0, p[2] - z0) < abs(v) * dt * .4) { const s = Math.sign(v) * .2, q = lay([x0 + Math.sin(yaw0) * s, p[1], z0 + Math.cos(yaw0) * s], yaw0, load()); if (q && hypot(q[0] - x0, q[2] - z0) > .14) bulky(); }
+        const c = along(p, me.yaw, .6); if (load() && !me.drawn && space.roomAbove(c[0], p[1] + .05, c[2]) + .05 < who.size.flat + load()) { me.drawn = true; me.unslung = true; say('angosto', {pack: true}); } }
       if (me.unslung) { const c = along(p, me.yaw, .62); if (min(...[c, p, along(p, me.yaw, -.62)].map(q => space.roomAbove(q[0], p[1] + .05, q[2]))) > who.size.flat + who.size.pack + .1) { if ((freed += dt) > .7) { me.unslung = false; me.drawn = false; } } else freed = 0; }
       me.speed = hypot(p[0] - x0, p[2] - z0) / max(dt, 1e-4); me.backing = v < 0; const y = k => { const c = along(p, me.yaw, k), f = space.floorAt(c[0], c[2], p[1] + .45); return clamp(f.y - p[1], -.5, .45); }; me.tilt += (atan2(y(.42) - y(-.42), .84 * tall) - me.tilt) * min(1, dt * 8);
     }
