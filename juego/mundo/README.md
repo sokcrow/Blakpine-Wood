@@ -23,6 +23,9 @@ Prueba en vivo: `juego/mundo/index.html`. Todo se mide en metros. Lo que se ve, 
 | `fh-mundo-calor.js` | Todo lo que calienta (fogatas, braseros, fraguas, chimeneas, conjuros de fuego): cuánto abriga, cuánta nieve derrite y dónde se ponen las manos |
 | `fh-mundo-muebles.js` | Muebles y piezas grandes con forma propia: mostrador, mesa, cama, chimenea, escalera, altar, fragua, lancha, pino… |
 | `fh-mundo-aldea.js` | villas que se levantan solas según el clima. De una receta (`aldea-nieve-chica-7`: zona, tamaño y número) sale siempre el mismo lugar, así que solo se guarda o se manda ese nombre. Cada villa tiene un presupuesto y compra en orden: lo que ahí hace falta para vivir y, si sobra, lo bonito. Los grados de la zona deciden ese orden, la distancia entre casas, los techos, las ventanas, la leña, la sombra y lo que vende la tienda. Usa los planos de `fh-mundo-villa.js`; las casas sin dueño las llena `fh-mundo-vecinos.js`. |
+| `fh-mundo-poblado.js` | Traza un poblado completo, de hamlet a metrópolis: calles, muralla, lotes, edificios, campos, pozos y drenaje |
+| `fh-mundo-censo.js` | La gente de un poblado trazado: quién vive en cada casa, en qué trabaja y dónde anda a cada hora |
+| `fh-mundo-campo-vision.js` | Cargar por vista en cualquier lugar: qué se dibuja según lo que alcanza a ver la cabeza |
 | `fh-mundo-gremios.js` | Qué edificios de oficio y especiales lleva cada tipo de poblado: probabilidad, cuántos, qué aportan y dónde duerme su gente |
 | `fh-mundo-edificios.js` | Planos y piezas de esos edificios: herrería, herbolario, capilla, iglesia, catedral, cementerio, talleres… |
 | `fh-mundo-casas.js` | El motor de casas: piezas (muros, techos, ventanas, remates) y plano completo de una casa desde su semilla |
@@ -408,3 +411,30 @@ if (q.ok) things.push(...q.things); // fichas `casa` normales: fh-mundo-lugar la
 - **Rutinas:** `puntos` trae los sitios (`<id>.agua`, `<id>.mostrador`, `<id>.frente`); en un establo, `<id>.pesebre1…`, `<id>.comedero1…` y `<id>.entrada` (`lugares`: cuántos animales). `camas` y `puerta` completan la ficha.
 - **Edificios:** `uso` también es `herreria` (oficio `armero`), `panaderia`, `molino` (variante `viento` o `agua`), `herbolario`, `hospital`, `banos`, `obrador` (oficio `sastre`, `zapatero`, `orfebre`, `cerero`, `escribano`, `carnicero`, `carpintero`, `tonelero`, `alfarero`, `cantero`, `curtidor`), `cuartel`, `concejo` (oficio `gremio` o `aduana`), `academia`, `mercado` (oficio `pescado`), `ermita`, `capilla`, `iglesia`, `catedral`, `cementerio` (variante `campo`, `muro` o `criptas`) y `faro`. `duerme`: `arriba`, `atras` o `aparte`. `things` trae además el patio, las torres y las tumbas; en un cementerio sin casita, `casa` es `null`. Con `frente` y `fondo`, el edificio se recorre para que su patio quepa en el lote. Entre casas pegadas, un taller que no cabe pasa a `hilera` con su letrero.
 - **Una casa que ya existe:** `viste(ficha, {clima, pueblo, n})` cambia muros, techo y adornos sin mover puertas, camas ni sitios. Sin `traje`, la casa se dibuja como antes.
+
+## Trazar un poblado
+```js
+const plan = FHMundoPoblado.plan({type: 'ciudad_chica', seed: 7, terrain: {ground: (x, z) => ({y}), water: (x, z) => nivel, flow}, cells, roads, climate: 'templado'});
+for (const L of plan.lots) { const q = FHMundoPoblado.raise(plan, L, FHMundoCasas, (x, z) => y); if (q?.ok) things.push(...q.things); }
+```
+- Los edificios de oficio salen de `fh-mundo-gremios`; cada lote trae `use`, `oficio`, `horario`, `puestos`, `gente` y `duerme`. Pozo, puesto de guardia, teatro y astillero no los hace el motor de casas: `raise` da `null`.
+- Un lote con `fall` mayor de 1.7 m se levanta sobre su terraza: el terreno de ese lote se empareja a `L.y`.
+- Prueba: `node tools/poblados-test.cjs [semillas] [tipo] [todo]`. Muestra: `node juego/mundo/herramientas/muestra-poblados/armar.cjs <carpeta>`.
+
+## La gente de un poblado
+```js
+const censo = FHMundoCenso.create(plan); censo.apunta(700); // de a poco, hasta que dé 1
+censo.donde(i, minuto);                 // {act, at, rumbo, anda, dentro}: el punto exacto, sin simular
+censo.alrededor(x, z, 150, minuto, 200); // quién está en la calle cerca de ti
+```
+- **Tres tamaños:** dato (todos, siempre), figura (quien anda en la calle y cae en tu vista) y persona (los más cercanos, los que diga `FHMundoGentio.aforo`). Al acercarse, el cuerpo entra donde `donde()` dice, a medio camino o a medio trabajo.
+- Es una cuenta, no una simulación: misma semilla y misma hora, mismo lugar en todos los aparatos. Si una pelea o un trato saca a alguien de su día, manda el cuerpo que lleva quien tiene la partida, y al soltarlo vuelve a su renglón.
+- `persona(i)`: edad, oficio, casa, lote donde trabaja y turno. `dia(i)`: su día, con los actos de `fh-mundo-rutina`.
+
+## Cargar por vista
+```js
+const v = FHMundoCampoVision.create(); v.relieve(FHMundoCampoVision.deLugar(place)); // o relieve({caja, suelo, solidos, puntas})
+if (v.mira({ojo, yaw, fov, aspect, alto, paso})) for (const [cuadro, [nivel, lejos, enfrente]] of v.want) …
+v.enCono(x, z); v.asoma(ojo, x, y, z); // para gente y cosas que se mueven
+```
+Solo decide lo que dibuja ese aparato. Peleas, animales, GOAP y rutinas son de quien lleva la partida y nunca se apagan por aquí.
