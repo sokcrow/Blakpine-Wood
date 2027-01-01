@@ -1,5 +1,5 @@
-/* Lumen · las rarezas de cueva: manto oscuro, grick, mímico, roper y capa acechante. Tamaños según el SRD 5.1. Diseños propios.
- * Con s.posado se quedan haciéndose pasar por otra cosa: el manto cuelga del techo (s.techo) como estalactita, el mímico es un cofre,
+/* Lumen · las rarezas de cueva: manto oscuro, grick, roper y capa acechante. Tamaños según el SRD 5.1. Diseños propios.
+ * Con s.posado se quedan haciéndose pasar por otra cosa: el manto cuelga del techo (s.techo) como estalactita,
  * el roper es una estalagmita y la capa es una tela tirada en el piso. */
 (function (root, factory) {
   'use strict';
@@ -128,49 +128,6 @@
     caer: {T: 2.0, hit: 0, stays: true, at: (u, t) => { const down = ease(.2, .75, u); return {limp: down, rear: .6 * arc(u, 0, .35), turn: .5 * sin(t * 18) * arc(u, 0, .4), jaw: .6 * down, pitch: -.4 * arc(u, 0, .35)}; }}
   };
 
-  /* ---- Mímico (Mediano): un cofre con dientes, lengua y patas de baba. Posado no se distingue de un cofre. */
-  const MIMIC = {
-    beat: 7, tuck: true,
-    bones(S) {
-      const base = S.bone('base', [0, 0, 0]), lid = S.bone('tapa', [0, .58, -.34], base), eyes = S.bone('ojos', [0, .84, .36], lid), feet = [];
-      for (const [x, z] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) feet.push({x, z, id: S.bone(`pata_${feet.length}`, [x * .42, .16, z * .24], base)});
-      return {base, lid, eyes, feet};
-    },
-    tents: P => [tent(P.base, [.20, .19, .18, .17, .15, .14], .12, .05, '#e0587a', '#c83c66', '#f08aa0', 0, (t, g, perch) => {
-      const w = sin(t * 2), pts = [V(0, .54, -.10), V(0, .66, .36), V(.07 * w, .34, .74), V(.18 * w, .30 + .05 * w, .90)];
-      blend(pts, [[0, .50, -.12], [0, .50, 0], [0, .50, .08], [0, .50, .14]], perch);
-      blend(pts, [[0, .54, -.10], [0, .95, .50], [0, .80, 1.15], [0, .55, 1.60]], g.lash);
-      return blend(pts, [[0, .54, -.10], [0, .60, .45], [.20, .10, .80], [.48, .04, 1.00]], g.limp);
-    })],
-    mesh(M, P, fine) {
-      const R = Math.SQRT2, box = (bone, rings, hex, paint) => M.loft(bone, rings.map(([y, w, d, z = 0]) => [0, y, z, w * R, d * R]), 4, hex, {paint});
-      box(P.base, [[.08, .52, .33], [.579, .55, .35], [.58, .50, .30]], '#9a6234', (p, i) => i === 2 ? '#5a1424' : '#9a6234');
-      // la tapa, combada
-      box(P.lid, [[.581, .50, .30], [.582, .56, .36], [.76, .56, .35], [.90, .53, .27], [.97, .50, .13]], '#a86c3a', (p, i) => i === 0 ? '#5a1424' : '#a86c3a');
-      // herrajes: dos cinchos y la cerradura
-      for (const x of fine ? [-.36, .36] : []) { M.loft(P.base, [[x, .07, .345, .06, .018], [x, .575, .365, .06, .018]], 4, '#5c6470'); M.loft(P.lid, [[x, .59, .375, .06, .018], [x, .76, .37, .06, .018], [x, .90, .285, .06, .018], [x, .975, .13, .06, .018], [x, .975, -.14, .06, .018], [x, .90, -.285, .06, .018], [x, .60, -.375, .06, .018]], 4, '#5c6470'); M.loft(P.base, [[x, .07, -.345, .06, .018], [x, .575, -.365, .06, .018]], 4, '#5c6470'); }
-      M.ball(P.base, [0, .52, .37], [.085, .10, .035], fine ? 8 : 5, fine ? 3 : 2, '#e8b83a');
-      const xs = fine ? [-.42, -.28, -.14, 0, .14, .28, .42] : [-.30, 0, .30];
-      for (const [i, x] of xs.entries()) { const h = .14 + .05 * (i % 2); fang(M, P.base, [x, .54, .27], [x, .54 + h, .28], .048, fine ? 4 : 3); fang(M, P.lid, [x + .06, .62, .28], [x + .06, .62 - h, .29], .048, fine ? 4 : 3); }
-      for (const m of [1, -1]) { for (const z of fine ? [-.10, .10] : []) { fang(M, P.base, [m * .46, .55, z], [m * .47, .70, z], .045, 3); fang(M, P.lid, [m * .46, .61, z + .09], [m * .47, .47, z + .09], .045, 3); } }
-      for (const m of [1, -1]) eye(M, P.eyes, [m * .21, .84, .36], .095, fine, '#ffe04a');
-      for (const F of P.feet) { M.loft(F.id, [[F.x * .40, .18, F.z * .22, .13, .13], [F.x * .58, .09, F.z * .36, .10, .08], [F.x * .70, .05, F.z * .46, .13, .045]], fine ? 7 : 4, '#7a4a6a'); }
-    },
-    pose({g, t, go, creep, perch, rot, move, grow, dead}, P) {
-      const open = 1 - perch, hop = abs(sin(creep * .5)) * go, squash = g.squash || 0;
-      move(P.base, g.x || 0, hop * .16 + (g.y || 0), g.z || 0); grow(P.base, 1 + squash * .22, 1 - squash * .42, 1 + squash * .18);
-      rot(P.base, (g.pitch || 0) + go * .06 * sin(creep), 0, (g.roll || 0) + go * .05 * cos(creep * .5));
-      rot(P.lid, -open * ((.30 + .10 * sin(t * 2.1) + .22 * hop) * (1 - dead) + (g.jaw || 0)) - .12 * dead, 0, .10 * dead);
-      grow(P.eyes, max(.02, open * (sin(t * .8) > .98 ? .15 : 1) * (1 - .7 * dead)));
-      P.feet.forEach((F, i) => { grow(F.id, max(.05, open)); const lift = max(0, sin(creep * .5 + (i % 3 ? PI : 0))) * go; rot(F.id, -F.z * lift * .5, 0, F.x * (lift * .5 - .2 * dead)); });
-    }
-  };
-  const MIMIC_ACTS = {
-    atacar: {T: 1.3, hit: .56, at: u => { const back = ease(0, .3, u) * (1 - ease(.42, .54, u)), hit = ease(.42, .56, u) * (1 - ease(.72, 1, u)); return {jaw: 1.1 * ease(.05, .35, u) * (1 - ease(.56, .64, u)), lash: ease(.38, .52, u) * (1 - ease(.62, .92, u)), z: -.15 * back + .55 * hit, y: .25 * arc(u, .40, .68), pitch: -.18 * back + .22 * hit}; }},
-    golpe: {T: .65, hit: 0, at: (u, t) => { const k = arc(u, 0, .9); return {z: -.22 * k, pitch: -.20 * k, roll: .14 * sin(t * 28) * (1 - u), jaw: .6 * k, squash: .2 * k}; }},
-    caer: {T: 2.0, hit: 0, stays: true, at: (u, t) => { const down = ease(.35, .8, u); return {jaw: .9 * arc(u, 0, .5), limp: down, squash: down, roll: .20 * sin(t * 20) * arc(u, 0, .35) + .10 * down}; }}
-  };
-
   /* ---- Roper (Grande): una estalagmita con un ojo, una boca enorme y seis zarcillos. */
   const ROPER = {
     beat: 3, tuck: true,
@@ -258,7 +215,6 @@
 
   B.register('darkmantle', {name: 'Manto oscuro', height: 1.9, radius: .6, speed: 1.5, view: 5, actions: MANTLE_ACTS, make: o => make(MANTLE, o)});
   B.register('grick', {name: 'Grick', height: 1.0, radius: .9, speed: 1.2, view: 5.4, actions: GRICK_ACTS, make: o => make(GRICK, o)});
-  B.register('mimic', {name: 'Mímico', height: 1.0, radius: .75, speed: .7, view: 5, actions: MIMIC_ACTS, make: o => make(MIMIC, o)});
   B.register('roper', {name: 'Roper', height: 2.6, radius: 1.4, speed: .45, view: 9, actions: ROPER_ACTS, make: o => make(ROPER, o)});
   B.register('cloaker', {name: 'Capa acechante', height: 1.6, radius: 1.5, speed: 2.4, view: 8, actions: CLOAK_ACTS, make: o => make(CLOAK, o)});
 });

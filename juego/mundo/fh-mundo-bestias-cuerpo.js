@@ -157,7 +157,7 @@
   const KINDS = new Map(), register = (kind, def) => { KINDS.set(kind, def); };
   function create(o) {
     const def = KINDS.get(o.kind); if (!def) throw new RangeError('Criatura sin cuerpo: ' + o.kind);
-    const r = luck(o.seed ?? o.kind), flat = !!o.flat, floorAt = o.floorAt || (() => 0), body = def.make({flat, r, floorAt, size: o.size || 1});
+    const r = luck(o.seed ?? o.kind), flat = !!o.flat, floorAt = o.floorAt || (() => 0), body = def.make({...o, flat, r, floorAt, size: o.size || 1});
     const live = [], P = {}, me = {kind: o.kind, node: body.node, height: def.height * (o.size || 1), radius: def.radius * (o.size || 1), speed: 0, lod: 0, armed: false, sheath: null, down: false, doing: 'quieto', gestures: ['quieto', 'caminar', ...Object.keys(def.actions)]};
     let t = r() * 30, px = null, pz = 0, pyaw = 0, vx = 0, vz = 0, vyaw = 0, due = 0;
     me.play = name => {
