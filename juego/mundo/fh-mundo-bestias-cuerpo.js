@@ -16,7 +16,7 @@
 
   /* ---- constructor de mallas de pocos triángulos. Cada vértice trae color, cuánto contorno lleva y a qué hueso sigue. */
   // sobrio: los mismos colores con menos saturación y algo más oscuros, para que no se vea de caricatura.
-  function builder({sober = false, facet = false} = {}) {
+  function builder({sober = false, facet = false, soft = false} = {}) {
     const P = [], C = [], K = [], B = [], B2 = [], W2 = [], I = [];
     const color = new Map(), rgb = hex => { let c = color.get(hex); if (!c) { color.set(hex, c = new THREE.Color(hex)); if (sober) { const h = {}; c.getHSL(h); c.setHSL(h.h, h.s * .55, h.l * (h.l > .7 ? .82 : .9)); } } return c; };
     const vert = (p, hex, bone, ink) => { const c = rgb(hex); P.push(p[0], p[1], p[2]); C.push(c.r, c.g, c.b); K.push(ink); const two = Array.isArray(bone); B.push(two ? bone[0] : bone); B2.push(two ? bone[1] : 0); W2.push(two ? bone[2] : 0); return P.length / 3 - 1; };
@@ -49,10 +49,13 @@
       const p = [], c = [], k = [], b = [], b2 = [], w = [], inkn = [], index = [];
       for (let i = 0; i < g.index.length; i += 3) {
         const v = [g.index[i], g.index[i + 1], g.index[i + 2]], [a, q, r] = v.map(j => [g.pos[j * 3], g.pos[j * 3 + 1], g.pos[j * 3 + 2]]);
-        const ux = q[0] - a[0], uy = q[1] - a[1], uz = q[2] - a[2], vx = r[0] - a[0], vy = r[1] - a[1], vz = r[2] - a[2], ny = uz * vx - ux * vz, len = hypot(uy * vz - uz * vy, ny, ux * vy - uy * vx) || 1, h = sin(a[0] * 91.7 + q[1] * 57.3 + r[2] * 73.1) * 43758.5, tone = .93 + .09 * ny / len + .07 * (h - Math.floor(h) - .5);
+        const ux = q[0] - a[0], uy = q[1] - a[1], uz = q[2] - a[2], vx = r[0] - a[0], vy = r[1] - a[1], vz = r[2] - a[2], ny = uz * vx - ux * vz, len = hypot(uy * vz - uz * vy, ny, ux * vy - uy * vx) || 1, h = sin(a[0] * 91.7 + q[1] * 57.3 + r[2] * 73.1) * 43758.5, tone = soft ? .96 + .05 * ny / len + .02 * (h - Math.floor(h) - .5) : .93 + .09 * ny / len + .07 * (h - Math.floor(h) - .5);
         for (const j of v) { index.push(p.length / 3); p.push(g.pos[j * 3], g.pos[j * 3 + 1], g.pos[j * 3 + 2]); c.push(g.color[v[0] * 3] * tone, g.color[v[0] * 3 + 1] * tone, g.color[v[0] * 3 + 2] * tone); k.push(g.ink[j]); b.push(g.bone[j]); b2.push(g.bone2[j]); w.push(g.w2[j]); inkn.push(g.normal[j * 3], g.normal[j * 3 + 1], g.normal[j * 3 + 2]); }
       }
-      const out = build(p, c, k, b, b2, w, index); out.inkn = new Float32Array(inkn); return out;
+      const out = build(p, c, k, b, b2, w, index); out.inkn = new Float32Array(inkn);
+      // suave: la luz va casi corrida de una cara a la otra, y las facetas solo se adivinan
+      if (soft) for (let i = 0; i < out.normal.length; i += 3) { const x = out.normal[i] * .4 + inkn[i] * .6, y = out.normal[i + 1] * .4 + inkn[i + 1] * .6, z = out.normal[i + 2] * .4 + inkn[i + 2] * .6, l = hypot(x, y, z) || 1; out.normal[i] = x / l; out.normal[i + 1] = y / l; out.normal[i + 2] = z / l; }
+      return out;
     }
     return {loft, ball, vert, tri, done};
   }

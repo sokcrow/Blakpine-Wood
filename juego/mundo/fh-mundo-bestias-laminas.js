@@ -27,7 +27,10 @@
   }
 
   /* ---- herramientas de modelado, en píxeles de lámina. */
-  function kit(M, k, fine) {
+  /* Curvas: intercala un punto (Catmull-Rom) entre cada dos de una hilera, sin mover los que ya había. */
+  const round = rows => rows.flatMap((r, i) => i === rows.length - 1 ? [r] : [r, r.map((v, c) => { if (typeof v !== 'number') return v; const a = rows[max(0, i - 1)][c] ?? v, d = rows[min(rows.length - 1, i + 2)][c] ?? rows[i + 1][c]; return (9 * (v + rows[i + 1][c]) - a - d) / 16; })]);
+
+  function kit(M, k, fine, soft) {
     const where = [], m = p => [p[0] * k, p[1] * k, p[2] * k], vert = (p, c, bone, ink = 1) => { const id = M.vert(m(p), c, bone, ink); where[id] = p; return id; }, tri = M.tri;
     // triángulo de una sola cara que mira hacia dir
     const facing = (a, b, c, dir) => { const A = where[a], n = cross(add(where[b], A, -1), add(where[c], A, -1)); n[0] * dir[0] + n[1] * dir[1] + n[2] * dir[2] >= 0 ? tri(a, b, c) : tri(a, c, b); };
@@ -35,15 +38,17 @@
     /* tubo: rings = [[x, y, z, ancho, alto, color?]]. El corte se va arrastrando de un anillo al siguiente para que no se retuerza. */
     const tube = (bone, rings, sides, color, {ink = 1, paint = null, flatBelow = 1} = {}) => {
       const of = (i, p) => typeof bone === 'function' ? bone(i, p) : bone, ids = []; let sideways = null; if (!fine && sides > 3) sides = max(3, sides - (sides > 5 ? 2 : 1));
+      let src = i => i;
+      if (soft && fine) { if (sides > 4) sides = Math.round(sides * 1.4); if (rings.length > 2 && rings.length < 10) { rings = round(rings); src = i => i >> 1; } }
       const dirAt = i => unit(add(rings[min(rings.length - 1, i + 1)], rings[max(0, i - 1)], -1));
       rings.forEach((r, i) => {
         const d = dirAt(i); if (!sideways) sideways = abs(d[0]) > .9 ? [0, 0, 1] : [1, 0, 0];
         sideways = unit(add(sideways, d, -(sideways[0] * d[0] + sideways[1] * d[1] + sideways[2] * d[2]))); const up = cross(d, sideways), w = r[3], h = r[4] ?? r[3], ring = [];
-        for (let j = 0; j < sides; j++) { const a = j / sides * TAU + PI / sides, x = cos(a) * w, y = sin(a) * h * (sin(a) < 0 ? flatBelow : 1), p = [r[0] + sideways[0] * x + up[0] * y, r[1] + sideways[1] * x + up[1] * y, r[2] + sideways[2] * x + up[2] * y]; ring.push(vert(p, paint ? paint(p, i, a) : r[5] || color, of(i, p), ink)); }
+        for (let j = 0; j < sides; j++) { const a = j / sides * TAU + PI / sides, x = cos(a) * w, y = sin(a) * h * (sin(a) < 0 ? flatBelow : 1), p = [r[0] + sideways[0] * x + up[0] * y, r[1] + sideways[1] * x + up[1] * y, r[2] + sideways[2] * x + up[2] * y]; ring.push(vert(p, paint ? paint(p, src(i), a) : r[5] || color, of(src(i), p), ink)); }
         ids.push(ring);
       });
       for (let i = 0; i + 1 < ids.length; i++) for (let j = 0; j < sides; j++) { const q = (j + 1) % sides; tri(ids[i][j], ids[i][q], ids[i + 1][q]); tri(ids[i][j], ids[i + 1][q], ids[i + 1][j]); }
-      for (const [i, flip] of [[0, true], [rings.length - 1, false]]) { const r = rings[i], c = vert([r[0], r[1], r[2]], paint ? paint(r, i, PI / 2) : r[5] || color, of(i, r), ink); for (let j = 0; j < sides; j++) { const q = (j + 1) % sides; flip ? tri(c, ids[i][q], ids[i][j]) : tri(c, ids[i][j], ids[i][q]); } }
+      for (const [i, flip] of [[0, true], [rings.length - 1, false]]) { const r = rings[i], c = vert([r[0], r[1], r[2]], paint ? paint(r, src(i), PI / 2) : r[5] || color, of(src(i), r), ink); for (let j = 0; j < sides; j++) { const q = (j + 1) % sides; flip ? tri(c, ids[i][q], ids[i][j]) : tri(c, ids[i][j], ids[i][q]); } }
     };
     const cone = (bone, base, tip, r, color, sides = 4, ink = .7) => tube(bone, [[...base, r], [...tip, .6]], fine ? sides : 3, color, {ink});
     // piedra: un icosaedro aplastado y desigual
@@ -70,7 +75,7 @@
       for (let i = 0; i + 1 < rows.length; i++) { const [a, b] = rows[i], [c, d] = rows[i + 1]; quad(a, b, c, d, out(pts[i])); }
     };
     // franja de una cara entre dos hileras de puntos, mirando hacia out(i)
-    const band = (bone, a, b, color, out, ink = 1) => { const of = i => typeof bone === 'function' ? bone(i) : bone, col = i => typeof color === 'function' ? color(i) : color, p = a.map((v, i) => vert(v, col(i), of(i), ink)), q = b.map((v, i) => vert(v, col(i), of(i), ink)); for (let i = 0; i + 1 < a.length; i++) quad(p[i], p[i + 1], q[i], q[i + 1], out(i)); };
+    const band = (bone, a, b, color, out, ink = 1, sharp = false) => { let src = i => i; if (soft && fine && !sharp && a.length > 2) { a = round(a); b = round(b); src = i => i >> 1; } const of = i => typeof bone === 'function' ? bone(src(i)) : bone, col = i => typeof color === 'function' ? color(src(i)) : color, p = a.map((v, i) => vert(v, col(i), of(i), ink)), q = b.map((v, i) => vert(v, col(i), of(i), ink)); for (let i = 0; i + 1 < a.length; i++) quad(p[i], p[i + 1], q[i], q[i + 1], out(src(i))); };
     return {k, fine, vert, tri, facing, quad, band, tube, cone, rock, plate, disc, eye, ribbon};
   }
 
@@ -87,7 +92,7 @@
       return {...C, rest, lens, pts, ids, px: pts.map(p => [p.x / k, p.y / k, p.z / k]), of: j => j <= 0 ? [C.parent, ids[0], .5] : j < C.n ? [ids[j - 1], ids[j], .5] : ids[C.n - 1]};
     });
     const build = fine => {
-      const M = B.builder({facet: true}), K = kit(M, k, fine); D.mesh(K, P, {legs, chains});
+      const M = B.builder({facet: true, soft: !!D.soft}), K = kit(M, k, fine, !!D.soft); D.mesh(K, P, {legs, chains});
       const g = M.done(); g.cache = {}; return g;
     };
     const out = {...S, P, legs, chains, models: [build(true), build(false)]}; stock.set(D, out); return out;
@@ -155,6 +160,7 @@
   const OTB = [[-215, 215, 40, 40], [-185, 228, 130, 110], [-110, 235, 190, 145], [0, 232, 207, 158], [60, 232, 200, 158], [95, 232, 190, 150], [110, 230, 168, 132]];
   const otAt = (a, z) => { let i = 0; while (i < OTB.length - 2 && z > OTB[i + 1][0]) i++; const p = OTB[i], q = OTB[i + 1], t = clamp((z - p[0]) / (q[0] - p[0])), w = mix(p[2], q[2], t), h = mix(p[3], q[3], t); return [cos(a) * w * 1.015, mix(p[1], q[1], t) + sin(a) * h * 1.015, z]; };
   const OTYUGH = {
+    soft: true,
     k: .0048, gait: {stride: .95, duty: .70, lift: .16, far: .4},
     legs: [
       {phase: 0, pts: [[150, 165, 70], [178, 100, 108], [165, 30, 135], [165, 22, 180]]},
@@ -307,6 +313,7 @@
     const a = front.map(v => K.vert(v, RU.brown, bone)), c = K.vert([0, low, z0 - 10], RU.brown, bone); for (let i = 0; i + 1 < n; i++) K.facing(a[i], a[i + 1], c, [0, 0, 1]);
   }
   const RUST = {
+    soft: true,
     k: .00282, curl: true, gait: {stride: .6, duty: .6, lift: .12, far: .26},
     legs: [[120, 115, 165, 215, .0], [-105, -95, -135, -165, .5]].flatMap(([hz, , kz, fz, ph], j) => SIDE.map(m => ({phase: (ph + (m > 0 ? 0 : .5)) % 1, pts: [[m * 85, 135, hz], [m * 165, 122, kz], [m * 148, 18, fz], [m * 150, 6, fz + 28]]}))),
     bones(bone) { const body = bone('cuerpo', [0, 160, -20]), head = bone('cabeza', [0, 185, 150], body), ants = SIDE.map(m => bone(m > 0 ? 'antena_i' : 'antena_d', [m * 18, 200, 210], head)); return {body, head, ants}; },
@@ -372,6 +379,7 @@
   const ROB = [[0, 0, 178, 165], [42, 2, 142, 135], [105, 2, 118, 112], [180, -4, 100, 88], [250, -8, 86, 76], [315, -8, 66, 58], [375, -8, 42, 38], [450, -5, 2, 2]]; // [altura, centro z, ancho, fondo]
   const rof = y => y < 180 ? mix(132, 120, clamp((y - 105) / 75)) : y < 250 ? mix(120, 104, (y - 180) / 70) : mix(104, 70, clamp((y - 250) / 65)); // el frente plano donde va la cara
   const ROPER = {
+    soft: true,
     k: .0059, beat: 3, tuck: true,
     bones(bone) { const base = bone('base', [0, 0, 0]), top = bone('torso', [0, 120, -8], base), face = bone('cara', [0, 220, 40], top), jaw = bone('mandibula', [0, 170, 70], face), lids = bone('parpado', [0, 265, 76], face); return {base, top, face, jaw, lids}; },
     chains: P => [[[62, 238, -10], [135, 252, -50], [165, 300, -105], [196, 355, -170], [240, 378, -222], [290, 382, -268]],
@@ -432,6 +440,7 @@
   /* ================ Chuul (Grande): langosta erguida con dos tenazas enormes, cuatro patas y tentáculos en la cara. */
   const CH = {red: '#a8342f', red2: '#8c2a2c', cream: '#f0b87e', dark: '#261f3a', joint: '#3e3356', tent: '#74c6ae', eye: '#ffca14', pupil: '#3a1a04'};
   const CHUUL = {
+    soft: true,
     k: .0041, gait: {stride: .85, duty: .65, lift: .18, far: .4},
     legs: [...SIDE.map((m, i) => ({phase: i * .5, pts: [[m * 62, 185, 35], [m * 125, 190, 90], [m * 135, 45, 122], [m * 134, 4, 132]]})), ...SIDE.map((m, i) => ({phase: .5 - i * .5, pts: [[m * 62, 180, -70], [m * 150, 220, -130], [m * 188, 45, -178], [m * 192, 4, -188]]}))],
     bones(bone) {
@@ -492,9 +501,9 @@
           const N = f ? 10 : 6, a = [], b = [], mid = [], col = i => i >= N - 2 ? CH.cream : color;
           for (let i = 0; i <= N; i++) { const u = i / N; a.push(mirror(along(outer, u))); const q = along(inner, u); b.push(mirror(i % 2 && i < N - 1 ? [q[0] + tooth * 34, q[1] - 10, q[2]] : q)); mid.push(lerp(a[i], b[i], .45)); }
           const push = (row, d) => row.map(([x, y, z]) => [x, y + d * .4, z + d]);
-          for (const [d, dir] of [[24, [0, .4, 1]], [-24, [0, -.4, -1]]]) { K.band(bone, push(a, d * .6), push(mid, d), col, () => dir); K.band(bone, push(mid, d), push(b, d * .35), col, () => dir); }
-          K.band(bone, push(a, 14), push(a, -14), col, () => [-m * tooth, .3, 0]); K.band(bone, push(b, 8), push(b, -8), i => i % 2 ? CH.cream : color, () => [m * tooth, -.3, 0]);
-          K.band(bone, push(lerpRow(a, mid, .35), 27), push(lerpRow(a, mid, .75), 27), i => i < N - 2 ? (i % 4 < 2 ? CH.cream : color) : CH.cream, () => [0, .4, 1], 0);
+          for (const [d, dir] of [[24, [0, .4, 1]], [-24, [0, -.4, -1]]]) { K.band(bone, push(a, d * .6), push(mid, d), col, () => dir, 1, true); K.band(bone, push(mid, d), push(b, d * .35), col, () => dir, 1, true); }
+          K.band(bone, push(a, 14), push(a, -14), col, () => [-m * tooth, .3, 0], 1, true); K.band(bone, push(b, 8), push(b, -8), i => i % 2 ? CH.cream : color, () => [m * tooth, -.3, 0], 1, true);
+          K.band(bone, push(lerpRow(a, mid, .35), 27), push(lerpRow(a, mid, .75), 27), i => i < N - 2 ? (i % 4 < 2 ? CH.cream : color) : CH.cream, () => [0, .4, 1], 0, true);
         };
         const lerpRow = (p, q, t) => p.map((v, i) => lerp(v, q[i], t));
         finger(W.h, [[338, 290, 190], [404, 246, 318], [390, 160, 424], [304, 88, 462]], [[318, 228, 222], [336, 194, 318], [334, 142, 400], [304, 88, 462]], -1, CH.red);
@@ -584,6 +593,7 @@
   const DM = {rock: '#4b4f72', light: '#6a6e95', dark: '#35385a', face: '#23233c', web: '#7c5a9a', under: '#8a68a8', sucker: '#c7b0dc', eye: '#c9a8e8', pupil: '#3a2450'};
   const DMA = [0, .72, -.72, 1.65, -1.65, 2.5, -2.5, PI]; // hacia dónde va cada tentáculo
   const DARKMANTLE = {
+    soft: true,
     k: .0021,
     bones(bone) { const body = bone('cuerpo', [0, 230, 0]), face = bone('cara', [0, 210, 60], body); return {body, face}; },
     chains: P => DMA.map((a, i) => {
@@ -647,6 +657,7 @@
   // del rabo a la cabeza: [y, z, grosor]
   const GRS = [[72, -305, 5], [36, -270, 24], [42, -175, 42], [50, -70, 56], [55, 30, 66], [105, 62, 70], [190, 5, 66], [265, -42, 66], [322, 5, 62], [338, 88, 52], [340, 140, 44]];
   const GRICK = {
+    soft: true,
     k: .00284, beat: 5,
     bones(bone) {
       const root = bone('base', [0, 0, 0]), segs = GRS.map(([y, z], i) => bone('tramo_' + i, [0, y, z], root)), head = bone('cabeza', [0, 340, 130], root), jaws = [bone('pico_arriba', [0, 345, 178], head), bone('pico_abajo', [0, 322, 172], head)];
@@ -676,7 +687,7 @@
       const bones = u => { const v = clamp(u) * last, a = min(last - 1, Math.floor(v)); return [P.segs[a], P.segs[a + 1], v - a]; };
       const around = (u, th, side, lift) => { const q = spot(clamp(u)), c = cos(th) * side, s = sin(th); return [s * q.r * lift, max(2, q.y + q.fy * c * q.r * lift), q.z + q.fz * c * q.r * lift]; };
       const scales = (from, to, step, side, spread, colors, rim, lift, apex) => {
-        const n = f ? 7 : 5;
+        const n = 5; // al curvarse quedan nueve puntos
         for (let k = 0, u = from; u < to; u += step, k++) {
           const row = (du, l, tip) => Array.from({length: n}, (_, i) => { const a = (i / (n - 1) - .5) * 2, v = u + du + tip * (1 - abs(a)) * step; return around(v, a * spread, side, l); });
           const low = row(0, lift, apex), high = row(step * 1.35, 1.02, apex * .5), hem = row(step * .1, .96, apex), out = i => { const q = spot(clamp(u + step * .5)), a = ((i + .5) / (n - 1) - .5) * 2 * spread; return [sin(a), q.fy * cos(a) * side, q.fz * cos(a) * side]; };
@@ -727,7 +738,10 @@
   const CTOP = [[0, 372, 150], [36, 328, 130], [140, 298, 20], [250, 286, -120], [365, 288, -320]];
   const CMID = [[0, 130, 165], [40, 182, 130], [105, 216, 60], [200, 228, -70], [365, 288, -320]];
   const CLOW = [[0, 0, 150], [22, 66, 130], [54, 92, 100], [92, 68, 55], [112, 118, 35], [150, 138, 0], [184, 132, -45], [214, 104, -90], [228, 162, -110], [258, 186, -145], [292, 166, -185], [308, 228, -215], [336, 260, -260], [365, 288, -320]];
+  // el festón en curvas: se redondea cada onda por separado, así las puntas quedan en punta
+  const CSCALLOP = [0, 3, 7, 10].flatMap((from, i) => round(CLOW.slice(from, [3, 7, 10, 13][i] + 1)).slice(i ? 1 : 0));
   const CLOAK = {
+    soft: true,
     k: .0045, beat: 4,
     bones(bone) {
       const body = bone('cuerpo', [0, 210, 60]), head = bone('cabeza', [0, 280, 150], body), face = bone('cara', [0, 265, 175], head), jaw = bone('mandibula', [0, 240, 185], face);
@@ -753,7 +767,7 @@
           const back = rows.map((r, i) => r.map((p, j) => { const q = [m * p[0], p[1], p[2] + dz - 12 + (j === 1 ? (i % 2 ? 10 : -6) : 0)]; return K.vert(q, colA === CL.wing2 ? (j === 1 ? colB : colA) : i % 2 ? CL.skin : '#321c49', bone(q[0]), .8); }));
           for (let i = 0; i < n; i++) for (let j = 0; j < 2; j++) for (const [g, z] of [[ids, 1], [back, -1]]) K.quad(g[i][j], g[i][j + 1], g[i + 1][j], g[i + 1][j + 1], [0, .15 * z, z]);
         };
-        sheet(CTOP, CMID, CL.skin, CL.light, 0, N); sheet(CMID, CLOW, CL.wing2, CL.wing, -8, f ? CLOW.length - 1 : 7);
+        sheet(CTOP, CMID, CL.skin, CL.light, 0, N); sheet(CMID, f ? CSCALLOP : CLOW, CL.wing2, CL.wing, -8, f ? CSCALLOP.length - 1 : 7);
         // nervios del ala
         if (f) for (const [a, b] of [[[34, 300, 152], [130, 205, 55]], [[40, 320, 140], [255, 262, -130]], [[22, 270, 172], [45, 100, 140]]]) { const p = [m * a[0], a[1], a[2]], q = [m * b[0], b[1], b[2]], mid = lerp(p, q, .5); K.tube(i => [bone(p[0]), bone(mid[0]), bone(q[0])][i], [[...p, 7], [...add(mid, [0, 0, 12]), 9], [...q, 1]], 4, CL.light, {ink: .4}); }
         K.plate(bone(m * 228), [[m * 228, 268, -50], [m * 210, 254, -40], [m * 196, 268, -22], [m * 214, 282, -34]], [m * .35, .2, .9], 10, CL.gem);
