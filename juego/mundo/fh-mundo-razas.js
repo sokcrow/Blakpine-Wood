@@ -71,5 +71,6 @@
     const r = raw(h), out = {...base}; for (const [k, v] of Object.entries(r.bonuses || {})) out[k] = min(20, out[k] + v); const free = r.flexibleAbilities ? [2, 1] : Array(r.abilityChoices || 0).fill(1); let i = 0; for (const n of free) { while (!r.flexibleAbilities && r.bonuses?.[order[i]]) i++; if (order[i]) out[order[i]] = min(20, out[order[i]] + n); i++; } return out;
   }
   const darkvision = h => gifts(h).darkvision;
-  return {PEOPLES, clipped, gifts, fit, list, scores, darkvision, FT};
+  const size = h => raw(h).size === 'small' ? 'small' : 'medium';
+  return {size, PEOPLES, clipped, gifts, fit, list, scores, darkvision, FT};
 });
