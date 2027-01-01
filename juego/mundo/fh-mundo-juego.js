@@ -181,7 +181,7 @@
       carga: root.FHMundoAtlasCarga, terrain: root.FHMundoAtlasTerreno
     };
   }
-  async function restoreTaggedWorld(saved, {clock, market, signal}) {
+  async function restoreTaggedWorld(saved, {clock, market, signal, storage=root.localStorage}) {
     signal?.throwIfAborted();
     if (saved?.worldId !== 'eirden' || saved.mode !== 'eirden' || typeof saved.nodeId !== 'string' ||
         !Object.hasOwn(saved, 'hexJourney') || saved.hexJourney?.calibrationId !== 'eirden21-scale4687.5-v2') {
@@ -189,7 +189,7 @@
     }
     const dependencies = await loadHexSession(signal);
     return await root.FHMundoHexSession.restoreCampaign({
-      dataUrl: new URL('data/', modulesUrl), MAP: root.FHMundoMapa, PT, storage: root.localStorage, saved,
+      dataUrl: new URL('data/', modulesUrl), MAP: root.FHMundoMapa, PT, storage, saved,
       ...dependencies,
       engine: root.FHMundoSimulacion, travel: root.FHMundoViaje, Red: root.FHMundoRed, clock, market, signal
     });
@@ -2187,7 +2187,27 @@
       happen: (what, text, who) => estado.happen({what, where: map.name, minute: sky.view.minute || 0, who, text}), still: () => { trato.close(); drawer.hidden = true; keys.clear(); touch.x = touch.z = 0; press.act = false; }, jail: n => { const q = place.spots.puerta?.at || map.spawn; combate.faint('Cumples tu encierro y devuelves lo ajeno.', null, {at: q, yaw: 0, name: 'la puerta', wait: n, hp: life().max, short: 'Cumpliste tu encierro'}); }}});
     // El cartucho: toda la partida en un archivo, y de regreso.
     function download() { if (routeContext || (arrivalStore && !committed)) return; keep(); const c = PT.pack(root.localStorage, {name: hero.name, place: map.name, when: `${sky.view.date}, ${sky.view.clock}`}), a = el('a'), url = root.URL.createObjectURL(new Blob([JSON.stringify(c)], {type: 'application/json'})); a.href = url; a.download = `lumen-${hero.name.toLowerCase().replace(/[^a-z0-9ñáéíóú]+/g, '-')}.lumen.json`; a.click(); root.setTimeout(() => root.URL.revokeObjectURL(url), 4000); say('Partida guardada en un archivo.', 'good', {short: 'Avance descargado'}); }
-    function upload() { if (routeContext || (arrivalStore && !committed)) return; const i = el('input'); i.type = 'file'; i.accept = '.json,application/json'; i.onchange = async () => { const f = i.files?.[0]; if (!f) return; const c = f.size > 3e6 ? {ok: false, why: 'El archivo es demasiado grande para ser una partida.'} : PT.read(await f.text()); if (!c.ok) return say(c.why, 'bad'); root.FHMundo.stop(); if (!PT.load(root.localStorage, c.data)) { visit(mapOf(tag) ? tag : 'odhar'); return; } let to = null; try { to = root.localStorage.getItem(WHERE); } catch {} if (to?.startsWith('abierto-')) {
+    let importingTaggedCartucho=false;
+    async function importTaggedCartucho(c, saved, isolated){
+      if(importingTaggedCartucho)return;importingTaggedCartucho=true;let handle;
+      try{
+        // Validate against the public atlas and replay the imported route before replacing any local saves.
+        handle=await restoreTaggedWorld(saved,{clock:sky.game.clock,market:{purse:1500,bag:{}},signal:ends.signal,storage:isolated});
+        const snap=handle.hexApi.hexSnapshot(),expected=saved.hexJourney;
+        if(snap.revision!==expected.revision||handle.session.nodeId!==saved.nodeId||expected.progress&&(snap.progress?.routeId!==expected.progress.routeId||snap.progress?.status!==expected.progress.status||snap.position.x!==expected.position?.x||snap.position.z!==expected.position?.z))throw Error('Viaje de importación incompatible');
+      }catch(error){if(alive&&root.FHMundo===api)say('No se pudo restaurar el viaje de Eirden. Tu partida no cambió.','bad',{short:'Cartucho de viaje inválido'});return;}
+      finally{handle?.dispose();importingTaggedCartucho=false;}
+      if(!alive||root.FHMundo!==api||ends.signal.aborted)return;
+      if(!PT.load(root.localStorage,c.data))return say('No se pudo guardar el cartucho. Tu partida no cambió.','bad');
+      // Do not invoke the legacy visit path: it removes WORLD_ACTIVE. The normal
+      // tagged startup validates the same route again, and resumes its exact anchor.
+      try{api.stop(false);}finally{root.location.reload();}
+    }
+    function upload() { if (importingTaggedCartucho || routeContext || (arrivalStore && !committed)) return; const i = el('input'); i.type = 'file'; i.accept = '.json,application/json'; i.onchange = async () => { const f = i.files?.[0]; if (!f) return; const c = f.size > 3e6 ? {ok: false, why: 'El archivo es demasiado grande para ser una partida.'} : PT.read(await f.text()); if (!c.ok) return say(c.why, 'bad');
+      const isolated=Object.freeze({getItem:k=>Object.hasOwn(c.data,k)?c.data[k]:null,setItem(){throw Error('cartucho de validación de solo lectura');},removeItem(){throw Error('cartucho de validación de solo lectura');}}),world=PT.worldRead(isolated);
+      if(world&&Object.hasOwn(world,'hexJourney'))return await importTaggedCartucho(c,world,isolated);
+      if(isolated.getItem(PT.WORLD_ACTIVE)==='eirden'&&!world)return say('Cartucho de Eirden inválido. Tu partida no cambió.','bad');
+      root.FHMundo.stop(); if (!PT.load(root.localStorage, c.data)) { visit(mapOf(tag) ? tag : 'odhar'); return; } let to = null; try { to = root.localStorage.getItem(WHERE); } catch {} if (to?.startsWith('abierto-')) {
         const world = PT.worldRead(root.localStorage);
         if (world) try {
           return await visit(null, {session: await root.FHMundoMapaUI.openCampaign(world.mode, {restoreId: world.worldId,
@@ -2525,7 +2545,7 @@
         keep();
         root.location.replace(url.href);
       });
-      body_.append(el('p', 'm-help', 'Lumen · Cerraduras · 1.3'), ...(/^https?:$/.test(root.location.protocol) ? [row(actualizar)] : []), ...(crew ? [crew] : []), row(out), el('h3', '', 'Viajar'), ...(manda || worldSession ? [row(atlasButton())] : []), ...(!worldSession ? [trips] : []), fold('Controles', how, voice, ...(S_?.puede ? [whole_] : [])), fold('Si te atoras', el('p', 'm-help', 'Te lleva a donde empieza el mapa. No pierdes nada.'), row(home)), ...(map.city && !map.aldea ? [fold('Caravanas y abasto', supplyPanel(), escortPanel())] : []), fold('Llevarte tu avance', el('p', 'm-help', 'Se guarda solo en este aparato. El archivo sirve para seguir en otro.'), row(btn('Descargar mi avance', download), btn('Abrir un archivo', upload)))); mates_(); drawer.replaceChildren(head, body_); x.focus({preventScroll: true});
+      body_.append(el('p', 'm-help', 'Lumen · Cerraduras · 1.3'), ...(/^https?:$/.test(root.location.protocol) ? [row(actualizar)] : []), ...(crew ? [crew] : []), row(out), el('h3', '', 'Viajar'), ...(manda || worldSession ? [row(atlasButton())] : []), ...(!worldSession ? [trips] : []), fold('Controles', how, voice, ...(S_?.puede ? [whole_] : [])), fold('Si te atoras', el('p', 'm-help', 'Te lleva a donde empieza el mapa. No pierdes nada.'), row(home)), ...(map.city && !map.aldea ? [fold('Caravanas y abasto', supplyPanel(), escortPanel())] : []), fold('Llevarte tu avance', el('p', 'm-help', 'Se guarda solo en este aparato. Abrir un archivo reemplaza el avance de este navegador. Descarga primero tu respaldo o usa un perfil privado.'), row(btn('Descargar mi avance', download), btn('Abrir un archivo', upload)))); mates_(); drawer.replaceChildren(head, body_); x.focus({preventScroll: true});
     }
     const round_ = v => Math.round(v);
     function namesakes(W, H) { for (const [id, n] of tags) if (!allies.has(id)) { n.remove(); tags.delete(id); } for (const [id, a] of allies) { let n = tags.get(id); if (!n) { n = el('span', 'm-sign m-junto'); hud.append(n); tags.set(id, n); } const d = a.w ? hypot(a.w.pos[0] - me.pos[0], a.w.pos[2] - me.pos[2]) : 0, st = party.status(a.m), w = nameOf(a.m) + (d > 9 || !a.known && d > 2 ? ` · ${Math.round(d)} m` : '') + (st === 'mudo' ? ' · sin señal' : st === 'pausa' ? ' · en pausa' : ''); if (n.textContent !== w) n.textContent = w; pin(n, a.w ? [a.w.pos[0], a.w.pos[1] + a.b.height * (a.w.prone > .5 ? .4 : 1) + .3, a.w.pos[2]] : [0, 0, 0], !!a.w && !a.gone, W, H); } }
