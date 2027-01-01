@@ -4,10 +4,10 @@
  * Puro y repetible: la misma semilla da la misma casa en cualquier aparato. Cómo llamarlo: README, «El motor de casas». */
 (function (root, factory) {
   'use strict';
-  const node = typeof module === 'object' && module.exports, api = Object.freeze(factory(...(node ? [require('./fh-mundo-forma.js'), require('./fh-mundo-cosas.js'), require('./fh-mundo-edificios.js')] : [root.FHMundoForma, root.FHMundoCosas, root.FHMundoEdificios]), () => node ? require('./fh-mundo-taberna.js') : root.FHMundoTaberna));
+  const node = typeof module === 'object' && module.exports, api = Object.freeze(factory(...(node ? [require('./fh-mundo-forma.js'), require('./fh-mundo-cosas.js'), require('./fh-mundo-edificios.js'), require('./fh-mundo-parques.js')] : [root.FHMundoForma, root.FHMundoCosas, root.FHMundoEdificios, root.FHMundoParques]), () => node ? require('./fh-mundo-taberna.js') : root.FHMundoTaberna));
   if (node) module.exports = api;
   root.FHMundoCasas = api;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function (F, C, X, tavern) {
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (F, C, X, Pq, tavern) {
   'use strict';
   const {sin, cos, hypot, min, max, abs, floor, ceil, round, PI} = Math, E = PI / 2, clamp = (v, a, b) => max(a, min(b, v));
   const one = (r, l) => l[floor(r() * l.length)];
@@ -277,7 +277,7 @@
   const USOS = Object.freeze({
     casa: {chica: 'choza', mediana: 'sencilla', grande: 'doble'}, alta: {chica: 'alta', mediana: 'alta', grande: 'solar'}, rica: {chica: 'solar', mediana: 'solar', grande: 'solar'}, hilera: {chica: 'hilera', mediana: 'hilera', grande: 'hilera'}, granja: {chica: 'sencilla', mediana: 'doble', grande: 'doble'},
     tienda: {chica: 'tienda', mediana: 'tienda', grande: 'tienda'}, taller: {chica: 'taller', mediana: 'taller', grande: 'taller'}, almacen: {chica: 'almacen', mediana: 'almacen', grande: 'almacen'}, granero: {chica: 'granero', mediana: 'granero', grande: 'granero'}, establo: {chica: 'establo', mediana: 'establo', grande: 'establo'}, posada: {chica: 'posada', mediana: 'posada', grande: 'posada'},
-    ...X.USOS, letrina: {chica: 'letrina', mediana: 'letrina', grande: 'letrina'}, cementerio: {chica: 'cementerio', mediana: 'cementerio', grande: 'cementerio'}, faro: {chica: 'faro', mediana: 'faro', grande: 'faro'}, atalaya: {chica: 'atalaya', mediana: 'atalaya', grande: 'atalaya'}
+    ...X.USOS, letrina: {chica: 'letrina', mediana: 'letrina', grande: 'letrina'}, cementerio: {chica: 'cementerio', mediana: 'cementerio', grande: 'cementerio'}, faro: {chica: 'faro', mediana: 'faro', grande: 'faro'}, atalaya: {chica: 'atalaya', mediana: 'atalaya', grande: 'atalaya'}, parque: {chica: 'plazuela', mediana: 'jardin', grande: 'estanque'}
   });
   // [frente mínimo, máximo, fondo mínimo, máximo]
   const MEDIDAS = Object.freeze({choza: [5.2, 6, 4.9, 5.4], sencilla: [6.6, 7.8, 5.6, 6.4], doble: [9.2, 10.6, 6.2, 7], alta: [7, 7.8, 6.2, 6.8], solar: [10.6, 12.4, 7.2, 8], hilera: [6, 6.8, 7.2, 8.6], tienda: [7.8, 8.8, 6.4, 7.2], taller: [7.8, 8.8, 6.4, 7.2], almacen: [8.4, 12, 6.8, 8.4], granero: [5.6, 9, 5.4, 7.6], establo: [6.6, 11, 5.2, 6], letrina: [1.5, 1.6, 1.8, 1.9], ...X.MEDIDAS});
@@ -351,6 +351,7 @@
    * Devuelve {ok, casa, things, puntos, camas, puerta, huella}; si no cabe o el suelo no da, {ok: false, reason}. */
   function arma({id, seed = 1, uso = 'casa', tam = 'mediana', clima = 'templado', cultura = CLIMA[clima], pueblo = 'lumen', n = seed, x = 0, z = 0, yaw = 0, y, frente = Infinity, fondo = Infinity, pisos, pegada = [], lugares = 3, negocio = null, suelo = null, oficio = null, variante = null, duerme = null, traje: puesto = {}} = {}) {
     const fail = reason => ({ok: false, reason}); if (typeof id !== 'string' || !id || !USOS[uso] || !USOS[uso][tam] || !CULTURAS[cultura]) return fail('datos');
+    if (uso === 'parque') return Pq.parque({id, seed, clima, x, z, yaw, y, frente, fondo, suelo, variante: variante || USOS.parque[tam]});
     if (/^(cementerio|faro|atalaya)$/.test(uso)) return X[uso]({id, seed, clima, cultura, pueblo, n, x, z, yaw, y, frente, fondo, suelo, duerme, ...(variante && {variante}), ...(uso === 'cementerio' && !variante && {variante: {chica: 'campo', mediana: 'muro', grande: 'criptas'}[tam]})}, arma, torre, traje({pueblo, n, clima, cultura, uso, seed}));
     duerme ||= pegada.length || tam !== 'chica' || uso === 'concejo' ? 'arriba' : 'atras';
     const r = F.dice('plano·' + seed + '·' + uso + '·' + tam + (oficio ? '·' + oficio : '')), m = r() < .5 ? 1 : -1; let kind = uso === 'obrador' && X.SERV[oficio] || USOS[uso][tam], base;
@@ -424,6 +425,6 @@
   }
   // Una torrecilla con campana a media cumbrera: el edificio de todos se reconoce desde la otra calle.
   function torrecilla({x, z, y, yaw, T}) { const b = (u, v, y0, a, h, c, k) => { const p = F.turned(u, v, yaw); return F.box(x + p[0], y0, z + p[1], a, h, c, yaw, {ghost: true, ...k}); }, w = {mat: 'encalado', tint: T.cal}, m = {mat: 'madera', tint: T.viga}, s = .95, A = [[-s, -s], [s, -s], [s, s], [-s, s]].map(v => F.turned(...v, yaw)).map(v => [x + v[0], z + v[1]]), y2 = y + 2.45; return [b(0, 0, y - .5, 1.5, 1.5, 1.5, w), b(0, 0, y + 1, 1.66, .12, 1.66, m), ...[[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([p, q]) => b(p * .66, q * .66, y + 1.1, .16, 1.3, .16, m)), b(0, 0, y + 2.36, 1.7, .12, 1.7, m), F.solid([A.map(v => [v[0], y2, v[1]]), ...A.map((v, i) => { const q = A[(i + 1) % 4]; return [[v[0], y2, v[1]], [q[0], y2, q[1]], [x, y2 + 1.7, z]]; })], {mat: T.techo === 'azotea' ? 'canal' : T.techo, tint: T.tinte}), F.post(x, y2 + 1.6, z, .035, .8, {mat: 'madera', tint: '#3b3230', ghost: true}, 5), F.post(x, y2 + 2.0, z, .11, .1, {mat: 'yeso', tint: '#e0aa45', ghost: true}, 7, .11)]; }
-  const oficios = Object.freeze({caracol, adornos, ducto, alza, torrecilla, cosas: X.cosas});
+  const oficios = Object.freeze({caracol, adornos, ducto, alza, torrecilla, cosas: Object.freeze({...X.cosas, ...Pq?.cosas})});
   return {arma, torre, oficios, visteLugar, USOS, MEDIDAS, TECHOS, MUROS, CULTURAS, CLIMA, mano, traje, viste, trim, lado, fachada, pared, vidriera, calado, cortina, jardinera, techo, azotea, tiro, zaguan, gradas, adentro};
 });
