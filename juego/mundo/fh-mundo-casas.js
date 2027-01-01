@@ -47,7 +47,7 @@
       pitch: +(T.cae[0] + (T.cae[1] - T.cae[0]) * r()).toFixed(3), corte, edad: azotea ? 0 : +r.between(.02, .11).toFixed(3), trama: (H.trama + (r() < .35 ? 1 : 0)) % 4, remate: corte ? null : r() < .7 ? H.remate : null, tiro: one(r, ['hombros', 'recta', 'recta', 'ladrillo']), suelo: one(r, {norte: ['#8f6a48', '#a9784c', '#7d5f48'], costa: ['#a88c6c', '#93795c', '#b0885c'], llano: ['#c08a5a', '#b57a50', '#a9784c']}[cultura] || ['#a9784c', '#8d6240', '#b88a58', '#9a6a4a']), vidrio: cultura !== 'llano', flores: r() < .55, adentro: 1 + floor(r() * 1e6)};
   }
   /* Viste una ficha de casa que ya existe sin mover nada: ni medidas, ni puertas, ni camas, ni lugares de la rutina. */
-  function viste(o, {clima = 'templado', cultura, pueblo = 'lumen', n = o.seed || 0, conserva = {}} = {}) {
+  function viste(o, {clima = 'templado', cultura = CLIMA[clima] || 'vega', pueblo = 'lumen', n = o.seed || 0, conserva = {}} = {}) {
     if (o.traje) return o; const floors = o.floors || 1, t = traje({pueblo, n, clima, cultura, floors: o.floors || 1, seed: o.seed || 0});
     if (o.roseton || o.contrafuertes?.length) Object.assign(t, {muro: ['piedra'], corte: 0, edad: 0, techo: cultura === 'llano' ? 'canal' : 'pizarra', tinte: o.roof || '#5f6470', pitch: o.pitch, remate: null});
     else if (/cuartel|salon|capilla|castillo/.test(o.id || '')) t.muro = t.muro.map(() => cultura === 'llano' ? 'adobe' : 'piedra');
@@ -311,6 +311,7 @@
     const floors = base.floors || 1, T = {...traje({pueblo, n, clima, cultura, uso, floors, seed}), ...puesto}, extra = {};
     if (/^(establo|granero|almacen)$/.test(kind)) { const campo = cultura === 'llano' ? 'adobe' : cultura === 'norte' ? 'tronco' : 'tabla'; Object.assign(T, {muro: [kind === 'almacen' && cultura !== 'costa' ? 'piedra' : campo], flores: false, vidrio: false, adentro: false}, campo === 'tabla' && {cal: one(r, ['#b9a184', '#a98a68', '#b0998a', '#9c5a44'])}); if (T.techo === 'azotea') Object.assign(T, {techo: 'canal', pitch: .48, tinte: CULTURAS.llano.tinte.canal[n % 3]}); }
     if (kind === 'posada' && T.techo === 'azotea') Object.assign(T, {techo: 'canal', pitch: .46, tinte: CULTURAS.llano.tinte.canal[n % 3]});
+    if (kind === 'hilera') T.muro = T.muro.map(m => m === 'tronco' ? 'entramado' : m); // en la ciudad nadie levanta tres pisos de troncos
     if (base.w > 9.5) T.corte = min(T.corte, .45); if (pegada.length) T.corte = 0;
     extra.cumbre = kind === 'hilera' && T.techo !== 'azotea' && r() < .6 ? 'z' : base.cumbre || 'x'; if (base.d > 7.4 && T.pitch > .9 && extra.cumbre === 'x') T.pitch = .9; if (extra.cumbre === 'z') T.corte = 0;
     extra.buhardas = T.techo === 'azotea' || T.corte || extra.cumbre === 'z' || floors < 2 || T.pitch < .6 ? [] : base.buhardas || (r() < .55 ? base.w > 9 ? [.26, .74] : [[.5], [.28, .72]][floor(r() * 2)] : []);
