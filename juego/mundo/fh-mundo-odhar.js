@@ -2,10 +2,10 @@
  * Lugar, gente, credos y la historia de la puerta cerrada (Q01) salen de los datos de Eirden. Las casas repiten los planos de Vado del Sauce, en piedra. */
 (function (root, factory) {
   'use strict';
-  const api = Object.freeze(factory(...(typeof module === 'object' && module.exports ? [require('./fh-mundo-rutina.js'), require('../rules/dnd/fh-dnd-soul.js'), require('./fh-mundo-villa.js'), require('./fh-mundo-ropero.js'), require('./fh-mundo-taberna.js')] : [root.FHMundoRutina, root.FHDndSoul, root.FHMundoVilla, root.FHMundoRopero, root.FHMundoTaberna])));
+  const api = Object.freeze(factory(...(typeof module === 'object' && module.exports ? [require('./fh-mundo-rutina.js'), require('../rules/dnd/fh-dnd-soul.js'), require('./fh-mundo-villa.js'), require('./fh-mundo-ropero.js'), require('./fh-mundo-taberna.js'), require('./fh-mundo-arnes.js')] : [root.FHMundoRutina, root.FHDndSoul, root.FHMundoVilla, root.FHMundoRopero, root.FHMundoTaberna, root.FHMundoArnes])));
   if (typeof module === 'object' && module.exports) module.exports = api;
   root.FHMundoOdhar = api;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function (Rutina, Soul, Villa, Ropero, Taberna) {
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (Rutina, Soul, Villa, Ropero, Taberna, Arnes) {
   'use strict';
   const RutinaEconomia = typeof module === 'object' && module.exports ? require('./fh-mundo-economia.js') : globalThis.FHMundoEconomia;
   const {PI} = Math, S = 0, E = PI / 2, N = PI, W = -PI / 2, STONE = ['#b9b3a6', '#aaa79d', '#c2b9a6', '#b0a898'], SLATE = ['#5f6470', '#565b61', '#6a665c'];
@@ -111,7 +111,7 @@
     rounds: {fuerte: [[0, 8], [-14, 9], [-16, 28], [-16, 42], [0, 42], [16, 42], [16, 30], [15, 10], [0, 31]]},
     shops: {
       refugio: {name: 'El Refugio', front: 'refugio.frente', coins: 4000, goods: {cerveza: 40, vino: 6, comida: 40, cuarto: 4, cuarto_lujo: 1}}, herreria: {name: 'Fragua de Dorn', front: 'fragua.frente', coins: 8000, goods: {...RutinaEconomia.tools}},
-      almacen: {name: 'Almacén de la fortaleza', front: 'almacen.frente', coins: 9000, goods: {antorcha: 24, aceite: 8, cuerda: 5, raciones: 20, saco: 3, mochila: 2, zurron: 2, armazon: 2, morral: 2, cartera: 1, bolsa: 2, bolsita: 5, estuche: 2, costal: 8, farol: 2, pocion: 2, sal: 12, cera: 3, ceramica: 4, hierbas: 3, tejidos: 6, pan: 16, queso: 8, ...Ropero.rack({cold: 1}), botas_nieve: 3, guantes: 4, bufanda: 4, capa: 2, manto: 2, bufanda_brasa: 1}}
+      almacen: {name: 'Almacén de la fortaleza', front: 'almacen.frente', coins: 9000, goods: {antorcha: 24, aceite: 8, cuerda: 5, raciones: 20, saco: 3, mochila: 2, zurron: 2, armazon: 2, morral: 2, cartera: 1, bolsa: 2, bolsita: 5, estuche: 2, costal: 8, farol: 2, pocion: 2, sal: 12, cera: 3, ceramica: 4, hierbas: 3, tejidos: 6, pan: 16, queso: 8, ...Ropero.rack({cold: 1}), ...Arnes.rack(true), botas_nieve: 3, guantes: 4, bufanda: 4, capa: 2, manto: 2, bufanda_brasa: 1}}
     },
     signs: [['Puerta de Beinn Odhar', 0, 3, [0, -10]], ['Patio', 0, 14, [0, 22]], ['El Refugio', -21, 27, [-28, 29]], ['Cuartel Durnhael', -21, 13, [-28, 11.5]], ['Almacén', 21, 11, [28, 9]], ['Fragua', 21, 23, [29, 27]], ['Capilla del Linaje', 17.6, 43, [27, 43]], ['Gran salón', 0, 48, [0, 55]], ['Muralla', 19.5, 3.4, [12, 2]], ['Puesto del camino', 1, -25, [0, -40]], ['Paso del Hjalrok', -5, -54, [0, -70]]],
     people

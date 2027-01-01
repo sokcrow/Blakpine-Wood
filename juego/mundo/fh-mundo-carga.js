@@ -5,10 +5,10 @@
  * Hay una espalda, un hombro, una mano libre y un carcaj; en el cinturón caben hasta tres bolsitas. Las flechas y los virotes se cuentan de una en una. */
 (function (root, factory) {
   'use strict';
-  const node = typeof module === 'object' && module.exports, api = Object.freeze(factory(...(node ? [require('./fh-mundo-rutina.js'), require('./fh-mundo-abrigo.js'), require('./fh-mundo-ropero.js')] : [root.FHMundoRutina, root.FHMundoAbrigo, root.FHMundoRopero])));
+  const node = typeof module === 'object' && module.exports, api = Object.freeze(factory(...(node ? [require('./fh-mundo-rutina.js'), require('./fh-mundo-abrigo.js'), require('./fh-mundo-ropero.js'), require('./fh-mundo-arnes.js')] : [root.FHMundoRutina, root.FHMundoAbrigo, root.FHMundoRopero, root.FHMundoArnes])));
   if (node) module.exports = api;
   root.FHMundoCarga = api;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function (Rutina, Abrigo, Ropero) {
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (Rutina, Abrigo, Ropero, Arnes) {
   'use strict';
   const {GOODS} = Rutina, {min, max, floor} = Math, own = (o, k) => Object.prototype.hasOwnProperty.call(o, k) ? o[k] : null;
   // slot: dónde va puesta. w y h: cuadros. lb: lo que aguanta. tare: lo que pesa vacía. only: lo único que recibe, y lo recibe antes que las demás.
@@ -45,7 +45,8 @@
     pocion: [1, 1, .5, 2, 'Roja y tibia. Quien la bebe recupera 2d4 + 2 puntos de golpe.', 1], harina: [1, 1, 1, 2, 'Molida en la villa. Mantenla seca.'], sal: [1, 1, 1, 2, 'Lo que separa la carne buena de la podrida.'], cera: [1, 1, 1, 2, 'Para velas, sellos y costuras que no dejan pasar el agua.'], ceramica: [2, 2, 3, 1, 'Barro cocido. Si la avientas, se oye en toda la calle.'],
     hierbas: [1, 2, .5, 3, 'Las conoce quien sabe curar. Huelen a monte.'], tejidos: [2, 1, 1, 3, 'Una yarda. Sirve de ropa, de venda o de regalo.'], daga: [1, 2, 1, 1, '1d4 perforante. Sutil, ligera y se puede lanzar.', 1], espada: [1, 4, 2, 1, '1d6 perforante. Sutil y ligera.'], martillo: [1, 2, 3, 1, 'Para clavar pitones, y para convencer clavos.', 1],
     clavos: [1, 1, 2.5, 1, 'Diez pitones. Entran en la roca con martillo.'], flechas: [1, 3, 1, 1, 'Veinte, con plumas buenas.'], herradura: [1, 1, 1, 4, 'Usada. Hay quien la cuelga en la puerta.'], lena: [3, 2, 8, 1, 'Seca. Alcanza para una fogata corta.'], heno: [4, 4, 25, 1, 'Una paca. Estorba más de lo que pesa.'], piedra: [2, 2, 15, 1, 'Labrada a escuadra. Nadie carga esto por gusto.'],
-...Ropero.things // la ropa, doblada: fh-mundo-ropero
+...Ropero.things, // la ropa, doblada: fh-mundo-ropero
+...Arnes.things // las armaduras: fh-mundo-arnes
   });
   const thing = g => { const t = own(THINGS, g) || [1, 1, 1, 1, '']; return {w: t[0], h: t[1], lb: t[2], stack: t[3], text: t[4], hangs: !!t[5]}; };
   const ARMOR = Object.freeze({padded: 8, leather: 10, 'studded-leather': 13, hide: 12, 'chain-shirt': 20, 'scale-mail': 45, breastplate: 20, 'half-plate': 40, 'ring-mail': 40, 'chain-mail': 55, splint: 60, plate: 65}), SHIELD = 6;

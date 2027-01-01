@@ -2,10 +2,10 @@
  * Son datos y cuentas, sin cuerpo ni dibujo: fh-mundo-vida pregunta «¿qué le toca ahora?» y se encarga de que llegue y lo haga. */
 (function (root, factory) {
   'use strict';
-  const node = typeof module === 'object' && module.exports, api = Object.freeze(factory(node ? require('./fh-mundo-ropero.js') : root.FHMundoRopero, node ? require('./fh-mundo-economia.js') : root.FHMundoEconomia));
+  const node = typeof module === 'object' && module.exports, api = Object.freeze(factory(node ? require('./fh-mundo-ropero.js') : root.FHMundoRopero, node ? require('./fh-mundo-economia.js') : root.FHMundoEconomia, node ? require('./fh-mundo-arnes.js') : root.FHMundoArnes));
   if (node) module.exports = api;
   root.FHMundoRutina = api;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function (Ropero, Economia) {
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (Ropero, Economia, Arnes) {
   'use strict';
   const {hypot, min, max, floor, round, abs} = Math, DAY = 1440;
   /* Cada cosa que se puede hacer: con qué cuerpo (work), si se hace sentado o acostado (rest), y si la lluvia la corta (open). */
@@ -94,7 +94,8 @@
     acero: {name: 'Barra de acero', cost: 80, rare: true},
     espada_larga: {name: 'Espada larga', cost: 1500, rare: true},
     ...Economia.goods,
-    ...Ropero.goods // la ropa: fh-mundo-ropero
+    ...Ropero.goods, // la ropa: fh-mundo-ropero
+    ...Arnes.goods // las armaduras: fh-mundo-arnes
   });
   const coins = cp => { const g = floor(cp / 100), s = floor(cp % 100 / 10), c = cp % 10; return [g && g + ' po', s && s + ' pp', c && c + ' pc'].filter(Boolean).join(' ') || '0 pc'; };
   /* El mercado: tiendas con existencias y caja. Los vecinos también compran, así que lo que se llevan ya no está; cada madrugada se resurte. */
