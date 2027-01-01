@@ -15,24 +15,44 @@ function hash(seed,...items){let h=2166136261;for(const s of JSON.stringify([see
 // Canonicalize atan2 before any oriented footing, fit or native house geometry.
 const canonicalYaw=v=>Math.round(v*1e12)/1e12||0;
 const same=(a,b)=>a.length===b.length&&a.every((v,i)=>Object.is(v,b[i])),fail=(reason,extra={})=>({ok:false,reason,physicalCertified:false,...extra});
-function generate({id,seed,population,landSpec,road,reservations=[]}={}){
+function generate({id,seed,population,landSpec,road,reservations=[],existingNativeLandAuthority}={}){
  if(!L?.terrain||!L?.place||!A?.validateTerrainSegment||!F?.turned||!P?.walker||!Family?.descriptor)return fail('native_dependencies');
  if(typeof id!=='string'||!/^[A-Za-z0-9_:-]{1,96}$/.test(id)||!Number.isSafeInteger(seed)||!Number.isSafeInteger(population)||population<50||population>=200||!landSpec||!Number.isFinite(landSpec.size)||landSpec.size<64||landSpec.size>512||!Number.isFinite(landSpec.step)||landSpec.step<.5||landSpec.step>2||!Array.isArray(road?.points)||road.points.length<2||road.points.length>128||!road.points.every(pair)||!Number.isFinite(road.width)||road.width<2.6||road.width>6||!Array.isArray(reservations)||reservations.length>128||reservations.some(p=>!Array.isArray(p)||p.length<3||p.length>16||!p.every(pair)||area(p)<=E||!p.every(v=>inside(v,p))))return fail('invalid_input');
- if(segments(road.points).some(([a,b])=>D(a,b)<E)||landSpec.marks?.length)return fail('road_or_preexisting_marks');
+ if(segments(road.points).some(([a,b])=>D(a,b)<E)||landSpec.marks?.length&&!existingNativeLandAuthority)return fail('road_or_preexisting_marks');
  const target=Math.round(population/5),width=road.width,points=road.points.map(p=>p.slice()),drafts=[],rejections={},bump=k=>rejections[k]=(rejections[k]??0)+1;
  try{
- const raw=L.terrain({...landSpec,marks:[]}),half=raw.half,tri=raw.step*Math.SQRT2,safe=(a,b,w)=>[a,b].every(p=>p.every(v=>Math.abs(v)<half-w/2-tri))&&A.validateTerrainSegment(a,b,raw,w).ok;
- if(!segments(points).every(([a,b])=>safe(a,b,width))||reservations.some(p=>sweep(points,width/2+.25,p)))return fail('road_uncertified',{target,deficit:target});
+  const authorized=existingNativeLandAuthority!==undefined;let retained=[],site=null;
+ if(authorized){
+ const own=existingNativeLandAuthority,polygon=own?.parcel;
+ if(!own||Object.getPrototypeOf(own)!==Object.prototype||typeof own.authorize!=='function'||!Array.isArray(polygon)||polygon.length<3||polygon.length>16||!polygon.every(pair)||area(polygon)<5000||!polygon.every(v=>inside(v,polygon))||!Array.isArray(landSpec.marks)||!landSpec.marks.length||landSpec.marks.length>64||landSpec.marks.some(m=>!m||!(m.kind==='rio'||m.kind==='camino'&&m.materialOnly===true)||!Array.isArray(m.points)||m.points.length<2||!m.points.every(pair)||!Number.isFinite(m.w)||m.w<=0))return fail('existing_native_authority_input',{target,deficit:target});
+ retained=structuredClone(landSpec.marks);site=structuredClone(polygon);
+ const sourceRoads=retained.filter(m=>m.kind==='camino'),anchor=points[0];
+ if(!sourceRoads.some(m=>segments(m.points).some(s=>dp(anchor,...s)<E))||!inside(points.at(-1),site))return fail('existing_native_road_or_site',{target,deficit:target});
+ const receipt=Object.freeze({id,seed,population,parcel:structuredClone(site),marks:structuredClone(retained),road:{width,points:structuredClone(points)},regionalRelief:landSpec.regionalRelief,landSize:landSpec.size,landStep:landSpec.step});
+ if(own.authorize(receipt)!==true||JSON.stringify(landSpec.marks)!==JSON.stringify(retained)||JSON.stringify(own.parcel)!==JSON.stringify(site))return fail('existing_native_host_denied',{target,deficit:target});
+ }
+ const raw=L.terrain({...landSpec,marks:retained}),half=raw.half,tri=raw.step*Math.SQRT2,safe=(a,b,w)=>[a,b].every(p=>p.every(v=>Math.abs(v)<half-w/2-tri))&&A.validateTerrainSegment(a,b,raw,w).ok;
+ if(!segments(points).every(([a,b])=>safe(a,b,width))||reservations.some(p=>sweep(points,width/2+.25,p)))return fail('road_uncertified',{target,deficit:target});if(site){const dry=(p,r)=>L.certifyDryDisk({land:raw,pools:[],x:p[0],z:p[1],r});for(const [a,b] of segments(points)){const n=Math.ceil(D(a,b)/.5);for(let i=0;i<=n;i++){const p=a.map((x,j)=>x+(b[j]-x)*i/n);if(!dry(p,width/2+.25))return fail('existing_native_branch_not_dry',{target,deficit:target});}}for(let z=Math.floor(Math.min(...site.map(p=>p[1])));z<Math.ceil(Math.max(...site.map(p=>p[1])));z++)for(let x=Math.floor(Math.min(...site.map(p=>p[0])));x<Math.ceil(Math.max(...site.map(p=>p[0])));x++){const cell=[[x,z],[x+1,z],[x+1,z+1],[x,z+1]];if(overlap(site,cell)&&!dry([x+.5,z+.5],Math.SQRT1_2))return fail('existing_native_parcel_not_dry',{target,deficit:target});}}
  for(const [j,s] of stations(points).entries())for(const side of [-1,1])for(const offset of [8,10,12,14]){
  const normal=s.normal.map(v=>-v*side),yaw=canonicalYaw(Math.atan2(-normal[0],-normal[1])),threshold=s.at.map((v,i)=>v-normal[i]*offset),origin=threshold.map((v,i)=>v-normal[i]*4.3),apron=threshold.map((v,i)=>v+normal[i]*2.6),access=[s.at,apron,threshold],footing=rect(origin,yaw,[-5.98,5.98,-4.38,4.38]),env=rect(origin,yaw,[-6.41,6.41,-5.45,4.824]),parcel=rect(origin,yaw,[-6.76,6.76,-6.9,5.18]),apronPoly=rect(origin,yaw,[-.65,.65,-6.9,-4.3]);
- if(parcel.some(p=>p.some(v=>Math.abs(v)+tri>=half))||sweep(points,width/2+.25+tri,parcel)||reservations.some(p=>overlap(p,parcel)||sweep(access,.65+tri,p))){bump('road_boundary_or_reservation');continue;}
+ if(site&&(!parcel.every(p=>inside(p,site))||!access.every(p=>inside(p,site)))||parcel.some(p=>p.some(v=>Math.abs(v)+tri>=half))||sweep(points,width/2+.25+tri,parcel)||reservations.some(p=>overlap(p,parcel)||sweep(access,.65+tri,p))){bump('road_boundary_or_reservation');continue;}
  if(!segments(access).every(([a,b])=>safe(a,b,1.3))){bump('access_grade');continue;}
  const rad=Math.max(...env.map(p=>D(p,origin)));if(!L.certifyDryDisk({land:raw,pools:[],x:origin[0],z:origin[1],r:rad})||!L.certifySlopeDisk({land:raw,x:origin[0],z:origin[1],r:rad,minNormalY:1/Math.hypot(1,.12-1e-9)})){bump('native_support_grade');continue;}
  const f=range(raw,footing),a=range(raw,apronPoly),y=f.hi-.025,fy=y+.09;if(!(y-.6<f.lo&&y+.06>f.hi&&fy-a.lo<=.15&&fy>a.lo&&fy>a.hi)){bump('threshold_rise');continue;}
  drafts.push({id:j+':'+side+':'+offset,origin,yaw,y,threshold,access,footing,parcel,apron:apronPoly,score:fy-a.lo+hash(seed,j,side,offset)*.06,stationM:s.stationM});}
  const chosen=[];for(const c of drafts.sort((a,b)=>a.score-b.score||(a.id<b.id?-1:a.id>b.id?1:0))){if(chosen.length>=target)break;if(chosen.some(q=>overlap(q.parcel,c.parcel)||sweep(q.access,.65+tri,c.parcel)||sweep(c.access,.65+tri,q.parcel)||segments(q.access).some(x=>segments(c.access).some(y=>sd(...x,...y)<=1.3+2*tri)))){bump('house_spacing');continue;}chosen.push(c);}
- const things=chosen.map((c,i)=>Family.descriptor({id:id+':home:'+i,origin:c.origin,yaw:c.yaw,y:c.y,capacity:5})),marks=[{kind:'camino',w:width,materialOnly:true,points},...chosen.map(c=>({kind:'camino',w:1.3,materialOnly:true,points:c.access}))],spec={id,seed,name:'Hamlet',worldType:'hamlet',land:{...landSpec,marks},things,people:[],spots:{},shops:{},routeExits:[],spawn:points[0].slice()},native=L.place(spec);
- if(!same(raw.Y,native.land.Y)||native.houses.length!==things.length||native.doors.length!==things.length*3)return fail('native_geometry_or_terrain',{target,deficit:target});
+  let paintPoints=points;
+ if(site){
+ // Native road influence is a maximum, not last-wins. Keep the entire certified
+ // pedestrian junction, but trim only the new paint prefix before the protected
+ // source road: its half-width + new paint half-width + native .35 blend/.35 jitter.
+ const clear=p=>retained.filter(m=>m.kind==='camino').every(m=>segments(m.points).every(s=>dp(p,...s)>=m.w/2+width/2+.700001));
+ paintPoints=null;
+ for(let j=1;j<points.length&&!paintPoints;j++){const a=points[j-1],b=points[j],len=D(a,b),n=Math.ceil(len/.05);for(let k=0;k<n;k++){const p=a.map((v,i)=>v+(b[i]-v)*k/n);if(clear(p)){paintPoints=[p,...points.slice(j)];break;}}}
+ if(!paintPoints||paintPoints.length<2||D(paintPoints[0],paintPoints[1])<E)return fail('existing_native_junction_paint_clearance',{target,deficit:target});
+ }
+ const things=chosen.map((c,i)=>Family.descriptor({id:id+':home:'+i,origin:c.origin,yaw:c.yaw,y:c.y,capacity:5})),marks=[...retained,{kind:'camino',w:width,materialOnly:true,points:paintPoints},...chosen.map(c=>({kind:'camino',w:1.3,materialOnly:true,points:c.access}))],spec={id,seed,name:'Hamlet',worldType:'hamlet',land:{...landSpec,marks},things,people:[],spots:{},shops:{},routeExits:[],spawn:points[0].slice()},native=L.place(spec);
+ if(site){for(let k=0;k<raw.tone.length;k++){if(raw.tone[k]===native.land.tone[k])continue;const p=[k%raw.n*raw.step-half,Math.floor(k/raw.n)*raw.step-half];if(raw.getWaterInfo(...p).type!=='none'||retained.some(m=>m.kind==='camino'&&segments(m.points).some(s=>dp(p,...s)<m.w/2-E))||!marks.slice(retained.length).some(m=>segments(m.points).some(s=>dp(p,...s)<=m.w/2+2)))return fail('existing_native_tone_changed_outside_new_branches',{target,deficit:target,changedVertex:{index:k,local:p,old:raw.tone[k],next:native.land.tone[k],wet:raw.getWaterInfo(...p).type}});}}if(!same(raw.Y,native.land.Y)||native.houses.length!==things.length||native.doors.length!==things.length*3)return fail('native_geometry_or_terrain',{target,deficit:target});
  const reports=[];let totalFrames=0;
  for(const [i,c] of chosen.entries()){
  const thing=things[i],house=native.houses.find(h=>h.id===thing.id),ds=native.doors.filter(d=>d.house===house),outer=ds.find(d=>!d.room),children=ds.find(d=>d.room?.endsWith('dormitorio-1')),parents=ds.find(d=>d.room?.endsWith('dormitorio-2')),slots=house?.seats.filter(s=>s.kind==='acuesta')??[],beds=thing.furnish.filter(s=>s.kind==='cama'),at=(a,b)=>F.turned(a,b,c.yaw).map((v,j)=>v+c.origin[j]);
@@ -46,7 +66,7 @@ function generate({id,seed,population,landSpec,road,reservations=[]}={}){
  if(!outer.turn(0)||!children.turn(0)||!parents.turn(0))reason=reason||'door_reset';totalFrames+=n;reports.push({id:thing.id,verifiedBeds,frames:n,maxDy,reason});
  if(reason||verifiedBeds!==5)return fail('physical_access_unapproved',{target,deficit:target,failedHouse:thing.id,reports});
  }
- const placed=things.length,deficit=target-placed;return {ok:true,status:deficit?'partial':'complete',id,seed,population,target,placed,deficit,actualDoors:native.doors.length,actualBeds:placed*5,verifiedBeds:placed*5,physicalCertified:true,actualPeople:0,defaultActivation:false,registryAdmission:false,spec,native,footprints:chosen.map((c,i)=>({id:things[i].id,polygon:c.parcel,access:c.access,stationM:c.stationM})),reports,totalFrames,rejections,draftCount:drafts.length};
+ const placed=things.length,deficit=target-placed;return {ok:true,status:deficit?'partial':'complete',id,seed,population,target,placed,deficit,actualDoors:native.doors.length,actualBeds:placed*5,verifiedBeds:placed*5,physicalCertified:true,actualPeople:0,defaultActivation:false,registryAdmission:false,...(site?{existingNativeLandPreserved:true,parcel:site,sourceJunctionPhysicalPath:points,branchPaintPath:paintPoints}:{}),spec,native,footprints:chosen.map((c,i)=>({id:things[i].id,polygon:c.parcel,access:c.access,stationM:c.stationM})),reports,totalFrames,rejections,draftCount:drafts.length};
  }catch(e){return fail('native_generation', {detail:String(e.message),target,deficit:target});}
 }
 return Object.freeze({generate});
