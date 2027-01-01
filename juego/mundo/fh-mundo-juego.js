@@ -1368,7 +1368,7 @@
     function air(dt) { if ((clothT -= dt) > 0) return; clothT = .5; for (const o of cloths) { const see = view.eyes.sees(o.at.pos[0], o.at.pos[2], 1); o.group.visible = !!see; if (see) tint(o, o.at); } }
     // Los pozos: nivel, soga y cubeta. Se guarda a qué nivel quedó cada uno.
     const NIVEL = `lumen.${tag}.pozos`, pozos = root.FHMundoPozo.create({THREE, view, place, fx: {chips: (...a) => fx.chips(...a)}, saved: open_(NIVEL)}); place.pozos = pozos;
-    const SURCO = `lumen.${tag}.arado`, arado = root.FHMundoArado.create({THREE, view, place, fx: {chips: (...a) => fx.chips(...a)}, minute: sky.view.minute || 0, saved: open_(SURCO)}); place.arado = arado;
+    const SURCO = `lumen.${tag}.arado`, arado = root.FHMundoArado.create({THREE, view, place, caballo: id => horses.active.get(id), fx: {chips: (...a) => fx.chips(...a)}, minute: sky.view.minute || 0, saved: open_(SURCO)}); place.arado = arado;
     // Lo que el taller necesita para dibujar a un héroe: quién es (look), de qué raza y clase, y lo que su kit le pone encima.
     const profileOf = h => ({seed: h.seed || h.name, again: h.again || 0, name: h.name, classId: h.classId, speciesId: h.speciesId, subraceId: h.subraceId || '', ancestry: h.ancestry || '', body: h.body || '', armorId: h.armorId, weaponId: h.weaponId, shield: h.shield, style: h.style || '', tint: h.tint ?? null, outfit: h.outfit || null, plain: !!h.plain, look: h.look || null});
     async function wear(h, keep) {
@@ -2512,7 +2512,7 @@
       for (const m of party.mates.values()) {
         let a = allies.get(m.id); if (!a) allies.set(m.id, a = {m, id: 'junto.' + m.id, seed8: allies.size % 8, w: null, b: null, busy: false}); if (m.ficha && a.mark !== m.mark && !a.busy) embodyAlly(a, m); if (!a.w) continue;
         const s = m.track.at(root.performance.now()); a.gone = !s || s.map !== tag || party.gone(m); a.where = s?.map; const horse = saddle(a, a.gone ? null : s); if (a.gone) { a.b.group.visible = a.shade.visible = false; if (a.hung) a.hung.visible = false; if (a.lamp) a.lamp.on = false; continue; }
-        root.FHMundoJuntos.follow(a.w, s, place.space, dt, horse, SADDLE); if (!a.met) { a.met = true; if (party.before(m) && me.mode === 'ground' && me.speed < .3 && !combate.on && hypot(a.w.pos[0] - me.pos[0], a.w.pos[2] - me.pos[2]) < .8) beside(a); } if (a.w.cast && (a.w.cast.t += dt) >= a.w.cast.dur) a.w.cast = null; glimpse(a, now / 1000); if (a.known) { pose(a.b, a.w, a.limbs, [a.w.pos[0], a.w.pos[1], a.w.pos[2]], dt, a.shade, a); reined(a); if (a.how === 'color') tint(a.b, a.w); } if (m.said !== a.said) { a.said = m.said; trato?.heard(a, m.said); }
+        root.FHMundoJuntos.follow(a.w, s, place.space, dt, horse, horse ? {...SADDLE, ...Trans.saddle(horses.active.get(horse.id))} : SADDLE); if (!a.met) { a.met = true; if (party.before(m) && me.mode === 'ground' && me.speed < .3 && !combate.on && hypot(a.w.pos[0] - me.pos[0], a.w.pos[2] - me.pos[2]) < .8) beside(a); } if (a.w.cast && (a.w.cast.t += dt) >= a.w.cast.dur) a.w.cast = null; glimpse(a, now / 1000); if (a.known) { pose(a.b, a.w, a.limbs, [a.w.pos[0], a.w.pos[1], a.w.pos[2]], dt, a.shade, a); reined(a); if (a.how === 'color') tint(a.b, a.w); } if (m.said !== a.said) { a.said = m.said; trato?.heard(a, m.said); }
         if (s.lamp && !a.lamp) { a.lamp = {p: [0, 0, 0], tone: [1, .66, .32], ...SKY.LANTERN, carried: true}; a.hung = lantern(); } if (a.lamp) { a.lamp.on = s.lamp; a.hung.visible = s.lamp && a.known; a.lamp.hidden = !a.hung.visible; carry(a.lamp, a.hung, a.w, a.limbs); }
       }
       if (tick % 30 === 0 && !combate.on && !sueno.asleep && !sky.rushing) { const host = party.host; if (host?.air && host.air.kind !== sky.kind) sky.kind = host.air.kind; let ahead = 0; for (const m of party.mates.values()) if (m.air && party.status(m) === 'aqui') ahead = max(ahead, m.air.minute - (sky.view.minute || 0)); if (ahead > 4 && ahead < 43200) sky.wait(min(1440, ahead)); }
@@ -2905,7 +2905,7 @@
       escortStep(dt);
       arado?.step(dt, me.pos, sky.view.minute || 0, sky.game.clock.minutes % 1440 / 60); horses.step(me.pos,dt);
       for(const rig of [...horses.active.values(),vehicle])if(rig?.glb&&tick%4===0)tint({group:rig.glb.scene},{pos:rig.node.position.toArray(),height:1.7});
-      if(riding.current){const rig=horses.active.get(riding.current.h.id);riding.pose(me,rig?(rig.glb?.bodyBob??Trans.horseBob(rig.motion)*Trans.HORSE_RIG_SCALE):0);}
+      if(riding.current){const rig=horses.active.get(riding.current.h.id);riding.pose(me,rig?(rig.glb?.bodyBob??Trans.horseBob(rig.motion)*Trans.HORSE_RIG_SCALE):0,Trans.saddle(rig));}
       airBtn.hidden=!riding.current;low.hidden=!!riding.current;armBtn.hidden=hitBtn.hidden=castBtn.hidden=!!riding.current;
       if(riding.current){const a=riding.current.speed<-.03?'Reversa':riding.gait.name;if(airBtn.dataset.gait!==a){airBtn.dataset.gait=a;I.face(doc,airBtn,'caballo',a+' · Cambiar aire','M',a);}}
  if (l > .3 && press.peek) press.peek = false; if (before !== me.mode && (me.mode === 'climb' || me.mode === 'ladder')) c.pitch = min(c.pitch, .3);

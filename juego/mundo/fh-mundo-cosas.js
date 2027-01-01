@@ -145,7 +145,7 @@
   const vat = (tint = '#ffffff') => [lathe([[.20, 0, 'barro'], [.31, .14], [.355, .36], [.31, .60], [.255, .67], [.285, .72, 'corcho'], [.285, .735, 'barro'], [.245, .735], [.235, .66, 'cuero'], [.25, .12], [0, .12]], {n: 13, turns: 2, tint, ink: [0, 6]})];
   const at = o => ({x: o.x, y: o.y || 0, z: o.z, yaw: o.yaw || 0}), here = o => 'k' + Math.round(o.x * 10) + '·' + Math.round(o.z * 10);
   // Lo chico y lo blando no estorba: se pasa por encima o entre las hojas, sin chocar.
-  const LOOSE = ['costal', 'cubeta', 'vasija', 'canasta', 'arbusto'];
+  const LOOSE = ['brazada', 'costal', 'cubeta', 'vasija', 'canasta', 'arbusto'];
   // Caballo de tiro y carro de abasto. Pie de modelo en y=0, cabeza hacia +z.
   // Piezas visibles de bajo polígono; colisión simple separada, igual que el resto del catálogo.
   // Malla de anillos: mantiene volumen y silueta con pocas facetas.

@@ -237,7 +237,7 @@
  // El GLB de Codex se carga como mejora opcional, nunca como requisito
  // para abrir el mundo. En vista sencilla se deforma la misma malla en CPU.
  const horseURL=typeof document!=='undefined' && document.currentScript?.src
-   ? new URL('../../forest-horror/biblioteca/modelos_glb/caballo.glb?v=20261227',document.currentScript.src).href : null;
+   ? new URL('../../forest-horror/biblioteca/modelos_glb/caballo.glb?v=20270101',document.currentScript.src).href : null;
  // Dimensiones en metros del GLB (tools/caballo/esculpir.py): 2.18 m de oreja, escala uniforme .96;
  // la malla de respaldo y su aparejo, a .86. El de la carreta va a escala 1: es de tiro, un poco más grande.
  const HORSE_RIG_SCALE=.86,GLB_SCALE=.96;
@@ -457,7 +457,7 @@
          const rim=new THREE.SkinnedMesh(n.geometry,paint.ink);rim.bind(n.skeleton,n.bindMatrix);rim.frustumCulled=false;n.add(rim);
        }
      }
-     rig.node.add(scene);const ik=makeGLBFeet(rig,scene,skinned),actions=clips.map(clip=>mixer.clipAction(clip)),v=new THREE.Vector3();
+     rig.node.add(scene);rig.node.updateMatrixWorld(true);const back=scene.getObjectByName('Spine').matrixWorld.clone().invert().multiply(rig.node.matrixWorld);const ik=makeGLBFeet(rig,scene,skinned),actions=clips.map(clip=>mixer.clipAction(clip)),v=new THREE.Vector3();
      const acts=new Map([...extra].map(([name,clip])=>[name,mixer.clipAction(clip)]));for(const name of Object.keys(ACTS)){const a=acts.get(name);a.setLoop(THREE.LoopOnce,1);a.clampWhenFinished=true;}
      const bone=n=>scene.getObjectByName(n),B=Object.fromEntries(['Pelvis','Spine','Neck','Poll','Head','Ribs','EarL','EarR','LidL','LidR','Tail0','Tail1','Tail2','Tail3','Tail4'].map(n=>[n,bone(n)])),lids=[B.LidL,B.LidR].map(b=>b?.position.x||0),tq=new THREE.Quaternion(),te=new THREE.Euler();
      const twist=(b,x,y,z)=>{if(b)b.quaternion.multiply(tq.setFromEuler(te.set(x,y,z,'YXZ')));},mind=rig.temper||=temper(rig.seed);
@@ -495,7 +495,7 @@
        }
      };
      // play: para la página de muestra; en el juego decide el carácter.
-     rig.glb={scene,dispose,proxies,ik,bodyBob:0,mind,node:bone,names:[...acts.keys()],get doing(){return mind.act||mind.pose;},play(name){mind.gap=6;mind.hold=30;if(name in ACTS){mind.pose='Idle';mind.act=name;this.again=true;}else{mind.act=null;mind.pose=name;}},step(dt){
+     rig.glb={scene,back,rise:0,dispose,proxies,ik,bodyBob:0,mind,node:bone,names:[...acts.keys()],get doing(){return mind.act||mind.pose;},play(name){mind.gap=6;mind.hold=30;if(name in ACTS){mind.pose='Idle';mind.act=name;this.again=true;}else{mind.act=null;mind.pose=name;}},step(dt){
        if(disposed)return;
        try{
          const speed=rig.drive.speed,backwards=rig.motion.reverse,still=speed<.05,i=still?0:backwards?1:1+Math.round(mixGait(rig.motion)),h=rig.prev||{},t=mind;
@@ -514,8 +514,8 @@
          this.still=still;
          // El cuerpo va en la misma fase que las patas: la da la distancia, no el reloj.
          const pace=1-1.7*Math.min(.24,Math.abs(t.hill||0));run+=(rig.motion.distance-ran)/pace;ran=rig.motion.distance;
-         if(i){next.timeScale=backwards?-1:1;const u=run/GLB_GAITS[i-1].meters;advance(Math.max(0,dt));next.time=(u-Math.floor(u))*clips[i].duration;advance(0);}
-         else{next.timeScale=1;advance(Math.max(0,dt));}
+         if(i){next.timeScale=backwards?-1:1;const u=run/GLB_GAITS[i-1].meters;this.rise=i===2&&!backwards?Math.max(0,Math.sin(u*2*PI)):0;advance(Math.max(0,dt));next.time=(u-Math.floor(u))*clips[i].duration;advance(0);}
+         else{this.rise=0;next.timeScale=1;advance(Math.max(0,dt));}
          this.bodyBob=ik.step({...rig.motion,distance:run},speed,Math.max(0,dt),()=>alive(Math.max(0,dt)),pace,1-actions.slice(1).reduce((n,a)=>n+(a.w||0),0));
          if(flat&&(paint+=Math.max(0,dt))>=.05){paint=0;skinFlat();}
        }catch(err){fail(err);}
@@ -530,6 +530,10 @@
  function hitch(rig){
    const at=n=>{const o=rig.glb?.node(n);return o?o.getWorldPosition(new THREE.Vector3()).toArray():null;};
    return rig.glb?{tiro:[at('TiroL'),at('TiroR')],lomo:[at('LomoL'),at('LomoR')]}:null;
+ }
+ // Lomo: lleva un punto de la silla (en metros del caballo quieto) a donde está ahora, con lo que se mece y se inclina. rise: el jinete se levanta una vez por tranco al trote.
+ function saddle(rig){
+   const g=rig?.glb,spine=g?.node('Spine');if(!spine)return null;spine.updateWorldMatrix(true,false);return {saddle:spine.matrixWorld.clone().multiply(g.back).elements,rise:g.rise};
  }
  function loadHorse(rig,flat){
    rig.glbState='loading';
@@ -569,11 +573,12 @@
      const points=[a,a.clone().lerp(b,.34),a.clone().lerp(b,.70),b];points[1].y-=.065;points[2].y-=.075;
      for(let i=0;i<3;i++){const d=points[i+1].clone().sub(points[i]),n=nodes[i];n.position.copy(points[i]);n.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1),d.clone().normalize());n.scale.set(1,1,Math.max(.001,d.length()));}
    }
+   const lomo=saddle(rig),on=lomo&&rig.node.matrixWorld.clone().invert().multiply(new THREE.Matrix4().fromArray(lomo.saddle)),ride=(v,bob)=>on?v.applyMatrix4(on):v.setY(v.y+bob);
    for(const {side,loop,strap} of rig.stirrups||[]){
      const k=side<0?0:1,bob=horseBob(rig.motion),
-       p=feet?.[k]?rig.node.worldToLocal(new THREE.Vector3(...feet[k])).add(new THREE.Vector3(0,-.065,.015)):new THREE.Vector3(side*.44,1.04+bob,-.06);
+       p=feet?.[k]?rig.node.worldToLocal(new THREE.Vector3(...feet[k])).add(new THREE.Vector3(0,-.065,.015)):ride(new THREE.Vector3(side*.44,1.04,-.06),bob);
      loop.position.copy(p);
-     const a=new THREE.Vector3(side*(rig.glb?.36:.26),(rig.glb?1.52:1.66)+bob,-.09),d=p.clone().add(new THREE.Vector3(0,.12,0)).sub(a);
+     const a=ride(new THREE.Vector3(side*(rig.glb?.36:.26),rig.glb?1.52:1.66,-.09),bob),d=p.clone().add(new THREE.Vector3(0,.12,0)).sub(a);
      strap.position.copy(a);strap.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1),d.clone().normalize());strap.scale.set(1,1,Math.max(.001,d.length()));
    }
  }
@@ -604,5 +609,5 @@
    }
    return {step,active,dispose(){for(const rig of active.values())removeRig(view,rig);active.clear();}};
  }
- return {routes,escortPoint,length,sample,footprint,blocked,plan,pose,step,solids,motion,animation,unload,sweep,buildRig,buildHorse,attachHorseGLB,poseRig,gait,animals,grazes,sees,temper,hitch,legAngles,removeRig,tailPhysics,horseBob,AIRES,reins,HORSE_RIG_SCALE,GLB_SCALE,GLB_GAITS,glbFootPhase};
+ return {routes,escortPoint,length,sample,footprint,blocked,plan,pose,step,solids,motion,animation,unload,sweep,buildRig,buildHorse,attachHorseGLB,poseRig,gait,animals,grazes,sees,temper,hitch,saddle,legAngles,removeRig,tailPhysics,horseBob,AIRES,reins,HORSE_RIG_SCALE,GLB_SCALE,GLB_GAITS,glbFootPhase};
 });

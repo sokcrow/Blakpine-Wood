@@ -60,3 +60,42 @@ test('dos caballos no van a la par, y nadie repite lo mismo dos veces seguidas',
   const a = run('moro'), b = run('montura-puerto'); assert.notDeepEqual(a, b); assert.ok(new Set(a.map(x => x[1])).size >= 6, 'hace de todo'); const acts = a.map(x => x[1]).filter(n => !/Idle|Eat|Rest/.test(n)); assert.ok(acts.every((n, i) => !i || n !== acts[i - 1]));
   const t = T.temper('x'); for (let i = 0; i < 60 * 60; i++) { t.step(1 / 60, {near: 99, food: true, ridden: true}); assert.ok(!/Eat|Rest/.test(t.pose), 'montado no come ni dormita'); if (t.act && i % 150 === 0) t.act = null; }
 });
+
+/* El jinete: el personaje de verdad sobre el caballo de verdad, en el orden en que los mueve el juego. Rodillas hacia adelante y afuera,
+ * codos hacia abajo y atrás, nada gira sobre su eje ni brinca, asiento sobre la silla, pies a la altura del estribo y manos cerca de la cruz. */
+function shop() {
+  const A = require('../juego/rules/dnd/fh-dnd-actors.js'), S = require(D + 'fh-mundo-funda'), Bulk = require(D + 'fh-mundo-bulto'), had = globalThis.document; globalThis.document = {createElement: () => ({getContext: () => ({})})};
+  (0, eval)(fs.readFileSync(path.join(__dirname, '../juego/personajes/fh-personajes.js'), 'utf8')); globalThis.FHPersonajesFuente(); globalThis.document = had; globalThis.Path2D = class { addPath() {} };
+  const paint = new Proxy({}, {get: (t, k) => k in t ? t[k] : k === 'getImageData' ? () => ({data: new Uint8ClampedArray(64 * 64 * 4)}) : () => ({addColorStop() {}}), set: (t, k, v) => { t[k] = v; return true; }}), F = globalThis.FHPersonajes.create({makeCanvas: s => ({width: s, height: s, getContext: () => paint})});
+  return speciesId => { const data = F.actor(speciesId, {profile: {seed: 'Montura-' + speciesId, classId: 'fighter', speciesId, weaponId: 'longsword'}, size: 64, clips: ['Reposo']}), b = A.body(THREE, data); b.sheath = S.fit(data); b.bulk = Bulk; if (b.sheath) b.scabbard = S.wear(THREE, b, b.sheath); return b; };
+}
+const body = shop(), F = require(D + 'fh-mundo-forma'), M = require(D + 'fh-mundo-paso'), R = require(D + 'fh-mundo-montura'), B = require(D + 'fh-mundo-cuerpo');
+async function ridden(species, {slope = 0, tilt = 0} = {}) {
+  const ground = (x, z) => z * slope + x * tilt, n = new THREE.Vector3(-tilt, 1, -slope).normalize().toArray(), space = F.space({ground: (x, z) => ({y: ground(x, z), n})}); space.water = () => -100; space.flow = () => [0, 0]; space.seats = [];
+  const h = {x: 0, z: 0, y: 0, yaw: 0, id: 'caballo', rideable: true}; h.solids = [R.solid(h)]; space.add(h.solids); const b = body(species), w = M.walker(space, M.traits({height: b.height, bound: 400}), {at: [1, ground(1, 0), 0]}); space.bodies = () => [w];
+  if (b.sheath) w.armed = {side: b.sheath.side, two: b.sheath.two, focus: b.sheath.focus, time: b.sheath.time};
+  const r = R.create({space, bound: 400, animals: [h]}), limbs = B.create(b, space, {height: b.height}), {rig} = await horse({slope, tilt}); b.play('Reposo'); let last = null, t = 0;
+  const all = {knee: [999, -999], out: 999, elbow: [999, -999], drop: -999, jump: 0, seat: 0, foot: 0, rein: 0, strap: [9, 0], twists: {}}, at = n => new THREE.Vector3(...limbs.where(n));
+  function step(input = {}) {
+    const dt = 1 / 60; r.update(w, dt, input); T.poseRig(rig, {...h, yaw: h.yaw}, h.y, dt); if (r.current) r.pose(w, rig.glb.bodyBob, T.saddle(rig)); limbs.set(w, w.pos, w.yaw, dt); b.step(dt); t += dt; if (!r.current) return; if (w.mount?.blend > .6) T.reins(rig, [limbs.where('HandR'), limbs.where('HandL')], [limbs.where('FootR'), limbs.where('FootL')]);
+    const inv = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -w.yaw), now = {}; for (const s of ['L', 'R']) {
+      const m = s === 'L' ? 1 : -1, dir = (a, b) => at(b).sub(at(a)).normalize().applyQuaternion(inv), th = dir('Thigh' + s, 'Shin' + s), sh = dir('Shin' + s, 'Foot' + s), up = dir('UpperArm' + s, 'Forearm' + s), fo = dir('Forearm' + s, 'Hand' + s); Object.assign(now, {['muslo' + s]: th, ['canilla' + s]: sh, ['brazo' + s]: up, ['antebrazo' + s]: fo});
+      const knee = th.angleTo(sh) * deg, elbow = up.angleTo(fo) * deg, kp = th.clone().sub(sh), ep = up.clone().sub(fo); all.knee = [Math.min(all.knee[0], knee), Math.max(all.knee[1], knee)]; all.elbow = [Math.min(all.elbow[0], elbow), Math.max(all.elbow[1], elbow)];
+      if (w.mount.blend > .95) { all.out = Math.min(all.out, knee > 12 ? kp.z : 9); all.drop = Math.max(all.drop, elbow > 12 ? ep.y : -9);
+        const sad = rig.glb.node('Spine'), loop = rig.stirrups.find(o => o.side === m).loop.getWorldPosition(V()); all.foot = Math.max(all.foot, loop.distanceTo(at('Foot' + s)));
+        const strap = rig.stirrups.find(o => o.side === m).strap; all.strap = [Math.min(all.strap[0], strap.scale.z), Math.max(all.strap[1], strap.scale.z)];
+        const p = sad.worldToLocal(at('Hips')); all.hips ||= p.clone(); all.seat = Math.max(all.seat, p.distanceTo(all.hips) * rig.glb.scene.getWorldScale(V()).x); all.rein = Math.max(all.rein, at('Hand' + s).distanceTo(rig.glb.node(s === 'L' ? 'BocadoL' : 'BocadoR').getWorldPosition(V()))); }
+    }
+    // Giro de cada hueso sobre su propio eje, contra la postura de dibujo.
+    if (w.mount.blend > .95) for (const s of ['L', 'R']) for (const [n, m] of [['Thigh', 'Shin'], ['Shin', 'Foot'], ['UpperArm', 'Forearm'], ['Forearm', 'Hand']]) { const i = b.rig.slot[n + s] * 4, q = b.rig.now, d = new THREE.Vector3(...b.rig.home[b.rig.slot[m + s]]).normalize(), g = Math.abs(2 * Math.atan2(q[i] * d.x + q[i + 1] * d.y + q[i + 2] * d.z, q[i + 3]) * deg), v = Math.min(g, 360 - g); const o = all.twists; o[n] = Math.max(o[n] || 0, v); }
+    if (last) for (const k in now) { const a = now[k].angleTo(last[k]) * deg; if (a > all.jump) { all.jump = a; all.when = t.toFixed(2) + ' ' + k + ' ' + r.current.phase; } } last = now;
+  }
+  return {r, w, h, rig, limbs, all, step, b};
+}
+for (const species of ['human', 'halfling']) for (const [land, o] of LANDS) test(`jinete ${species} en ${land}: sube, anda a los tres aires, gira y baja sin torcer brazos ni piernas`, async () => {
+  const q = await ridden(species, o), a = q.all; assert.ok(q.r.start(q.w)); for (let i = 0; i < 60 * 12; i++) { const t = i / 60, turn = t > 7.5 ? (t - 7.5) * .6 : 0; if (i === 245 || i === 395) q.r.change(); q.step(t > 1.5 && t < 10 ? {x: Math.sin(turn), z: Math.cos(turn)} : {}); }
+  assert.ok(q.r.stop(q.w).ok); for (let i = 0; i < 66; i++) q.step(); assert.equal(q.w.mode, 'ground'); if (process.env.MIDE) console.log(species, land, JSON.stringify({...a, hips: undefined}));
+  assert.ok(a.knee[1] < 125, 'rodilla doblada de más ' + a.knee[1]); assert.ok(a.out > .1, 'rodilla hacia atrás'); assert.ok(a.elbow[1] < 125, 'codo doblado de más ' + a.elbow[1]); assert.ok(a.drop < 0, 'codo hacia arriba'); assert.ok(a.jump < 30, `salto de ${a.jump.toFixed(1)}° en ${a.when}`);
+  for (const [n, top] of Object.entries({Thigh: 50, Shin: 5, UpperArm: 60, Forearm: 30})) assert.ok(a.twists[n] < top, `${n} gira sobre su eje ${a.twists[n].toFixed(1)}°`);
+  assert.ok(a.seat < .06, 'se despega de la silla ' + a.seat); assert.ok(a.foot < .08, 'el pie deja el estribo ' + a.foot); assert.ok(a.strap[1] - a.strap[0] < .2, 'la correa del estribo se estira ' + a.strap);
+});
