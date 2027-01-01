@@ -395,6 +395,11 @@ El campanario de Vado ya es de estos.
 En `fh-mundo-edificios.js`: `cuartel`, `barracas`, `prision`, `garita`, `tiro`, `arsenal`, `alcazar` y `atalaya`; cuántos lleva cada poblado, en `fh-mundo-gremios.js`. El lote del cuartel creció a 26 x 14 por su patio.
 `recinto: {lado, w, d, h, calle, cosas}` en un plano le pega un patio con muro; si no cabe en el lote se quita, y se quita su puerta. Las camas con `preso: true` no cuentan para el personal.
 
+## Parques
+`FHMundoCasas.arma({uso: 'parque', variante, frente, fondo, …})`, con `variante`: `plazuela`, `jardin`, `alameda`, `estanque` o `huerto` (`fh-mundo-parques.js`; lo más chico en que caben, en `MEDIDAS`).
+Cuántos lleva cada poblado, de pueblo para arriba, en `fh-mundo-gremios.js`. Además de `things` y `puntos` devuelve `paseo` (por dónde pasear) y `marcas` (los senderos, para `land.marks`).
+El nivel del suelo sale de `suelo`; con más de 14 % de pendiente contesta `{ok: false, reason: 'pendiente'}`.
+
 ## Si una versión nueva llega a medias
 `fh-mundo-arranque.js` va primero: si falta un archivo o no hay primer cuadro, avisa «Lumen se está actualizando», lo vuelve a pedir y recarga hasta tres veces.
 
