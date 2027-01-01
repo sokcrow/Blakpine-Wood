@@ -1,0 +1,9 @@
+'use strict';
+const {test} = require('node:test'), assert = require('node:assert/strict');
+const X = require('../juego/mundo/fh-mundo-edificios.js'), G = require('../juego/mundo/fh-mundo-gremios.js'), {K, L, F, perdidos, encimados} = require('./ayuda/casas.cjs');
+const OFICIOS = {obrador: [...Object.keys(X.OFICIOS), ...Object.keys(X.SERV)], herreria: [null, 'armero'], concejo: [null, 'gremio'], mercado: [null, 'pescado']}, VAR = {molino: ['viento', 'agua'], iglesia: ['parroquia', 'fuerte']};
+const todos = function* (semillas) { for (const uso of [...Object.keys(X.USOS), 'cementerio', 'faro']) for (const oficio of OFICIOS[uso] || [null]) for (const variante of VAR[uso] || [null]) for (const tam of ['chica', 'mediana', 'grande']) for (let s = 1; s <= semillas; s++) yield {id: 'c', uso, oficio, variante, tam, ...(oficio === 'gremio' && {duerme: 'aparte'}), clima: ['templado', 'nieve', 'calor', 'costa'][(s + tam.length) % 4], seed: s * 7 + tam.length, pueblo: 'p' + s}; };
+const nombre = o => [o.uso, o.oficio, o.variante, o.tam].filter(Boolean).join(' ');
+test('la misma semilla da el mismo edificio', () => { for (const o of todos(1)) assert.equal(JSON.stringify(K.arma(o)), JSON.stringify(K.arma({...o}))); });
+test('a cada cama, sitio, patio y piso de un edificio se llega caminando desde la calle', () => { const malas = []; for (const o of todos(1)) { const q = K.arma(o); assert.ok(q.ok, nombre(o) + ' ' + q.reason); malas.push(...perdidos(q, nombre(o))); } assert.deepEqual([...new Set(malas)].slice(0, 20), []); });
+test('en los edificios los muebles no se enciman, ni estorban la escalera, ni se salen', () => { const malas = []; for (const o of todos(3)) { const {casa} = K.arma(o); if (casa) malas.push(...encimados(casa, nombre(o))); } assert.deepEqual([...new Set(malas)].slice(0, 20), []); });
