@@ -579,6 +579,9 @@
         (!snapshot.progress || snapshot.progress.status === "arrived");
     }
 
+    // An in-progress overland leg only advances by explicit actions. Native local
+    // exploration may suspend it between transactions, never at an unresolved event.
+    function canExploreCurrent(){return !failed&&!stale&&!preparing&&!committing&&!session.busy&&(!snapshot.progress||['moving','arrived'].includes(snapshot.progress.status)&&snapshot.progress.pendingEventId===null);}
     function controls() {
       if (rail && (preparing || snapshot.progress?.status === "pending")) rail.scrollTop = 0;
       back.disabled = committing;
@@ -586,7 +589,7 @@
       choices.disabled = !canChoose();
       confirm.disabled = !canChoose() || !selection;
       advance.disabled = failed || stale || preparing || committing || snapshot.progress?.status !== "moving";
-      if(localCurrentButton)localCurrentButton.disabled=!canChoose();
+      if(localCurrentButton)localCurrentButton.disabled=!canExploreCurrent();
       if(localDmButton)localDmButton.disabled=!canChoose()||!localPick;
     }
 
@@ -648,7 +651,7 @@
     }
 
     async function prepareLocalPreview(inspection) {
-      if(typeof localPreview!=="function"||!canChoose()||inspection&&(!localPreviewDm||!localPick))return;
+      if(typeof localPreview!=="function"||(inspection?!canChoose()||!localPreviewDm||!localPick:!canExploreCurrent()))return;
       try{checkCurrent();}catch{return;}
       preparing=true;controls();info.textContent="Preparando HEX local de 500 m…";
       try {
