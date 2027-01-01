@@ -442,5 +442,128 @@
     return world;
   }
 
-  return {generate};
+  function buildProceduralRelief({seed, cols, rows, widthM, heightM} = {}) {
+    if (!Number.isSafeInteger(seed)) throw new RangeError('La semilla debe ser un entero seguro.');
+    if (![cols, rows].every(n => Number.isInteger(n) && n >= 24 && n <= 128)) {
+      throw new RangeError('El relieve requiere entre 24 y 128 celdas por eje.');
+    }
+    if (![widthM, heightM].every(n => Number.isFinite(n) && n > 0 && n <= 1e9)) {
+      throw new RangeError('Cada dimensión debe estar en (0, 10⁹] metros.');
+    }
+
+    function validateStep(step, count) {
+      if (!Number.isFinite(step) || step <= 0 || step / 2 === 0) {
+        throw new RangeError('El espaciado y su mitad deben ser positivos y finitos.');
+      }
+      let previous = 0;
+      for (let i = 0; i < count; i++) {
+        const center = (i + 0.5) * step;
+        if (center <= previous) throw new RangeError('Los centros físicos deben ser distintos.');
+        previous = center;
+      }
+    }
+
+    const stepXM = widthM / cols, stepZM = heightM / rows;
+    validateStep(stepXM, cols);
+    validateStep(stepZM, rows);
+
+    function mix(n) {
+      n = Math.imul(n ^ (n >>> 16), 0x7feb352d);
+      n = Math.imul(n ^ (n >>> 15), 0x846ca68b);
+      return (n ^ (n >>> 16)) >>> 0;
+    }
+
+    const base = mix(seed ^ mix(Math.floor(seed / 4294967296)));
+    const warpU = mix(base ^ 1), warpV = mix(base ^ 2);
+    const fade = t => t * t * t * (t * (t * 6 - 15) + 10);
+    const lerp = (a, b, t) => a + (b - a) * t;
+
+    function lattice(x, y, channel) {
+      const hash = mix(channel ^ Math.imul(x, 0x9e3779b1) ^ Math.imul(y, 0x85ebca77));
+      return hash / 2147483648 - 1;
+    }
+
+    function noise(x, y, channel) {
+      const i = Math.floor(x), j = Math.floor(y);
+      const tx = fade(x - i), ty = fade(y - j);
+      const top = lerp(lattice(i, j, channel), lattice(i + 1, j, channel), tx);
+      const bottom = lerp(lattice(i, j + 1, channel), lattice(i + 1, j + 1, channel), tx);
+      return lerp(top, bottom, ty);
+    }
+
+    function fbm(u, v, channel) {
+      let sum = 0;
+      for (let frequency = 1; frequency <= 16; frequency *= 2) {
+        sum += noise(u * frequency, v * frequency, channel) / frequency;
+      }
+      return sum / 1.9375;
+    }
+
+    function elevationAt(u, v) {
+      const d = Math.min(u, v, 1 - u, 1 - v);
+      const seabedM = -1200;
+      if (d <= 0.035) return seabedM;
+      const x = u + 0.17 * fbm(2 * u, 2 * v, warpU);
+      const y = v + 0.17 * fbm(2 * u, 2 * v, warpV);
+      const continent = 0.38 - Math.hypot(x - 0.5, y - 0.5);
+      // Desplaza la octava base para que el centro no coincida siempre con el
+      // promedio de cuatro vértices. El desplazamiento conserva las frecuencias.
+      const reliefM = 6000 * (continent + 0.45 * fbm(x + 0.5, y + 0.5, base));
+      return lerp(seabedM, reliefM, fade(clamp((d - 0.035) / 0.145, 0, 1)));
+    }
+
+    const size = cols * rows;
+    const elevations = new Float64Array(size);
+    const seaMask = new Uint8Array(size), coastMask = new Uint8Array(size);
+    const belowSeaEnclosed = new Uint8Array(size);
+    const queue = new Uint32Array(size);
+    let seaCount = 0, coastCount = 0, belowSeaEnclosedCount = 0;
+
+    function visit(id) {
+      if (seaMask[id]) return;
+      if (elevations[id] <= 0) {
+        seaMask[id] = 1;
+        queue[seaCount++] = id;
+      } else if (!coastMask[id]) {
+        coastMask[id] = 1;
+        coastCount++;
+      }
+    }
+
+    for (let j = 0; j < rows; j++) {
+      for (let i = 0; i < cols; i++) {
+        const id = j * cols + i;
+        elevations[id] = elevationAt((i + 0.5) / cols, (j + 0.5) / rows);
+        // Todos los centros del borde caen dentro de la franja oceánica.
+        if (i === 0 || j === 0 || i === cols - 1 || j === rows - 1) visit(id);
+      }
+    }
+    for (let head = 0; head < seaCount; head++) {
+      const id = queue[head];
+      if (id % cols > 0) visit(id - 1);
+      if (id % cols < cols - 1) visit(id + 1);
+      if (id >= cols) visit(id - cols);
+      if (id + cols < size) visit(id + cols);
+    }
+    for (let id = 0; id < size; id++) {
+      if (elevations[id] <= 0 && !seaMask[id]) {
+        belowSeaEnclosed[id] = 1;
+        belowSeaEnclosedCount++;
+      }
+    }
+
+    const landAboveSeaCount = size - seaCount - belowSeaEnclosedCount;
+    return {
+      seed, cols, rows, widthM, heightM, elevations, seaMask, coastMask, belowSeaEnclosed,
+      metrics: {
+        stepXM, stepZM,
+        landAboveSeaCount, landAboveSeaRatio: landAboveSeaCount / size,
+        seaCount, seaRatio: seaCount / size,
+        coastCount, coastRatio: coastCount / size,
+        belowSeaEnclosedCount, belowSeaEnclosedRatio: belowSeaEnclosedCount / size
+      }
+    };
+  }
+
+  return {generate, buildProceduralRelief};
 });

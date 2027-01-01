@@ -152,7 +152,31 @@
       return getCellAtAtlas(Math.round(atlasX), Math.round(atlasY));
     }
 
-    return Object.freeze({ ingest, getCellAtAtlas, getCellAtMetric });
+    function isDryCell(cell) {
+      return cell !== null && Number.isFinite(cell.elevationMeters) &&
+        cell.land === true && cell.lake === 0 && inBounds(cell.biome, 11) && cell.biome !== 0;
+    }
+
+    function sampleHeightMetric(x, z) {
+      if (!Number.isFinite(x) || !Number.isFinite(z)) return null;
+      const a = originX + x / scale;
+      const b = originY + z / scale;
+      const left = Math.floor(a);
+      const top = Math.floor(b);
+      const nw = getCellAtAtlas(left, top);
+      const ne = getCellAtAtlas(left + 1, top);
+      const sw = getCellAtAtlas(left, top + 1);
+      const se = getCellAtAtlas(left + 1, top + 1);
+      if (!isDryCell(nw) || !isDryCell(ne) || !isDryCell(sw) || !isDryCell(se)) return null;
+
+      const u = a - left;
+      const v = b - top;
+      const north = (1 - u) * nw.elevationMeters + u * ne.elevationMeters;
+      const south = (1 - u) * sw.elevationMeters + u * se.elevationMeters;
+      return (1 - v) * north + v * south;
+    }
+
+    return Object.freeze({ ingest, getCellAtAtlas, getCellAtMetric, sampleHeightMetric });
   }
 
   return Object.freeze({ create });

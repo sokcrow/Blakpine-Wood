@@ -136,7 +136,14 @@
   }
 
   /* Terreno: ondulación suave más rasgos (colina, hoyo, zanja, camino, llano). Se muestrea fino, pero nada se mueve por casillas. */
-  function terrain({size = 96, seed = 1, wave = .5, marks = [], step = .75, exteriorRelief} = {}) {
+  function terrain({size = 96, seed = 1, wave = .5, marks = [], step = .75, exteriorRelief, regionalRelief} = {}) {
+    const materialRoads = new Set();
+    for (const m of marks) {
+      if (!('materialOnly' in m)) continue;
+      if (!Object.hasOwn(m, 'materialOnly') || typeof m.materialOnly !== 'boolean' || m.kind !== 'camino')
+        throw new RangeError('materialOnly requiere un booleano propio de camino');
+      if (m.materialOnly) materialRoads.add(m);
+    }
     const rivers = marks.filter(m => m.kind === 'rio');
     const riverSamples = new Map();
     for (const m of rivers) {
@@ -144,12 +151,18 @@
     }
     // origin es el centro mundial. Los vecinos comparten perfil, semilla y paso.
     let exteriorHeight;
-    if (exteriorRelief !== undefined) {
-      const {biome, origin} = exteriorRelief ?? {};
-      if (!Number.isFinite(size) || size <= 0 || size > 128 || !Number.isFinite(step) || step < .25 ||
+    let regionalOrigin;
+    const regional = regionalRelief !== undefined;
+    if (regional && exteriorRelief !== undefined) throw new RangeError('Perfiles de relieve incompatibles');
+    if (regional || exteriorRelief !== undefined) {
+      const relief = (regional ? regionalRelief : exteriorRelief) ?? {};
+      const {biome} = relief, origin = regional ? relief.originMetric : relief.origin;
+      if (!Number.isFinite(size) || size <= 0 || size > (regional ? 512 : 128) || !Number.isFinite(step) || step < (regional ? .5 : .25) ||
           !Number.isInteger(size / step) || size / step * step !== size || !Number.isFinite(seed) ||
-          !Array.isArray(origin) || origin.length !== 2 || !Number.isFinite(origin[0]) || !Number.isFinite(origin[1]))
+          !Array.isArray(origin) || origin.length !== 2 || !Number.isFinite(origin[0]) || !Number.isFinite(origin[1])) {
+        if (regional) throw new RangeError('Sector regional inválido: origen y semilla finitos, tamaño ≤ 512 m y paso ≥ 0.5 m que divida el tamaño');
         throw new RangeError('Sector exterior inválido: origen y semilla finitos, tamaño ≤ 128 m y paso ≥ 0.25 m que divida el tamaño');
+      }
       // Amplitud en metros de cada capa, de mayor a menor longitud de onda.
       const profiles = {
         pradera: [1.6, .32, .06], bosque: [3.5, 1.3, .38], colinas: [9, 2.8, .55],
@@ -158,12 +171,41 @@
       const key = biome === 'montaña' ? 'montana' : biome;
       if (typeof key !== 'string' || !Object.hasOwn(profiles, key)) throw new RangeError('Bioma exterior inválido');
       const [large, medium, small] = profiles[key], [ox, oz] = origin;
-      exteriorHeight = (x, z) => {
-        const u = ox + x, v = oz + z;
+      const residual = (u, v) => {
         const broad = noise(u / 36, v / 36, seed) - .5;
         const ridge = key === 'montana' ? .5 - 2 * abs(broad) : broad;
         return large * ridge + medium * (noise(u / 12, v / 12, seed + 7) - .5) + small * (noise(u / 4, v / 4, seed + 13) - .5);
       };
+      if (regional) {
+        const {datumElevationM, sampleHeightMetric} = relief;
+        if (!Number.isFinite(datumElevationM) || typeof sampleHeightMetric !== 'function')
+          throw new RangeError('El relieve regional requiere un datum finito y un muestreador métrico');
+        // Validar los mismos offsets que usa raw antes de muestrear la grilla.
+        regionalOrigin = [ox, oz];
+        const half = size / 2;
+        for (const center of regionalOrigin) {
+          let previous = center - half;
+          const end = center + half;
+          if (!Number.isFinite(previous) || !Number.isFinite(end) || !(previous < center && center < end))
+            throw new RangeError('Límites regionales no representables');
+          for (let i = 1; i <= size / step; i++) {
+            const current = center + (i * step - half);
+            if (!Number.isFinite(current) || current <= previous || current > end)
+              throw new RangeError('Grilla regional no representable');
+            previous = current;
+          }
+        }
+        // Cota regional en metros y datum común a los vecinos. El detalle local es procedural.
+        exteriorHeight = (x, z) => {
+          const u = ox + x, v = oz + z, elevation = sampleHeightMetric(u, v);
+          if (!Number.isFinite(elevation)) throw new RangeError('Cota regional inválida');
+          const y = elevation - datumElevationM + residual(u, v);
+          if (!Number.isFinite(Math.fround(y))) throw new RangeError('Altura regional fuera de rango');
+          return y;
+        };
+      } else {
+        exteriorHeight = (x, z) => residual(ox + x, oz + z);
+      }
     }
     const n = Math.ceil(size / step) + 1, half = size / 2, Y = new Float32Array(n * n), tone = new Uint8Array(n * n);
     const polygonWaters = marks.filter(m => m.kind === 'agua_poligono').map(m => {
@@ -202,19 +244,53 @@
       for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++){const key=j*side+i;let list=buckets.get(key);if(!list)buckets.set(key,list=[]);list.push(surface);}
     }
     const terrainMarks = marks.some(m=>m.kind==='superficie_poligono')?marks.filter(m=>m.kind!=='superficie_poligono'):marks;
+    const gravelRoads = new Set();
+    for (const m of terrainMarks) {
+      if (m.kind !== 'camino') continue;
+      const hasSurface = Object.hasOwn(m, 'surface');
+      if (!hasSurface && !Object.hasOwn(m, "materialOnly")) continue;
+      if (hasSurface && m.surface !== 'grava') throw new RangeError('Superficie de camino inválida');
+      const {w, points} = m;
+      if (!Number.isFinite(w) || w <= 0 || !Array.isArray(points) || points.length < 2)
+        throw new RangeError('Ancho o trazado de camino de grava inválido');
+      if (hasSurface && Object.hasOwn(m, 'stoneCenterWidth') &&
+          (!Number.isFinite(m.stoneCenterWidth) || m.stoneCenterWidth <= 0 || m.stoneCenterWidth > w))
+        throw new RangeError('Ancho central de piedra inválido');
+      for (let i = 0; i < points.length; i++) {
+        const point = points[i];
+        if (!Object.hasOwn(points, i) || !Array.isArray(point) || point.length !== 2 ||
+            !Object.hasOwn(point, 0) || !Object.hasOwn(point, 1) ||
+            !Number.isFinite(point[0]) || !Number.isFinite(point[1]))
+          throw new RangeError('Punto de camino de grava inválido');
+        if (i > 0 && surfaceSame(points[i - 1], point))
+          throw new RangeError('Segmento de camino de grava degenerado');
+      }
+      if (hasSurface) gravelRoads.add(m);
+    }
     // El borde del camino comparte el espacio del relieve incluso en el margen de la ventana.
-    const [roadX, roadZ] = exteriorRelief?.origin ?? [0, 0];
+    const [roadX, roadZ] = regionalOrigin ?? exteriorRelief?.origin ?? [0, 0];
     const raw = (x, z) => {
-      let roadInfluence = 0;
+      let roadInfluence = 0, engravingInfluence = 0;
       let y = exteriorHeight ? exteriorHeight(x, z) :
         (noise(x / 15, z / 15, seed) - .5) * 2.2 * wave + (noise(x / 5, z / 5, seed + 7) - .5) * .42 * wave;
-      let path = 0, rock = 0, wet = 0;
+      let path = 0, rock = 0, wet = 0, gravel = false;
       for (const m of terrainMarks) {
         if (m.kind === 'colina') { const d = hypot((x - m.x) / (m.rx || m.r), (z - m.z) / (m.rz || m.r)); if (d < 1) y += m.h * ease(0, 1, m.steep ? min(1, (1 - d) * m.steep) : 1 - d); }
         else if (m.kind === 'zanja') { const d = line(m.points, x, z); y -= m.h * (1 - ease(m.w / 2 - .35, m.w / 2 + .35, d)); if (d < m.w / 2 + .3) rock = 1; }
-        else if (m.kind === 'camino') { const d = line(m.points, x, z) + (noise(roadX + x, roadZ + z, seed + 3) - .5) * .7; roadInfluence = max(roadInfluence, 1 - ease(m.w / 2 - .35, m.w / 2 + .35, d)); path = max(path, roadInfluence); if (Object.hasOwn(m, 'stoneCenterWidth')) { if (Number.isFinite(m.stoneCenterWidth) && m.stoneCenterWidth > 0 && m.stoneCenterWidth <= m.w && d <= m.stoneCenterWidth / 2) path = 2; } else if (m.stone && path > .5) path = 2; }
+        else if (m.kind === 'camino') {
+          const d = line(m.points, x, z) + (noise(roadX + x, roadZ + z, seed + 3) - .5) * .7;
+          const influence = 1 - ease(m.w / 2 - .35, m.w / 2 + .35, d);
+          roadInfluence = max(roadInfluence, influence);
+          if (!materialRoads.has(m)) engravingInfluence = max(engravingInfluence, influence);
+          path = max(path, roadInfluence);
+          if (influence > .5 && gravelRoads.has(m)) gravel = true;
+          // Sin grava se conserva la cobertura acumulada histórica de stone.
+          if (Object.hasOwn(m, 'stoneCenterWidth')) {
+            if (Number.isFinite(m.stoneCenterWidth) && m.stoneCenterWidth > 0 && m.stoneCenterWidth <= m.w && d <= m.stoneCenterWidth / 2) path = 2;
+          } else if (m.stone && (gravelRoads.size ? influence : path) > .5) path = 2;
+        }
       }
-      y -= .06 * roadInfluence;
+      y -= .06 * engravingInfluence;
       for (const m of terrainMarks) if (m.kind === 'llano') { const c = cos(m.yaw || 0), s = sin(m.yaw || 0), a = x - m.x, b = z - m.z, u = abs(a * c - b * s) - m.w / 2, v = abs(a * s + b * c) - m.d / 2, k = 1 - ease(0, m.soft || 2.5, hypot(max(0, u), max(0, v))); y += ((m.y || 0) - y) * k; if (m.path) path = max(path, k > .97 ? m.path * (m.stone ? 2 : 1) : 0); }
       if(surfaces.length){
         const key=floor((z+half)/surfaceBucket)*side+floor((x+half)/surfaceBucket);
@@ -247,9 +323,13 @@
         const edge = max(abs(x), abs(z)) - (half - 7);
         if (edge > 0) y += edge * edge * .10 * (1 - wet);
       }
-      return [y, path, rock];
+      return [y, path, rock, gravel];
     };
-    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const [y, p, r] = raw(i * step - half, j * step - half); Y[j * n + i] = y; tone[j * n + i] = r ? r > 1 ? r : 2 : p > 1.5 ? 4 : p > .5 ? 1 : 0; }
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const [y, p, r, gravel] = raw(i * step - half, j * step - half);
+      Y[j * n + i] = y;
+      tone[j * n + i] = r ? r > 1 ? r : 2 : p > 1.5 ? 4 : gravel ? 5 : p > .5 ? 1 : 0;
+    }
     const at = (i, j) => Y[clamp(j, 0, n - 1) * n + clamp(i, 0, n - 1)];
     // La altura sale del mismo triángulo que se dibuja: el pie nunca flota ni se hunde.
     function ground(x, z) {
@@ -680,9 +760,46 @@
   }
   /* Casa de entramado. Se describe con medidas y opciones; devuelve sus partes por separado para poder abrirla como casa de muñecas. */
   const KEEPS = /^(baul|soporte|table|banco_taller)$/; // donde se puede dejar el equipo
-  function house({privateWindows = false, x, z, y = 0, yaw = 0, w = 7, d = 6, floors = 1, high = 2.7, pitch = .78, doors = [{side: 0, at: .5}], windows = [], ivy = [], ladder = null, chimney = true, seed = 1, tone = '#d9c7a0', roof = '#8a5a3c', open = false, table = true, inside = 'plano', furnish = null, vuelo = 0, buhardas = [], cumbre = 'x', roseton = false, contrafuertes = [], postigos = true, hogar = null, tabiques = [], rooms = []} = {}) {
+  const trustedRawThresholdBuilders=new WeakSet();
+  function house({thresholdSupports, adaptiveThreshold, privateWindows = false, x, z, y = 0, yaw = 0, w = 7, d = 6, floors = 1, high = 2.7, pitch = .78, doors = [{side: 0, at: .5}], windows = [], ivy = [], ladder = null, chimney = true, seed = 1, tone = '#d9c7a0', roof = '#8a5a3c', open = false, table = true, inside = 'plano', furnish = null, vuelo = 0, buhardas = [], cumbre = 'x', roseton = false, contrafuertes = [], postigos = true, hogar = null, tabiques = [], rooms = []} = {}, thresholdTerrain, adaptiveBuilder) {
+    if(adaptiveThreshold!==undefined&&(!trustedRawThresholdBuilders.has(adaptiveBuilder)||thresholdSupports!==undefined||floors!==1||adaptiveThreshold?.index!==0||doors[0]?.side!==0||doors[0]?.leaf===false))throw new RangeError("raw threshold native authorization");
     const leaves = [], inward = (A, B) => { const w = hypot(B[0] - A[0], B[1] - A[1]), n = [(B[1] - A[1]) / w, -(B[0] - A[0]) / w]; return (x - A[0]) * n[0] + (z - A[1]) * n[1] >= 0 ? 1 : -1; }; // opens: 'dentro', 'fuera' o los dos lados
     if (floors < 2) vuelo = 0; const shutters = [], P = (a, b) => { const [u, v] = F.turned(a, b, yaw); return [x + u, z + v]; }, t = .24, W = w / 2, D = d / 2, DV = D + vuelo, SH = ['#4f6b52', '#7a4a3c', '#4d6480', '#8a6a3c'][seed % 4], raw = {mat: 'yeso', ink: false}, dark = {mat: 'yeso', tint: '#2f3a44', ghost: true}, corner = [[-W, -D], [W, -D], [W, D], [-W, D]], part = {shell: [], roof: [], floor: [], inside: []}, seats = [], stores = [], slots = [], keep = {}, spots = {}, stone = {mat: 'piedra', tint: '#a49c90'}, plaster = {mat: 'yeso', tint: tone}, beam = {mat: 'madera', tint: '#6d4a30', ghost: true}, sill = {mat: 'madera', tint: '#6d4a30'}, upper = [[-W, -D], [W, -D], [W, DV], [-W, DV]], top = y + floors * high;
+    const selected = new Set();
+    let sample;
+    if (thresholdSupports !== undefined) {
+      if (!thresholdTerrain || !Array.isArray(thresholdSupports) || !thresholdSupports.length ||
+          !Array.isArray(doors) || ![x, y, z, yaw, w, d, floors].every(Number.isFinite) || w <= 0 || d <= 0 || floors < 1)
+        throw new RangeError('thresholdSupports requiere una casa regional y una lista de puertas');
+      for (let i = 0; i < thresholdSupports.length; i++) {
+        const index = thresholdSupports[i];
+        if (!Object.hasOwn(thresholdSupports, i) || !Number.isInteger(index) || index < 0 || index >= doors.length ||
+            !Object.hasOwn(doors, index) || selected.has(index))
+          throw new RangeError('Índice de thresholdSupports inválido o repetido');
+        const o = doors[index], width = o?.w ?? 1.15, height = o?.h ?? 2.15;
+        if (!o || !Number.isInteger(o.side) || o.side < 0 || o.side > 3 || o.leaf === false || o.inner ||
+            !Number.isFinite(o.at) || !Number.isFinite(width) || width <= .05 || !Number.isFinite(height) || height <= .07 ||
+            min(o.at, 1 - o.at) * (o.side % 2 ? d : w) < width / 2)
+          throw new RangeError('thresholdSupports requiere una puerta exterior con hoja');
+        selected.add(index);
+      }
+      sample = thresholdTerrain(x, y, z, yaw, w, d);
+    }
+    function threshold(leaf) {
+      const [dx, dz] = leaf.dir, nx = dz, nz = -dx;
+      const cx = leaf.hinge[0] + dx * leaf.w / 2, cz = leaf.hinge[1] + dz * leaf.w / 2;
+      const at = (u, v) => sample(cx + nx * v + dx * u, cz + nz * v + dz * u);
+      const topY = y + .09;
+      let minGroundY = Infinity;
+      for (const u of [-leaf.w / 2, 0, leaf.w / 2]) for (const v of [.325 - .4, .325, .325 + .4]) {
+        const groundY = at(u, v);
+        if (groundY >= topY) throw new RangeError('Umbral sin contacto con el terreno');
+        minGroundY = min(minGroundY, groundY);
+      }
+      const baseY = minGroundY - .03, height = topY - baseY;
+      if (!(height > 0 && height <= .4)) throw new RangeError('Altura de umbral inválida');
+      return F.box(cx + nx * .325, baseY, cz + nz * .325, leaf.w, height, .8, Math.atan2(nx, nz), {...stone, tint: '#b3aa9c'});
+    }
     part.floor.push(F.box(x, y - .6, z, w + .16, .66, d + .16, yaw, {...stone, tint: '#8f877c'}), F.box(x, y + .04, z, w - .3, .05, d - .3, yaw, {mat: 'tabla', tint: '#a9784c'}));
     for (let s = 0; s < 4; s++) {
       const face = q => { const a = q[s], b = q[(s + 1) % 4], long = hypot(b[0] - a[0], b[1] - a[1]), dir = [(b[0] - a[0]) / long, (b[1] - a[1]) / long]; return {a, b, long, Pa: P(...a), Pb: P(...b), dir, out: [dir[1], -dir[0]]}; }, base = face(corner), {a, b, long, dir, out} = base;
@@ -690,7 +807,22 @@
         const {a, b, long, Pa, Pb, dir, out} = f ? face(upper) : base;
         const y0 = y + .06 + f * high, H = high - .06 * (f ? 0 : 1) - (f ? 0 : 0), holes = [...(f ? [] : doors.filter(o => o.side === s).map(o => ({at: o.at * long, w: o.w || 1.15, y: 0, h: o.h || 2.15}))), ...windows.filter(o => o.side === s && (o.floor || 0) === f).map(o => ({at: o.at * long, w: o.w || .95, y: o.y ?? .95, h: o.h || 1.05}))];
         const low = f ? 0 : .62; if (low) part.shell.push(...wall(Pa, Pb, y0, low, t + .08, holes.map(o => ({...o, h: o.y < low ? o.h : 0, y: o.y < low ? o.y : low})).filter(o => o.h > 0), {...stone, ink: false})); part.shell.push(...wall(Pa, Pb, y0 + low, y + (f + 1) * high - y0 - low, t, holes.map(o => ({...o, y: max(0, o.y - low), h: o.h - max(0, low - o.y)})), {...plaster, ink: false, grip: f ? 'liso' : undefined}, sill));
-        if (!f) for (const o of doors) if (o.side === s && o.leaf !== false) { const u = o.at * long, w = (o.w || 1.15) - .05, A = P(a[0] + dir[0] * (u - w / 2), a[1] + dir[1] * (u - w / 2)), B = P(a[0] + dir[0] * (u + w / 2), a[1] + dir[1] * (u + w / 2)); leaves.push({hinge: A, dir: [(B[0] - A[0]) / w, (B[1] - A[1]) / w], y: y + .1, w, h: (o.h || 2.15) - .07, only: o.opens === 'dentro' ? inward(A, B) : o.opens === 'fuera' ? -inward(A, B) : 0, lock: o.lock || 0}); }
+        const supports = new Map(), adaptive = new Map();
+        if (!f) {
+          let doorIndex = 0;
+          for (const [index, o] of doors.entries()) {
+            if (o.side !== s) continue;
+            const hole = holes[doorIndex++];
+            if (o.leaf === false) continue;
+            const u = o.at * long, w = (o.w || 1.15) - .05;
+            const A = P(a[0] + dir[0] * (u - w / 2), a[1] + dir[1] * (u - w / 2));
+            const B = P(a[0] + dir[0] * (u + w / 2), a[1] + dir[1] * (u + w / 2));
+            const leaf = {hinge: A, dir: [(B[0] - A[0]) / w, (B[1] - A[1]) / w], y: y + .1, w, h: (o.h || 2.15) - .07, only: o.opens === 'dentro' ? inward(A, B) : o.opens === 'fuera' ? -inward(A, B) : 0, lock: o.lock || 0};
+            leaves.push(leaf);
+            if (selected.has(index)) supports.set(hole, leaf);
+            if(adaptiveThreshold?.index===index)adaptive.set(hole,leaf);
+          }
+        }
         // Entramado: postes, travesaños y riostras por fuera; son adorno, no estorban.
         // Cada pieza sobresale distinto (riostra < poste < travesaño): así ninguna queda en el mismo plano que otra.
         const shut = o => postigos && o.y > low && o.w < 1.25 && o.w > .7 && o.at - o.w > .3 && o.at + o.w < long - .3, near = (u, m = .22) => holes.some(o => abs(u - o.at) < o.w / 2 + (shut(o) ? .52 : m)), at = (u, h, k = 0) => { const q = P(a[0] + dir[0] * u + out[0] * (t / 2 + k), a[1] + dir[1] * u + out[1] * (t / 2 + k)); return [q[0], h, q[1]]; }, wy = Math.atan2(Pb[0] - Pa[0], Pb[1] - Pa[1]) - PI / 2, slabAt = (u, y0, ww, h, thick, k, more) => { const q = at(u, y0, k); return F.box(q[0], y0, q[2], ww, h, thick, wy, more); }, yb = y0 + low, yt = y + (f + 1) * high, n = max(2, Math.round(long / 1.7)), step = long / n, bar = (u, v, h, tall, thick) => slabAt((u + v) / 2, h, v - u, tall, thick, 0, beam);
@@ -719,7 +851,7 @@
         // Postigos abiertos y, arriba, macetas con flor.
         for (const o of holes) if (shut(o)) { if (!privateWindows) part.shell.push(...shutters.find(w => w.hole === o).open); if (f && s === 2) { part.shell.push(slabAt(o.at, y0 + o.y - .24, o.w, .17, .2, .15, {mat: 'tabla', tint: '#8f6238', ghost: true})); for (let i = 0; i < 4; i++) part.shell.push(slabAt(o.at + (i - 1.5) * o.w * .23, y0 + o.y - .07, .16, .12, .15, .15, {mat: 'hoja', tint: ['#c8503c', '#e0b34a', '#6d9645', '#c8503c'][(i + seed) % 4], ghost: true})); } }
         // Escalón de la puerta.
-        if (!f) for (const o of holes) if (o.y === 0) part.shell.push(slabAt(o.at, y - .14, o.w + .3, .15, .5, .3, {...stone, tint: '#b3aa9c', ghost: true}));
+        if (!f) for (const o of holes) if (o.y === 0) part.shell.push(...(adaptive.has(o)?adaptiveBuilder({request:adaptiveThreshold,leaf:adaptive.get(o),base:part.floor[0],shell:part.shell,y}):[supports.has(o) ? threshold(supports.get(o)) : slabAt(o.at, y - .14, o.w + .3, .15, .5, .3, {...stone, tint: '#b3aa9c', ghost: true})]));
         // El piso de arriba vuela sobre la calle: ménsulas que lo sostienen.
         if (f === 1 && s === 2 && vuelo) for (let i = 0; i <= n; i++) { const u = clamp(long * i / n, .16, long - .16), q = (k, h) => at(u, h, k - vuelo); part.shell.push(F.beam(q(.03, yb - .72), q(vuelo - .1, yb - .16), .1, .12, beam)); }
       }
@@ -772,7 +904,7 @@
         {mat: 'tabla', hidden: true, climbable: false}));
     }
     // Los tabiques visibles y sus puertas quedan en las medidas originales.
-    for (const q of tabiques) { const f = q.floor || 0, y0 = y + f * high + (f ? .03 : .09), A = P(...q.a), B = P(...q.b), long = hypot(q.b[0] - q.a[0], q.b[1] - q.a[1]), dir = [(q.b[0] - q.a[0]) / long, (q.b[1] - q.a[1]) / long], ds = q.doors || [], wallHeight = high - (f ? .02 : .2); part.inside.push(...wall(A, B, y0, wallHeight, q.t || .14, [...ds.map(o => ({at: o.at, w: o.w || 1, y: 0, h: 2.06})), ...(q.windows || [])], {...plaster, ink: false, climbable: false}, {...sill, climbable: false}));
+    for (const q of tabiques) { const f = q.floor || 0, y0 = y + f * high + (f ? .03 : .09), A = P(...q.a), B = P(...q.b), long = hypot(q.b[0] - q.a[0], q.b[1] - q.a[1]), dir = [(q.b[0] - q.a[0]) / long, (q.b[1] - q.a[1]) / long], ds = q.doors || [], wallHeight = high - (f ? .02 : .2); const portalHeight=o=>{if(o.portalHeight===undefined)return 2.06;const h=o.portalHeight;if(!Number.isFinite(h)||h<2.20||h>2.25||h>wallHeight-.05)throw new RangeError("invalid opt-in portalHeight");return h;}; part.inside.push(...wall(A, B, y0, wallHeight, q.t || .14, [...ds.map(o => ({at: o.at, w: o.w || 1, y: 0, h: portalHeight(o)})), ...(q.windows || [])], {...plaster, ink: false, climbable: false}, {...sill, climbable: false}));
       if (f > 0) {
         const invisible = {mat: 'yeso', climbable: false, hidden: true};
         const visibleTop = y0 + wallHeight;
@@ -782,7 +914,7 @@
           colliders.push(...wall(A, B, join, limit - join, q.t || .14, [], invisible));
         }
       }
-      for (const o of ds) if (o.leaf !== false) { const w = (o.w || 1) - .05, a = P(q.a[0] + dir[0] * (o.at - w / 2), q.a[1] + dir[1] * (o.at - w / 2)), b = P(q.a[0] + dir[0] * (o.at + w / 2), q.a[1] + dir[1] * (o.at + w / 2)); leaves.push({hinge: a, dir: [(b[0] - a[0]) / w, (b[1] - a[1]) / w], y: y0 + .01, w, h: 1.99, only: 0, lock: o.lock || 0, room: o.room || null, inner: true}); } }
+      for (const o of ds) if (o.leaf !== false) { const w = (o.w || 1) - .05, a = P(q.a[0] + dir[0] * (o.at - w / 2), q.a[1] + dir[1] * (o.at - w / 2)), b = P(q.a[0] + dir[0] * (o.at + w / 2), q.a[1] + dir[1] * (o.at + w / 2)); leaves.push({hinge: a, dir: [(b[0] - a[0]) / w, (b[1] - a[1]) / w], y: y0 + .01, w, h: o.portalHeight===undefined?1.99:portalHeight(o)-.07, only: 0, lock: o.lock || 0, room: o.room || null, inner: true}); } }
     const glows = [], roomAt = (gx, gz, gy) => { if (!rooms.length) return null; const [a, b] = F.turned(gx - x, gz - z, -yaw), f = floor((gy - y + .4) / high); return rooms.find(r => r.floor === f && a > r.rect[0] && a < r.rect[1] && b > r.rect[2] && b < r.rect[3]) || null; };
     const hearths = [];
     if (chimney && !open) { const g = hogar || {x: -W + .9, z: D * .45, yaw: 0}, c = P(g.x, g.z), up = Array.from({length: floors - 1}, (_, f) => f + 1).filter(f => !(furnish || []).some(o => o.floor === f && o.kind !== 'sitio' && hypot(o.x - g.x + cos(g.yaw) * .6, o.z - g.z - sin(g.yaw) * .6) < (o.w || 1) * .5 + .5)); part.roof.push(F.box(c[0], top + .2, c[1], .75, ridge + .9, .75, yaw, {...stone})); part.roof.push(F.box(c[0], top + ridge + 1.1, c[1], .94, .16, .94, yaw, {...stone, tint: '#b3aa9c'})); for (const m of [-.18, .18]) { const q = P(g.x + m, g.z); part.roof.push(F.post(q[0], top + ridge + 1.26, q[1], .13, .34, {mat: 'yeso', tint: '#a8583c'}, 8, .1)); } part.inside.push(...M.hearth({x: c[0], y: y + .09, z: c[1], yaw: yaw + g.yaw, gap: g.gap || .78, high: high - .09, rise: up.map(f => f * high - .06), tint: ['#b7aea1', '#a9a196', '#bfb39f'][seed % 3]})); hearths.push(Q.source('chimenea', c[0], y, c[1]), Q.source('tiro', c[0], top + ridge * .62, c[1], {vent: [c[0], top + ridge + 1.6, c[1]]})); }
@@ -903,10 +1035,34 @@
     for (const p of h.glows) add(h.part.inside, p, null, {house: h, short: .6});
   }
   /* Junta un lugar: things [{kind, ...}] en cualquier posición. Cada cosa sin y se posa en el terreno. */
-  function place(spec) {
+  function place(spec, options) {
     const animals=[], stores = [], slots = [], homes = [], land = terrain(spec.land), holes = [], pools = [], falls = [], canals = [], ground = (x, z) => { for (const h of holes) if (abs(x - h.x) < h.r && abs(z - h.z) < h.r && hypot(x - h.x, z - h.z) < h.r) return {y: h.y, n: [0, 1, 0]}; return land.ground(x, z); }, space = F.space({ground}), groups = [], houses = [], seats = [], spots = {...(spec.spots || {})}, grass = [], lamps = [], hearths = [], racks = [], plots = [], works = [], light = (p, more) => lamps.push({p, tone: [1, .62, .27], on: false, bright: 15 * .3048, dim: 45 * .3048, house: null, ...more}); let serial = 0;
+    const opted=(spec.things||[]).filter(item=>item.adaptiveThreshold!==undefined),adaptiveProfiles=[];
+    let adaptiveAPI=null,rawY=null,rawTone=null,adaptiveBuilder=null,activeItem=null;
+    const admitted=(phase,item,request,native)=>options?.authorizeThreshold?.({phase,spec,item,request,land,native})===true;
+    if(opted.length){
+      if(typeof options?.authorizeThreshold!=="function"||opted.some(i=>i.kind!=="casa"||typeof i.id!=="string"||!i.id||spec.things.filter(t=>t.id===i.id).length!==1))throw new RangeError("raw threshold host admission");
+      adaptiveAPI=typeof module==="object"&&module.exports?require("./fh-mundo-native-raw-threshold"):globalThis.FHMundoNativeRawThreshold;
+      if(!adaptiveAPI?.build||!adaptiveAPI?.verify)throw new RangeError("raw threshold native helper unavailable");
+      rawY=land.Y.slice();rawTone=land.tone.slice();
+      adaptiveBuilder=args=>{const item=activeItem;if(!item||args.request!==item.adaptiveThreshold||!admitted("prepare",item,args.request))throw new RangeError("raw threshold host denied");const p=adaptiveAPI.build({...args,item,land,spec,certifyDryDisk});adaptiveProfiles.push(p);return p.solids;};trustedRawThresholdBuilders.add(adaptiveBuilder);
+    }
+    function thresholdTerrain(x, y, z, yaw, w, d) {
+      const halo = land.step * (abs(cos(yaw)) + abs(sin(yaw)));
+      const mark = spec.land?.marks?.find(m => m.kind === 'llano' && m.x === x && m.z === z &&
+        (m.yaw === undefined ? 0 : m.yaw) === yaw && Number.isFinite(m.y) && abs(m.y - (y - .1)) <= 1e-6 &&
+        Number.isFinite(m.w) && Number.isFinite(m.d) && m.w >= w + .16 + 2 * halo && m.d >= d + .16 + 2 * halo);
+      if (spec.land?.regionalRelief === undefined || !mark) throw new RangeError('thresholdSupports requiere un llano regional que cubra la casa y su halo');
+      return (px, pz) => {
+        if (!Number.isFinite(px) || !Number.isFinite(pz) || abs(px) > land.half || abs(pz) > land.half)
+          throw new RangeError('Umbral fuera del sector');
+        const groundY = land.ground(px, pz).y;
+        if (!Number.isFinite(groundY) || land.water(px, pz) !== -Infinity) throw new RangeError('Terreno de umbral inválido o mojado');
+        return groundY;
+      };
+    }
     for (const item of spec.things || []) {
-      if (item.kind === 'casa') { const y = item.y ?? land.ground(item.x, item.z).y + .1, commercial = !!item.id && (!!spec.shops?.[item.id] || spec.people?.some(p => p.shop === item.id || p.staff === item.id)), privateWindows = !!item.id && !/templo|capilla|iglesia|cuartel|castillo/.test(item.id) && !item.rooms?.length && !commercial && (spec.people?.some(p => p.home === item.id) || spec.city && item.furnish?.some(f => f.kind === "cama")) && !spec.people?.some(p => p.watch && p.home === item.id), h = house({...item, y, privateWindows: privateWindows || commercial}); h.privateWindows = privateWindows; h.commercial = commercial; h.id = item.id || null; h.name = item.name; houses.push(h); for (const v of h.seats) seats.push(Object.assign(v, {house: h})); stores.push(...h.stores); for (const s of h.slots) slots.push(Object.assign(s, {house: h})); if (h.keep.vat) homes.push({id: h.id, house: h, ...h.keep}); for (const k in h.spots) spots[k] = h.spots[k]; for (const q of h.hearths) hearths.push(q.r ? Object.assign(q, {house: h}) : q); hangLamps(h, item, light); space.add(h.colliders); for (const v of h.leaves) space.doors.push(Object.assign(G.create(space, v), {house: h, room: v.room || null})); for (const k in h.part) if (h.part[k].length) { space.add(h.part[k]); groups.push({id: 'casa' + serial + k, list: h.part[k], house: h, part: k}); } serial++; continue; }
+      if (item.kind === 'casa') { activeItem=item; const y = item.y ?? land.ground(item.x, item.z).y + .1, commercial = !!item.id && (!!spec.shops?.[item.id] || spec.people?.some(p => p.shop === item.id || p.staff === item.id)), privateWindows = !!item.id && !/templo|capilla|iglesia|cuartel|castillo/.test(item.id) && !item.rooms?.length && !commercial && (spec.people?.some(p => p.home === item.id) || spec.city && item.furnish?.some(f => f.kind === "cama")) && !spec.people?.some(p => p.watch && p.home === item.id), h = house({...item, y, privateWindows: privateWindows || commercial}, thresholdTerrain, adaptiveBuilder); h.privateWindows = privateWindows; h.commercial = commercial; h.id = item.id || null; h.name = item.name; houses.push(h); for (const v of h.seats) seats.push(Object.assign(v, {house: h})); stores.push(...h.stores); for (const s of h.slots) slots.push(Object.assign(s, {house: h})); if (h.keep.vat) homes.push({id: h.id, house: h, ...h.keep}); for (const k in h.spots) spots[k] = h.spots[k]; for (const q of h.hearths) hearths.push(q.r ? Object.assign(q, {house: h}) : q); hangLamps(h, item, light); space.add(h.colliders); for (const v of h.leaves) space.doors.push(Object.assign(G.create(space, v), {house: h, room: v.room || null})); for (const k in h.part) if (h.part[k].length) { space.add(h.part[k]); groups.push({id: 'casa' + serial + k, list: h.part[k], house: h, part: k}); } serial++; continue; }
       if (item.kind === 'pasto') { grass.push(item); continue; }
       if (item.kind === 'puerta') { const [u, v] = F.turned(1, 0, item.yaw || 0), w = item.w || 1.1; space.doors.push(G.create(space, {...item, hinge: [item.x - u * w / 2, item.z - v * w / 2], dir: [u, v], y: item.y ?? land.ground(item.x, item.z).y})); continue; }
       // Canal: una zanja angosta de piedra a ras del suelo; el agua se ve, y encima se camina.
@@ -972,7 +1128,13 @@
       return near;
     }
     const stands = O.workshops(space, spec.tasks, spots);
-    return {animals, stands, bound: land.half - 3.5, spec, land, stores, slots, homes, holes, pools, falls, canals, space, groups, houses, lamps, hearths, seats, spots, doors: space.doors, racks, plots, works, grass, deep, within, spawn: spec.spawn || [0, 0], signs, namedLocation, people: spec.people || []};
+    const native={animals, stands, bound: land.half - 3.5, spec, land, stores, slots, homes, holes, pools, falls, canals, space, groups, houses, lamps, hearths, seats, spots, doors: space.doors, racks, plots, works, grass, deep, within, spawn: spec.spawn || [0, 0], signs, namedLocation, people: spec.people || []};
+    if(opted.length){
+      trustedRawThresholdBuilders.delete(adaptiveBuilder);
+      if(adaptiveProfiles.length!==opted.length||adaptiveProfiles.some(p=>!admitted("verify",p.item,p.request,native))||!rawY.every((v,i)=>v===land.Y[i])||!rawTone.every((v,i)=>v===land.tone[i]))throw new RangeError("raw threshold authority or terrain changed");
+      native.adaptiveThresholdProfiles=adaptiveAPI.verify(native,adaptiveProfiles);
+    }
+    return native;
   }
   return {terrain, certifyDryDisk, certifySlopeDisk, riverProfile, riverDraftProfile, sampleHydrologyRegion, sampleSectorWindow, createMetricRoutePhysics, house, wall, things, place, noise};
 });
