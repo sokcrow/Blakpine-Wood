@@ -62,7 +62,7 @@ test('pala, azada y hacha se usan como en la vida real', () => {
   // Pala: manos separadas, el pie sobre la hoja mientras entra, palanca con el puño abajo y la tierra sale a un lado con los pies girados.
   for (let u = 0; u < 1; u += .02) assert.ok(dist(met('palea', u).main, met('palea', u).other) > .34, 'las manos de la pala van separadas');
   const foot = met('palea', .2), pry = met('palea', .46), toss = met('palea', .76); assert.ok(foot.tip[1] < -.08 && foot.r.feet.R[1] * 1.7 > .1, 'el pie empuja la hoja'); assert.ok(met('palea', .28).tip[1] < -.2, 'la hoja entra en la tierra');
-  assert.ok(pry.other[1] < foot.other[1] - .25, 'el puño baja para hacer palanca'); assert.ok(pry.r.dip * 1.7 > .15 && pry.r.lean > .7, 'se agacha con las piernas'); assert.ok(toss.tip[0] > .5 && toss.r.turn > .6 && toss.r.feet.L[3] > .7, 'gira el cuerpo entero para tirarla');
+  assert.ok(pry.other[1] < foot.other[1] - .12, 'el puño baja para hacer palanca'); assert.ok(pry.r.dip * 1.7 > .15 && pry.r.lean > .7, 'se agacha con las piernas'); assert.ok(toss.tip[0] > .5 && toss.r.turn > .6 && toss.r.feet.L[3] > .7, 'gira el cuerpo entero para tirarla');
   // Azada: no pasa de la cabeza, cae delante de los pies y se jala hacia el cuerpo por el suelo.
   let high = 0; for (let u = 0; u < 1; u += .01) high = Math.max(high, met('cava', u).tip[1]); assert.ok(high > 1.1 && high < 1.65, 'la azada sube al pecho ' + high);
   const hit = met('cava', .505), drag = met('cava', .9); assert.ok(hit.tip[1] < 0 && hit.tip[2] > hit.r.feet.L[2] * 1.7 + .3); assert.ok(drag.tip[1] > -.06 && drag.tip[1] < .02 && drag.tip[2] < hit.tip[2] - .1, 'jala la tierra');

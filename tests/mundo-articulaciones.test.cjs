@@ -10,19 +10,35 @@ const PEOPLE = {adulta: {beingId: 'commoner', seed: 'commoner'}, niño: {beingId
 function person(profile) { const b = Actors.body(THREE, motor.actor(profile.beingId || 'x' + profile.seed, {profile, size: 32, clips: ['Reposo', 'Caminar', 'Correr']})); b.girth = Cuerpo.girth(b); return b; }
 // Corre un rato y devuelve lo peor que se vio: giro de muñeca, codo y rodilla (grados) y el mayor salto de un hueso entre dos cuadros de 1/30.
 function worst(b, secs, {space = F.space({ground: () => ({y: 0, n: [0, 1, 0]})}), input = () => ({}), each = () => {}} = {}) {
-  const w = Paso.walker(space, Paso.traits({str: 16, dex: 12, height: b.height, girth: b.girth}), {at: [0, 0, 0]}), ik = Cuerpo.create(b, space, {height: b.height}), {slot, home, now, parent} = b.rig, q = n => [0, 1, 2, 3].map(i => now[slot[n] * 4 + i]), out = {wrist: 0, elbow: 0, knee: 0, jump: 0}; b.play('Reposo'); let prev = null;
+  const w = Paso.walker(space, Paso.traits({str: 16, dex: 12, height: b.height, girth: b.girth}), {at: [0, 0, 0]}), ik = Cuerpo.create(b, space, {height: b.height}), {slot, home, now, parent} = b.rig, q = n => [0, 1, 2, 3].map(i => now[slot[n] * 4 + i]), out = {wrist: 0, turn: 0, elbow: 0, knee: 0, jump: 0}; b.play('Reposo'); let prev = null;
   const spin = (r, axis) => { let a = 2 * Math.atan2(r[0] * axis[0] + r[1] * axis[1] + r[2] * axis[2], r[3]); a = Math.atan2(Math.sin(a), Math.cos(a)); return Math.abs(a) * DEG; }, bend = (r, a, b2) => Math.acos(Math.max(-1, Math.min(1, rot(r, a).reduce((t, v, i) => t + v * b2[i], 0)))) * DEG;
   for (let t = 0; t < secs; t += 1 / 30) {
     w.step(1 / 30, input(t, w)); each(t, w); const pick = Actors.choose({speed: w.mode === 'ground' ? w.speed : w.script?.v || 0, armed: true}); b.play(pick.clip); ik.set(w, [w.pos[0], w.pos[1] - w.lift, w.pos[2]], w.yaw, 1 / 30); b.step(1 / 30, pick.rate); assert.ok(now.every(Number.isFinite));
-    const all = {}; for (const s of ['L', 'R']) { out.wrist = Math.max(out.wrist, spin(q('Hand' + s), unit(home[slot['Hand' + s]]))); out.elbow = Math.max(out.elbow, bend(q('Forearm' + s), unit(home[slot['Hand' + s]]), unit(home[slot['Forearm' + s]]))); out.knee = Math.max(out.knee, bend(q('Shin' + s), unit(home[slot['Foot' + s]]), unit(home[slot['Shin' + s]]))); for (const n of ['UpperArm', 'Forearm', 'Thigh', 'Shin']) all[n + s] = b.bones[slot[n + s]].quaternion.toArray(); }
+    const all = {}; for (const s of ['L', 'R']) { { const v = spin(q('Hand' + s), unit(home[slot['Hand' + s]])); out.turn = Math.max(out.turn, v); out.wrist = Math.max(out.wrist, b.giro?.has(s) ? v / 3 : v); } out.elbow = Math.max(out.elbow, bend(q('Forearm' + s), unit(home[slot['Hand' + s]]), unit(home[slot['Forearm' + s]]))); out.knee = Math.max(out.knee, bend(q('Shin' + s), unit(home[slot['Foot' + s]]), unit(home[slot['Shin' + s]]))); for (const n of ['UpperArm', 'Forearm', 'Thigh', 'Shin']) all[n + s] = b.bones[slot[n + s]].quaternion.toArray(); }
     if (prev && t > .3) for (const n in all) out.jump = Math.max(out.jump, 2 * Math.acos(Math.min(1, Math.abs(all[n].reduce((a, v, i) => a + v * prev[n][i], 0)))) * DEG); prev = all;
   }
   ik.detach(); return out;
 }
 for (const [name, profile] of Object.entries(PEOPLE)) test(`${name}: trabajar y cargar no tuerce las muñecas ni dobla de más los codos`, () => {
-  const b = person(profile); for (const work of ['barre', 'palea', 'lena', 'siembra', 'templa', 'ofrece']) { const r = worst(b, 4, {each: (t, w) => { w.work = t > .3 ? work : null; w.tool = O.MOVES[work]?.tool || null; }}); assert.ok(r.wrist < 60, `${work}: muñeca ${r.wrist.toFixed(0)}`); assert.ok(r.elbow < 153, `${work}: codo ${r.elbow.toFixed(0)}`); }
+  const b = person(profile); for (const work of ['barre', 'palea', 'lena', 'siembra', 'templa', 'ofrece']) { const r = worst(b, 4, {each: (t, w) => { w.work = t > .3 ? work : null; w.tool = O.MOVES[work]?.tool || null; }}); assert.ok(r.wrist < 32, `${work}: muñeca ${r.wrist.toFixed(0)}`); assert.ok(r.turn < 92, `${work}: giro ${r.turn.toFixed(0)}`); assert.ok(r.elbow < 153, `${work}: codo ${r.elbow.toFixed(0)}`); }
   b.dispose();
 });
 test('al pasar una barda la rodilla no da la vuelta y nada brinca de un cuadro al otro', () => {
   for (const name of ['adulta', 'goliat']) { const b = person(PEOPLE[name]), space = F.space({ground: () => ({y: 0, n: [0, 1, 0]})}); space.add([F.box(0, 0, 3, 6, .8, .3)]); let over = false; const r = worst(b, 4, {space, input: (t, w) => w.pos[2] < 6 ? {x: 0, z: 1} : {}, each: (t, w) => { over ||= w.script?.kind === 'pasar'; }}); assert.ok(over); assert.ok(r.knee < 153, 'rodilla ' + r.knee); assert.ok(r.jump < 95, 'salto ' + r.jump); b.dispose(); }
+});
+
+test('la mano da media vuelta sin estrangular el antebrazo: el giro se reparte del codo a la muñeca', () => {
+  for (const name of ['adulta', 'enano']) {
+    const b = person(PEOPLE[name]), ik = Cuerpo.create(b, F.space({ground: () => ({y: 0, n: [0, 1, 0]})}), {height: b.height}), {slot, home, parent} = b.rig, M = b.meshes[0], sk = M.skeleton, G = M.geometry.attributes, J = []; home.forEach((h, i) => { J[i] = parent[i] < 0 ? [...h] : h.map((v, k) => v + J[parent[i]][k]); });
+    assert.ok(b.giro?.has('L') && b.giro.has('R')); assert.equal(sk.bones.length, home.length + 6); assert.equal(sk.boneInverses.length, sk.bones.length); assert.ok(b.meshes.every(m => m.skeleton === sk), 'la tinta usa los mismos huesos');
+    for (let i = 0; i < G.skinIndex.count; i++) { let t = 0; for (let k = 0; k < 4; k++) { t += G.skinWeight.array[i * 4 + k]; assert.ok(G.skinIndex.array[i * 4 + k] < sk.bones.length); } assert.ok(t > 250 && t < 260); }
+    // Cuánto adelgaza la muñeca al girar la mano de un extremo al otro: la piel mezcla el antebrazo con la mano, y si giran muy distinto se junta en el eje.
+    const a = J[slot.ForearmL], h = J[slot.HandL], span = h.map((v, i) => v - a[i]), len = Math.hypot(...span), d = unit(span), spin = (v, p) => rot([...d.map(x => x * Math.sin(v / 2)), Math.cos(v / 2)], p);
+    const off = c => { const s = c.reduce((m, x, k) => m + x * d[k], 0); return Math.hypot(...c.map((x, k) => x - d[k] * s)); };
+    const width = shared => { let low = 1; for (let v = -1.48; v <= 1.49; v += .37) for (let i = 0; i < G.skinIndex.count; i++) {
+      const p = [0, 1, 2].map(k => G.position.array[i * 3 + k] - a[k]), t = p.reduce((s, x, k) => s + x * d[k], 0) / len; if (t < .8 || t > 1 || off(p) < .008) continue; const out = [0, 0, 0]; let sum = 0, hand = false;
+      for (let k = 0; k < 4; k++) { const o = G.skinIndex.array[i * 4 + k], w = G.skinWeight.array[i * 4 + k] / 255; if (!w) continue; let turn; if (o === slot.HandL) { turn = v; hand = true; } else if (o === slot.ForearmL) turn = 0; else if (o >= home.length && o < home.length + 3) turn = shared ? v * (o - home.length + 1) / 3 : 0; else { sum = 0; break; } spin(turn, p).forEach((x, n) => { out[n] += x * w; }); sum += w; }
+      if (sum > .98 && hand) low = Math.min(low, off(out) / off(p)); } return low; };
+    const now = width(true), before = width(false); assert.ok(now > .93, `${name}: la muñeca se adelgaza a ${now.toFixed(2)}`); assert.ok(before < .85, `${name}: antes ${before.toFixed(2)}`); ik.detach(); b.dispose();
+  }
 });

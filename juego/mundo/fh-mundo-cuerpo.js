@@ -36,9 +36,30 @@
     vara: {plant: [1, 1], still: {at: [.58, -.50, .52], d: [0, 1, .03], e: [0, 0, 1]}, walk: {at: [.58, -.50, .54], d: [0, 1, .06], e: [0, 0, 1]}, run: {at: [.60, -.80, .14], d: [.06, .18, 1], e: [0, -1, .2]}},
     ballesta: {two: 1, own: 1, still: {at: [.26, -.66, .34], d: [-.34, -.30, .9], e: [-1, 0, 0]}, walk: {at: [.26, -.62, .36], d: [-.42, -.10, .9], e: [-1, 0, 0]}, run: {at: [.24, -.52, .40], d: [-.55, .35, .75], e: [-1, 0, 0]}}
   };
-  const TURNS = 1.62, NEAR = [0, .1, -.1, .25, -.25, .5, -.5, .9, -.9], ROUND = Array.from({length: 16}, (_, i) => (i - 7) / 8 * PI);
+  const TURNS = 1.52, NEAR = [0, .1, -.1, .25, -.25, .5, -.5, .9, -.9], ROUND = Array.from({length: 16}, (_, i) => (i - 7) / 8 * PI);
   const clampy = v => max(-.7, min(.7, v)), family = S => { const k = S.kind, alone = S.colors?.shield; return k === 'dos' ? HOLD.dos : k === 'asta' || k === 'corte' ? alone ? HOLD.pica : HOLD.asta : k === 'baston' || k === 'baculo' ? HOLD.vara : k === 'ballesta' ? HOLD.ballesta : null; };
 
+  /* En un brazo de verdad la mano da media vuelta porque el radio cruza sobre el cúbito: cerca del codo casi no gira nada y cerca de la muñeca gira todo.
+   * El esqueleto trae un solo hueso de antebrazo, así que aquí se le suman tres por brazo que solo giran (un tercio, dos tercios y todo), y cada punto de la piel
+   * y de la manga sigue a los dos que tiene más cerca. Con eso la muñeca y el codo no se estrangulan. El brazo que lleva escudo cosido se queda entero. */
+  const PARTES = 3, pieles = new WeakMap();
+  function torsion(b) {
+    if (b.giro !== undefined) return b.giro; b.giro = null; const M = b.meshes?.[0], sk = M?.skeleton, slot = b.rig.slot; if (!sk?.boneInverses || !M.geometry?.attributes?.skinIndex?.array || slot.ForearmL === undefined || slot.HandL === undefined) return null;
+    const n = sk.bones.length, J = []; b.rig.home.forEach((h, i) => { const p = b.rig.parent[i]; J[i] = p < 0 ? [...h] : add(J[p], h); });
+    const arms = ['L', 'R'].map((s, k) => { const a = J[slot['Forearm' + s]], d = sub(J[slot['Hand' + s]], a); return {s, a, d, l2: dot(d, d), bone: slot['Forearm' + s], first: n + k * PARTES, axis: nrm(d), on: true}; }), tall = b.height / b.rig.scale;
+    const spot = (P, i, A) => { const v = sub([P[i * 3], P[i * 3 + 1], P[i * 3 + 2]], A.a), t = dot(v, A.d) / A.l2; return [t, len(sub(v, mul(A.d, sat(t))))]; };
+    { const P = M.geometry.attributes.position.array, B = M.geometry.attributes.skinIndex.array, W = M.geometry.attributes.skinWeight.array; for (const A of arms) for (let i = 0; i < B.length / 4 && A.on; i++) for (let k = 0; k < 4; k++) if (B[i * 4 + k] === A.bone && W[i * 4 + k] > 200 && spot(P, i, A)[1] > .15 * tall) { A.on = false; break; } }
+    if (!arms.some(A => A.on)) return null;
+    function remap(G) {
+      const B0 = G.skinIndex, W0 = G.skinWeight; if (!B0?.array || B0.array === undefined || n + 2 * PARTES > 255) return; const key = arms.map(A => A.on ? 1 : 0).join(''), old = pieles.get(B0.array); let made = old?.[key];
+      if (!made) { const B = B0.array.slice(), W = W0.array.slice(), P = G.position.array; for (let i = 0; i < B.length / 4; i++) for (const A of arms) { if (!A.on) continue; for (let k = 0; k < 4; k++) { const at = i * 4 + k, w = W[at]; if (B[at] !== A.bone || !w) continue; const x = sat((spot(P, i, A)[0] - .04) / .88) * PARTES, c = Math.floor(x), f = x - c, one = c ? A.first + c - 1 : A.bone, two = A.first + min(PARTES - 1, c); if (x <= 0) break; let free = -1; for (let q = 0; q < 4; q++) if (!W[i * 4 + q]) free = i * 4 + q; if (c >= PARTES || free < 0 || one === two) { B[at] = f > .5 || c >= PARTES ? two : one; break; } const w2 = Math.round(w * f); B[at] = one; W[at] = w - w2; B[free] = two; W[free] = w2; break; } } made = {B, W}; pieles.set(B0.array, {...old, [key]: made}); pieles.set(B, {[key]: made}); }
+      G.skinIndex = new B0.constructor(made.B, 4, B0.normalized); G.skinWeight = new W0.constructor(made.W, 4, W0.normalized);
+    }
+    const Bone = sk.bones[0].constructor, bones = [...sk.bones], inverses = sk.boneInverses.map(m => m.clone()); for (const A of arms) { A.parts = []; for (let k = 0; k < PARTES; k++) { const o = new Bone(); o.name = 'Giro' + A.s + (k + 1); o.matrixAutoUpdate = false; o.updateMatrix(); sk.bones[A.bone].add(o); bones.push(o); inverses.push(sk.boneInverses[A.bone].clone()); A.parts.push(o); } }
+    const next = new sk.constructor(bones, inverses), seen = new Set(), dress = g => { const G = g?.attributes; if (!G?.skinIndex || seen.has(g)) return; seen.add(g); const box = {position: G.position, skinIndex: G.skinIndex, skinWeight: G.skinWeight}; remap(box); g.setAttribute('skinIndex', box.skinIndex); g.setAttribute('skinWeight', box.skinWeight); };
+    (b.frame || b.group).traverse(o => { if (o.isSkinnedMesh && o.skeleton === sk) { dress(o.geometry); o.bind(next, o.bindMatrix); } }); for (const g of b.far?.geos || []) dress(g); sk.dispose?.();
+    return b.giro = {remap, has: s => arms[s === 'L' ? 0 : 1].on, base: i => i < n ? i : arms[i - n < PARTES ? 0 : 1].bone, turn(s, v) { const A = arms[s === 'L' ? 0 : 1]; if (!A.on) return; for (let k = 0; k < PARTES; k++) { const q = ax(A.axis, v * (k + 1) / PARTES), o = A.parts[k]; o.quaternion.set(q[0], q[1], q[2], q[3]); o.updateMatrix(); } }};
+  }
   function create(b, space, {height = 1.75, seed = 'alguien'} = {}) {
     const {slot, now, hip, home, parent, scale} = b.rig, J = home.map(() => [0, 0, 0]); home.forEach((h, i) => { J[i] = parent[i] < 0 ? [...h] : add(J[parent[i]], h); });
     const id = Object.fromEntries(BODY.map(n => [n, slot[n]])), order = BODY.map(n => slot[n]).sort((x, y) => x - y), Q = [], X = [], q = i => [now[i * 4], now[i * 4 + 1], now[i * 4 + 2], now[i * 4 + 3]], put = (i, v) => { now[i * 4] = v[0]; now[i * 4 + 1] = v[1]; now[i * 4 + 2] = v[2]; now[i * 4 + 3] = v[3]; }, j = n => J[id[n]], span = (n, m) => len(sub(j(m), j(n)));
@@ -178,8 +199,9 @@
     }
     /* El giro de la mano no nace en la muñeca: gira todo el antebrazo. Aquí se reparte entre los dos, sin mover la mano de su sitio,
      * y si aun así pasa de lo que da un brazo de verdad, la mano cede lo que sobra. */
+    const giro_ = s => b.giro?.has(s); // con huesos de giro, el codo se queda quieto
     function forearm(s, free) {
-      const A = id['Forearm' + s], H = id['Hand' + s], l = L[s], h = q(H); let t = 2 * atan2(dot(h, l.f), h[3]); t = ((t + PI) % (2 * PI) + 2 * PI) % (2 * PI) - PI; const W = st.roll[s], near = W && st.t - W.t < .12; if (near && abs(t) > 2.2 && abs(W.v) > 1 && t * W.v < 0) t += t < 0 ? 2 * PI : -2 * PI; let v = max(-TURNS, min(TURNS, t)); if (near) v = W.v + max(-dt * 14, min(dt * 14, v - W.v)); const own = max(-1.05, min(1.05, v * .58)), turns = abs(v) >= .02 || abs(t) >= .02; let g = turns ? qm(ax(l.f, (free ? v - t : 0) - own), h) : h;
+      const A = id['Forearm' + s], H = id['Hand' + s], l = L[s], h = q(H); let t = 2 * atan2(dot(h, l.f), h[3]); t = ((t + PI) % (2 * PI) + 2 * PI) % (2 * PI) - PI; const W = st.roll[s], near = W && st.t - W.t < .12; if (near && abs(t) > 2.2 && abs(W.v) > 1 && t * W.v < 0) t += t < 0 ? 2 * PI : -2 * PI; let v = max(-TURNS, min(TURNS, t)); if (near) v = W.v + max(-dt * 14, min(dt * 14, v - W.v)); const own = giro_(s) ? 0 : max(-1.05, min(1.05, v * .58)), turns = abs(v) >= .02 || abs(t) >= .02; let g = turns ? qm(ax(l.f, (free ? v - t : 0) - own), h) : h;
       if (near && W.h && !me.fight) { const a = 2 * Math.acos(min(1, abs(g[0] * W.h[0] + g[1] * W.h[1] + g[2] * W.h[2] + g[3] * W.h[3]))), top = dt * 15; if (a > top) g = slerp(W.h, g, top / a); } st.roll[s] = {t: st.t, v, h: g, cut: t - v};
       if (turns) put(A, qm(q(A), ax(l.f, own))); put(H, g); chain(['Forearm' + s, 'Hand' + s, 'Fingers' + s, 'Thumb' + s]);
     }
@@ -619,8 +641,8 @@
           }
         }
       }
-      const met = T.name === 'rodillo' ? 1 / height : 1 / 1.7, next = {raw, p: raw.p, d: raw.d, e: raw.e, advance: raw.advance || 0, lean: raw.lean || 0, twist: raw.twist || 0, dip: raw.dip || 0, side: raw.side || 0, turn: raw.turn || 0, hinge: raw.hinge || 0, nod: raw.nod || 0, s: raw.s || 0, q: raw.l !== undefined ? add(raw.p, mul(raw.d, raw.l * met)) : raw.q || [.15, .45, .05], qd: raw.qd || raw.d, qw: raw.l !== undefined || raw.q || raw.hug ? 1 : 0, p2: raw.p2 || null, d2: raw.d2, e2: raw.e2}, a = T.was, b = T.blend < 1 && a ? ease(0, 1, T.blend) : 1;
-      T.now = b < 1 ? {...next, p: mix(a.p, next.p, b), d: nrm(mix(a.d, next.d, b)), e: nrm(mix(a.e, next.e, b)), advance: lerp(a.advance, next.advance, b), lean: lerp(a.lean, next.lean, b), twist: lerp(a.twist, next.twist, b), dip: lerp(a.dip, next.dip, b), side: lerp(a.side, next.side, b), turn: lerp(a.turn, next.turn, b), hinge: lerp(a.hinge, next.hinge, b), nod: lerp(a.nod, next.nod, b), s: lerp(a.s, next.s, b), q: mix(a.q, next.q, b), qd: nrm(mix(a.qd, next.qd, b)), qw: lerp(a.qw, next.qw, b)} : next;
+      const met = T.name === 'rodillo' ? 1 / height : 1 / 1.7, next = {raw, p: raw.p, d: raw.d, e: raw.e, advance: raw.advance || 0, lean: raw.lean || 0, twist: raw.twist || 0, dip: raw.dip || 0, side: raw.side || 0, turn: raw.turn || 0, hinge: raw.hinge || 0, nod: raw.nod || 0, s: raw.s || 0, q: raw.l !== undefined ? add(raw.p, mul(raw.d, raw.l * met)) : raw.q || [.15, .45, .05], pd: raw.asa || raw.palo === 'z' ? raw.e : raw.palo ? nrm(cross(raw.d, raw.e)) : raw.d, asa: raw.asa || 0, qd: raw.asa ? mul(raw.e, -1) : raw.cruz ? nrm(cross(raw.d, raw.e)) : raw.qd || raw.d, qw: raw.l !== undefined || raw.q || raw.hug ? 1 : 0, p2: raw.p2 || null, d2: raw.d2, e2: raw.e2}, a = T.was, b = T.blend < 1 && a ? ease(0, 1, T.blend) : 1;
+      T.now = b < 1 ? {...next, p: mix(a.p, next.p, b), d: nrm(mix(a.d, next.d, b)), e: nrm(mix(a.e, next.e, b)), advance: lerp(a.advance, next.advance, b), lean: lerp(a.lean, next.lean, b), twist: lerp(a.twist, next.twist, b), dip: lerp(a.dip, next.dip, b), side: lerp(a.side, next.side, b), turn: lerp(a.turn, next.turn, b), hinge: lerp(a.hinge, next.hinge, b), nod: lerp(a.nod, next.nod, b), s: lerp(a.s, next.s, b), q: mix(a.q, next.q, b), qd: nrm(mix(a.qd, next.qd, b)), pd: nrm(mix(a.pd, next.pd, b)), asa: lerp(a.asa, next.asa, b), qw: lerp(a.qw, next.qw, b)} : next;
       // Si el mango pasa del hombro al suelo, rodear el costado en vez de invertirlo de golpe.
       if (b < 1 && D?.two && !raw.hug) {
         const n = T.now;
@@ -631,27 +653,29 @@
           n.d = nrm(add(mix(a.d, next.d, b), mul(middle, arcWeight * 4 * b * (1 - b))));
         }
         if (raw.l !== undefined) {
-          n.q = add(n.p, mul(n.d, raw.l * met));
-          n.qd = n.d;
+          n.q = add(n.p, mul(n.d, lerp(a.raw.l ?? raw.l, raw.l, b) * met)); // al cambiar de postura la mano corre por el mango, no brinca
+          n.qd = raw.asa ? mul(n.pd, -1) : raw.cruz ? nrm(cross(n.d, n.e)) : n.d; // el puño en D se toma por su travesaño, con la palma encima
         }
       }
       T.stance = toward(T.stance, works && !raw.feet && (D?.two || M.tool2) && !raw.hug && !me.rest ? 1 : 0, dt * 2.5); T.side = D?.left ? 'L' : 'R'; T.lean = T.now.lean; T.twist = T.now.twist; T.dip = T.now.dip; T.adv = T.now.advance || 0; alcanza(T, works); return T;
     }
     /* Las manos mandan: si un puño del mango queda lejos del hombro, el cuerpo se dobla en la cadera, flexiona las rodillas o gira lo justo para llegar,
      * como haría cualquiera. Así un enano y un goliat usan la misma técnica con sus propias medidas. */
+    const abrazo = (p, k, m) => [p[0] + m * k, p[1] - .03 * sat((p[1] - .2) / .2) + .03 * (1 - sat((p[1] - .2) / .2)), p[2] - .035]; // las manos en los costados de la caja, hacia uno
     const rama = {}; for (const s of ['L', 'R']) { const c = []; for (let i = id['UpperArm' + s]; i !== id.Hips && i >= 0; i = parent[i]) c.unshift(i); rama[s] = c; }
     function alcanza(T, works) {
-      const N = T.now, D = T.ajuste = T.ajuste || [0, 0, 0, 0]; if (!works || !N.raw.feet || N.qw < .5) { for (let i = 0; i < 4; i++) D[i] *= exp(-dt * 6); if (N.raw.feet || Math.abs(D[0]) > .002) aplica(); return; }
-      const top = [1.35, .24, .12, .7], low = [-.3, -.03, -.16, -.7], base = [N.lean, N.dip, N.advance || 0, N.twist], off = T.side === 'R' ? 'L' : 'R', H = {[T.side]: mul(N.p, tall), [off]: mul(N.q, tall)}, w = [1, .16, .35, .8];
+      const N = T.now, D = T.ajuste = T.ajuste || [0, 0, 0, 0]; if (!works || !N.raw.feet) { for (let i = 0; i < 4; i++) D[i] *= exp(-dt * 6); if (N.raw.feet || Math.abs(D[0]) > .002) aplica(); return; }
+      const top = [1.35, .27, .12, .7], low = [-.3, -.03, -.16, -.7], base = [N.lean, N.dip, N.advance || 0, N.twist], off = T.side === 'R' ? 'L' : 'R', hug = N.raw.hug, H = hug ? {L: mul(abrazo(N.p, hug, 1), tall), R: mul(abrazo(N.p, hug, -1), tall)} : {[T.side]: mul(N.p, tall), [off]: mul(N.q, tall)}, w = [1, .16, .35, .8];
       const falta = d => { const e = base[0] + d[0], y = base[3] + d[3], yaw = N.turn, z = (base[2] + d[2] - e * .15) * tall, h0 = [(N.side || 0) * tall + sin(yaw) * z, hipY - (base[1] + d[1]) * tall, cos(yaw) * z], q0 = qm(ax([0, 1, 0], yaw), euler(e * .70, y * .25, 0)), q1 = qm(q0, euler(e * .18, y * .40, 0)), q2 = qm(q1, euler(e * .12, y * .35, 0)), out = []; lejos = [0, 0, 0];
-        for (const s of ['L', 'R']) { let p = h0, q = q0; for (const i of rama[s]) { p = add(p, rot(q, home[i])); q = i === id.Spine ? q1 : i === id.Chest ? q2 : q; } const v = sub(H[s], p), n = len(v), A = (L[s].upper + L[s].fore) * .97 + L[s].palm * .75; const far = max(0, n - A); out.push(far / tall); if (far > 0) lejos = add(lejos, mul(v, -.6 * far / n)); } return out; }; let lejos = [0, 0, 0];
-      for (let i = 0; i < 4; i++) D[i] *= exp(-dt * 3);
+        for (const s of ['L', 'R']) { if (s === off && N.qw < .5) { out.push(0); continue; } let p = h0, q = q0; for (const i of rama[s]) { p = add(p, rot(q, home[i])); q = i === id.Spine ? q1 : i === id.Chest ? q2 : q; } const v = sub(H[s], p), n = len(v), A = (L[s].upper + L[s].fore) * .97 + L[s].palm * .75; const far = max(0, n - A); out.push(far / tall); if (far > 0) lejos = add(lejos, mul(v, -.6 * far / n)); } return out; }; let lejos = [0, 0, 0];
+      const antes = [...D], paso = [5, .9, .9, 4]; for (let i = 0; i < 4; i++) D[i] *= exp(-dt * 3);
       for (let n = 0; n < 2; n++) {
         const f = falta(D); if (f[0] + f[1] < .003) break; const J = [0, 1, 2, 3].map(i => { const d = [...D], h = .01; d[i] += h; const g = falta(d); return [(g[0] - f[0]) / h, (g[1] - f[1]) / h]; });
         // Mínimos cuadrados amortiguados: el menor cambio de postura que acerca las dos manos a la vez.
         let a = 1e-3, b = 0, c = 1e-3; for (let i = 0; i < 4; i++) { const x = J[i][0] * w[i], y = J[i][1] * w[i]; a += x * x; b += x * y; c += y * y; } const det = a * c - b * b || 1, x = -(c * f[0] - b * f[1]) / det, y = -(a * f[1] - b * f[0]) / det;
         for (let i = 0; i < 4; i++) D[i] = max(low[i] - base[i], min(top[i] - base[i], D[i] + max(-.25, min(.25, w[i] * w[i] * (J[i][0] * x + J[i][1] * y)))));
       }
+      for (let i = 0; i < 4; i++) D[i] = antes[i] + max(-paso[i] * dt, min(paso[i] * dt, D[i] - antes[i])); // el cuerpo nunca brinca para llegar
       // Lo que ni así se alcanza lo cede la herramienta: se acerca unos centímetros al cuerpo.
       falta(D); T.cede = mix(T.cede || [0, 0, 0], mul(lejos, 1 / tall), min(1, dt * 12)); T.now = {...N, p: add(N.p, T.cede), q: add(N.q, T.cede)};
       aplica(); function aplica() { T.lean = N.lean + D[0]; T.dip = N.dip + D[1]; T.adv = (N.advance || 0) + D[2]; T.twist = N.twist + D[3]; }
@@ -669,7 +693,7 @@
       if (raw.hang) {
         // Péndulo amortiguado: se atrasa al arrancar, se adelanta al frenar y se asienta solo.
         const H = T.sway = T.sway || {a: 0, v: 0, z: p[2], s: me.speed, u: 0}, u = (p[2] - H.z) * height / max(dt, .004), push = max(-9, min(9, (u - H.u + me.speed - H.s) / max(dt, .004))), h = min(dt, .033); H.z = p[2]; H.u = u; H.s = me.speed;
-        H.v += (-30 * H.a - 3.2 * H.v + push * 1.1) * h; H.a = max(-.45, min(.45, H.a + H.v * h)); more.d = nrm([raw.d[0], raw.d[1], H.a]); more.e = nrm([0, -H.a, 1]);
+        H.v += (-30 * H.a - 3.2 * H.v + push * 1.1) * h; H.a = max(-.45, min(.45, H.a + H.v * h)); more.d = nrm([raw.d[0], raw.d[1], H.a]); if (raw.palo !== 'x') more.e = nrm([0, -H.a, 1]); more.pd = raw.palo === 'x' ? nrm(cross(more.d, raw.e)) : 0;
       }
       return more;
     }
@@ -682,15 +706,18 @@
     const key_ = k => k !== 'saca' && k !== 'pesca';
     // De la postura a las dos manos.
     function hafted(T) {
-      const N = T.now, raw = N.raw, at = v => mul(v, tall), show = T.name || !O.TOOLS[T.name] ? ease(0, .55, T.k) : 0, main = T.side, off = main === 'R' ? 'L' : 'R', out = {}, wrap = (s, p, d, more = {}) => { const m = L[s].m, h = hold_(null, at(p), d, [m, 0, .4], s); return {...h, w: show, curl: 1, pole: raised(s, at(p), [m * .85, -.75, -.45]), ...more}; }; let p = N.p; if (T.k < 1 && T.name) { const m = L[main].m; p = mix([m * .17, .50, .02], p, ease(.3, 1, T.k)); } N.at = p;
-      if (raw.hug) { for (const s of ['L', 'R']) { const m = L[s].m; out[s] = {at: at([p[0] + m * raw.hug, p[1] - .02, p[2] - .01]), point: nrm([-m * .15, -.15, 1]), palm: [-m, 0, 0], w: show, curl: .12, pole: nrm([m, -.8, -.5])}; } return out; }
+      const N = T.now, raw = N.raw, at = v => mul(v, tall), show = T.name || !O.TOOLS[T.name] ? ease(0, .55, T.k) : 0, main = T.side, off = main === 'R' ? 'L' : 'R', out = {}, wrap = (s, p, d, more = {}) => {
+        // El codo también gira la mano: si el antebrazo tendría que torcerse mucho, el codo sube o baja lo que haga falta, como lo haría cualquiera.
+        const m = L[s].m, P = at(p), sh = X[id['UpperArm' + s]], go = nrm(sub(P, sh)), W = st.codo = st.codo || {L: 0, R: 0}, pole = rot(ax(go, W[s]), raw['codo' + s] ? nrm(raw['codo' + s]) : raised(s, P, [m * .85, -.75, -.45])), h = hold_(raw.cruz && s === off ? {side: s} : null, P, d, [m, 0, .4], s, s, pole);
+        const full = h.roll + W[s], lim = raw['codo' + s] ? .3 : .75, want = max(-lim, min(lim, full - max(-.45, min(.45, full)))); W[s] += max(-dt * 3, min(dt * 3, (want - W[s]) * min(1, dt * 10))); return {...h, w: show, curl: 1, pole, ...more}; }; let p = N.p; if (T.k < 1 && T.name) { const m = L[main].m; p = mix([m * .17, .50, .02], p, ease(.3, 1, T.k)); } N.at = p;
+      if (raw.hug) { for (const s of ['L', 'R']) { const m = L[s].m; out[s] = {at: at(abrazo(p, raw.hug, m)), point: nrm([-m * .15, -.15, 1]), palm: [-m, 0, 0], w: show, curl: .12, pole: nrm([m, -.8, -.5])}; } return out; }
       if (raw.tray) { const m = L[main].m; out[main] = {at: at([p[0], p[1] - .010, p[2]]), point: nrm([-m * .45, .05, 1]), palm: [0, 1, 0], w: show, curl: .06, pole: nrm([m * .55, -1, -.25])}; return out; }
-      const flat = raw.rest || raw.over; out[main] = wrap(main, raw.r ? add(p, mul(N.d, raw.r / (T.name === 'rodillo' ? height : 1.7))) : p, N.d); if (N.qw > .01) out[off] = wrap(off, N.q, N.qd, {w: show * N.qw}); if (N.p2) out[off] = wrap(off, N.p2, N.d2);
+      const flat = raw.rest || raw.over; out[main] = wrap(main, raw.r ? add(p, mul(N.d, raw.r / (T.name === 'rodillo' ? height : 1.7))) : p, N.pd); if (N.qw > .01) out[off] = wrap(off, N.q, N.qd, {w: show * N.qw}); if (N.p2) out[off] = wrap(off, N.p2, N.d2);
       if (flat) for (const s of ['L', 'R']) if (out[s]) { const m = L[s].m; out[s].point = nrm([-m * .12, raw.over ? -.35 : -.12, 1]); out[s].palm = [0, -1, 0]; out[s].curl = raw.over ? .85 : s === main ? .35 : .12; if (raw.rest) out[s].at = add(out[s].at, [0, .012 * tall, 0]); } if (raw.open) { out[off].curl = lerp(1, .05, raw.open); out[off].palm = nrm(mix(out[off].palm, [0, -1, .2], raw.open)); } return out;
     }
     // Se asienta donde de verdad quedó el puño, para que nunca flote junto a la mano.
     function lodge(T, g) {
-      const N = T.now, s = T.side, D = O.TOOLS[T.name], hug = N.raw.hug, miss = hug ? [0, 0, 0] : sub(X[id['Hand' + s]], sub(g.at, mul(rot(Q[id['Hand' + s]], L[s].point), L[s].palm * .55 * 1.6))), p = add(mul(N.at, tall), miss), spin = ax([0, 1, 0], st.yaw), q = qm(spin, frame([0, 1, 0], [0, 0, 1], N.d, nrm(add(N.e, [1e-4, 0, 0])))), k = ['martillo','tenazas','rodillo','trapo'].includes(T.name) ? 1 : height / 1.7, w = add(toWorld(p), mul(rot(q, [0, 1, 0]), -N.s * k)), far = v => add(w, mul(rot(q, v), k)); const A = me.toolAt = me.toolAt || {}; Object.assign(A, {name: T.name, p: w, q, k, show: N.raw.hide ? 0 : ease(.32, .62, T.k), tip: far(D.tip), raw: N.raw, u: T.u, works: T.key in O.MOVES ? T.key : null, two: null});
+      const N = T.now, s = T.side, D = O.TOOLS[T.name], hug = N.raw.hug, miss = hug ? [0, 0, 0] : sub(X[id['Hand' + s]], sub(g.at, mul(rot(Q[id['Hand' + s]], L[s].point), L[s].palm * .55 * 1.6))), p = add(mul(N.at, tall), miss), spin = ax([0, 1, 0], st.yaw), q = qm(spin, frame([0, 1, 0], [0, 0, 1], N.d, nrm(add(N.e, [1e-4, 0, 0])))), k = ['martillo','tenazas','rodillo','trapo'].includes(T.name) ? 1 : height / 1.7, w = add(toWorld(p), rot(q, [0, -N.s * k, -N.asa * k])), far = v => add(w, mul(rot(q, v), k)); const A = me.toolAt = me.toolAt || {}; Object.assign(A, {name: T.name, p: w, q, k, show: N.raw.hide ? 0 : ease(.32, .62, T.k), tip: far(D.tip), raw: N.raw, u: T.u, works: T.key in O.MOVES ? T.key : null, two: null});
       if (N.p2 && T.k > .5) { const q2 = qm(spin, frame([0, 1, 0], [0, 0, 1], N.d2, N.e2)); A.two = {name: O.MOVES[T.key]?.tool2, p: toWorld(mul(N.p2, tall)), q: q2}; } if (T.struck) { me.struck = {fx: T.struck, at: T.key === 'forja' ? far([0,.24,.096]) : A.tip}; T.struck = null; } me.pours = T.pours ? {fx: T.pours, at: A.tip} : null;
     }
     /* El arma: guardada, saliendo, en la mano o colgando mientras la otra mano trabaja. Da su sitio en el cuerpo y, si hace falta, adónde va la mano.
@@ -707,7 +734,7 @@
       let rolled = 0; const point = a => add(mul(base, cos(a)), mul(side, sin(a))), cost = (a, k) => { const q = point(a), [, f, n] = reach(sh, sub(p, mul(q, l.palm * .88)), l.upper, l.fore, pole), bend = Math.acos(max(-1, min(1, dot(f, q)))), t = rot(arc(q, f), mul(d, k)), roll = rolled = atan2(dot(cross(cross(n, f), t), f), dot(cross(n, f), t)); return (bend / .8) ** 2 + (roll / 1.1) ** 2 + (fresh ? 0 : min(1.3, (a / .9) ** 2)) + (k < 0 ? .5 : 0); };
       let k = fresh ? 1 : W.k, best = 0, low = 1e9; const look = (list, k_) => { for (const a of list) { const c = cost(a, k_); if (c < low) { low = c; best = a; k = k_; } } };
       if (fresh) { look(ROUND, 1); if (!S) { low -= .01; look(ROUND, -1); } } else { look(NEAR.slice(0, 1), W.k); if (low > .35) look(NEAR, W.k); if (low > 2) { look(ROUND, W.k); if (!S && !me.bash) { low -= 1.3; look(ROUND, -W.k); } } }
-      const top = dt * 8, a = fresh ? best : max(-top, min(top, best * min(1, dt * 14))), turn = fresh ? 0 : toward(k === W.k ? W.turn : W.turn + (cost(0, W.k), rolled > 0 ? PI : -PI), 0, dt * 9), o = st.grip[key] = {t: st.t, d, point: nrm(point(a)), k, turn}; return {at: p, pole, point: o.point, palm: rot(ax(o.point, turn), nrm(mul(cross(o.point, d), m * k)))};
+      const top = dt * 8, a = fresh ? best : max(-top, min(top, best * min(1, dt * 14))), turn = fresh ? 0 : toward(k === W.k ? W.turn : W.turn + (cost(0, W.k), rolled > 0 ? PI : -PI), 0, dt * 9), o = st.grip[key] = {t: st.t, d, point: nrm(point(a)), k, turn}; return {at: p, pole, roll: (cost(a, k), rolled), point: o.point, palm: rot(ax(o.point, turn), nrm(mul(cross(o.point, d), m * k)))};
     }
     const other = S => S.side === 'L' ? 'R' : 'L', armOf = s => L[s].upper + L[s].fore, turnBy = r => { const a = len(r); return a > 1e-6 ? ax(r, a) : [0, 0, 0, 1]; }, whereIs = n => ({p: X[id[n]], q: Q[id[n]]});
     /* El arma no se mete en el cuerpo ni en el suelo: se busca su punto más hundido y se gira desde la mano (o se corre) hasta librarlo.
@@ -838,7 +865,9 @@
       for (const side of ['L', 'R']) st.foot[side] = {y: 0, n: UP};
       st.bend = {};
     }
-    b.rig.pose = pose; return {set, resume, state: st, where: n => toWorld(X[id[n]] || [0, 0, 0]), detach() { b.rig.pose = b.rig.gear = null; }};
+    // Al final de cada postura, el antebrazo reparte a lo largo el giro con que quedó la mano.
+    const giro = torsion(b), tuerce = () => { if (giro) for (const s of ['L', 'R']) { const h = q(id['Hand' + s]), t = 2 * atan2(dot(h, L[s].f), h[3]); giro.turn(s, ((t + PI) % (2 * PI) + 2 * PI) % (2 * PI) - PI); } };
+    b.rig.pose = () => { pose(); tuerce(); }; return {set, resume, state: st, where: n => toWorld(X[id[n]] || [0, 0, 0]), detach() { b.rig.pose = b.rig.gear = null; }};
   }
   /* Cuánto ocupa de verdad este cuerpo, con su ropa: de frente (hombros) y de lado (pecho y espalda, o el ancho de la cabeza, que va volteada).
    * Se quitan los extremos, para que un mechón o la punta de una capa no cuenten como complexión. */
@@ -852,7 +881,7 @@
    * y se mandan al final de la malla: así se deja de dibujar sin rehacer nada. */
   function shieldOff(b) {
     const done = b.meshes.map(m => { const g = m.geometry, G = g.attributes, I = g.index; if (!I || !G.skinIndex) return null; const P = G.position, n = P.count, up = Int32Array.from({length: n}, (_, i) => i), root_ = i => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; }, at = new Map(), slot = b.rig.slot, J = b.rig.home.map(() => [0, 0, 0]);
-      b.rig.home.forEach((h, i) => { const p = b.rig.parent[i]; J[i] = p < 0 ? [...h] : add(J[p], h); }); const bone = i => { let j = 0; for (let q = 1; q < 4; q++) if (G.skinWeight.array[i * 4 + q] > G.skinWeight.array[i * 4 + j]) j = q; return G.skinIndex.array[i * 4 + j]; };
+      b.rig.home.forEach((h, i) => { const p = b.rig.parent[i]; J[i] = p < 0 ? [...h] : add(J[p], h); }); const bone = i => { let j = 0; for (let q = 1; q < 4; q++) if (G.skinWeight.array[i * 4 + q] > G.skinWeight.array[i * 4 + j]) j = q; const o = G.skinIndex.array[i * 4 + j]; return b.giro ? b.giro.base(o) : o; };
       for (let i = 0; i < n; i++) { const k = [P.getX(i), P.getY(i), P.getZ(i)].map(v => Math.round(v * 2e3)).join(); if (at.has(k)) up[root_(i)] = root_(at.get(k)); else at.set(k, i); } const a = Array.from(I.array); for (let i = 0; i < a.length; i += 3) { up[root_(a[i])] = root_(a[i + 1]); up[root_(a[i + 1])] = root_(a[i + 2]); }
       const far = new Map(), pure = new Map(), tall = b.height / b.rig.scale; for (let i = 0; i < n; i++) { const r = root_(i), o = bone(i), s = o === slot.ForearmL ? 'L' : o === slot.ForearmR ? 'R' : null; if (!s) { pure.set(r, false); continue; } const A = J[slot['Forearm' + s]], B = J[slot['Hand' + s]], v = sub([P.getX(i), P.getY(i), P.getZ(i)], A), d = sub(B, A), t = max(0, min(1, dot(v, d) / dot(d, d))); far.set(r, max(far.get(r) || 0, len(sub(v, mul(d, t))))); }
       const off = r => pure.get(r) !== false && (far.get(r) || 0) > .055 * tall, stay = [], last = []; for (let i = 0; i < a.length; i += 3) (off(root_(a[i])) ? last : stay).push(a[i], a[i + 1], a[i + 2]); if (!last.length) return null; I.array.set([...stay, ...last]); I.needsUpdate = true; return {g, n: stay.length, all: a.length}; }).filter(Boolean);
