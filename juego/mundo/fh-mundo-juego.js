@@ -91,6 +91,7 @@
         ['FHMundoHexLugares', 'fh-mundo-hex-lugares.js'],
         ['FHMundoEncuentros', 'fh-mundo-encuentros.js'],
         ['FHMundoCuevas', 'fh-mundo-cuevas.js'],
+        ['FHMundoPobladoSitio', 'fh-mundo-poblado-sitio.js'],
         ['FHMundoHexMiniatura', 'fh-mundo-hex-miniatura.js']
       ]) {
         if (!root[name]) await loadWorldScript(file);
@@ -166,7 +167,7 @@
         if(used||getLiveHandle()!==handle||signal?.aborted||!result.checkCurrent())throw Error('local_entry_expired');
         const player=getPlayer?.();if(!player?.bodyData||!player.who)throw Error('local_player_unavailable');used=true;
         // El río sigue en su visor de prueba; lo seco se abre como cualquier otro lugar del juego.
-        if(!result.waterPilot&&!hexViewer())return openHexScene({result,map:handle.session.map,towns,clock:handle.session.clock(),coveredPanel,signal,onExit});
+        if(!hexViewer()&&(!result.waterPilot||hexPlace(result,handle.session.map.world?.nodes??handle.session.map.nodes,towns,true)))return openHexScene({result,map:handle.session.map,towns,clock:handle.session.clock(),coveredPanel,signal,onExit});
         return root.FHMundoHexLocalPlay.mount({result,authorize:q=>q===result&&getLiveHandle()===handle&&!signal?.aborted,bodyData:player.bodyData,who:player.who,swimFt:player.swimFt,yaw:player.yaw,air:player.air,container,coveredPanel,signal,onExit});
       }};
     };
@@ -214,10 +215,15 @@
       .then(r => r.ok ? r.json() : null).then(v => v?.sites || null).catch(() => { townRequest = null; return null; });
   }
   // Una casilla con villa, pueblo, ciudad, puerto o fortaleza no recibe otro sitio; las demás, con posta o sin ella, deciden el suyo por semilla.
-  function hexPlace(result, nodes, towns) {
+  // soloSitio: dice nada más si ahí hay un poblado, sin armar lo demás.
+  function hexPlace(result, nodes, towns, soloSitio = false) {
     const hex = root.FHMundoHex, metric = root.FHMundoHexLugares.metric, cell = hex.metricToAxial(result.spawn[0], result.spawn[2]);
     const urban = Object.values(towns || {}).some(t => t.cells.some(c => c[0] === cell.q && c[1] === cell.r));
     const official = urban || nodes?.some(n => { if (n.type === 'posta' || !Number.isFinite(n.x) || !Number.isFinite(n.y)) return false; const c = hex.metricToAxial(...metric(n)); return c.q === cell.q && c.r === cell.r; });
+    // Villas, pueblos, puertos y ciudades: el sitio que traza el motor de poblados. Lo arma openHexScene.
+    const sitio = root.FHMundoPobladoSitio?.busca(nodes, towns, cell, n => hex.metricToAxial(...metric(n)));
+    if (soloSitio) return !!sitio;
+    if (sitio) { const air = root.FHMundoHexEscena.climate(result.localFact); return {id:'poblado-' + sitio.id, name:sitio.name, lugar:null, sitio, zone:air.zone, climateLocal:{climate:null, elevation:result.localFact.elevationM, temperatureC:air.temperatureC}}; }
     return official ? {...root.FHMundoHexEscena.place(result), lugar:null} : root.FHMundoHexLugares.place(result, {seed:'eirden', cell});
   }
 
@@ -250,7 +256,7 @@
     const cancel = () => close('cancelled');
     /* Cambia el HEX por su cueva, o al revés, con quien juega tal como va. Solo queda un mapa vivo:
        el otro se vuelve a armar por su semilla, para no cargar dos en la memoria del teléfono. */
-    async function swap(next, context, message) {
+    async function swap(next, context, message, mira = null) {
       if (moving || closed || !shown || worldTransition) return;
       const last = {scene, canvas, hud}, shade = el('div', '', message), turn = new AbortController(), snapshot = scene.routeSnapshot(); note_(scene);
       const view = canvas.cloneNode(false), face = hud.cloneNode(false);
@@ -262,15 +268,16 @@
       try {
         await new Promise(resolve => root.requestAnimationFrame(() => root.setTimeout(resolve, 30))); // que se vea el aviso antes de armar
         if (done) return;
-        fresh = start({map:next(), who:snapshot.hero, hexContext:{snapshot, back:() => close('return'), ...context}, restoreWorld:false, controller:turn, preparing:true});
+        const siguiente = await next(); if (done) return;
+        fresh = start({map:siguiente, who:snapshot.hero, hexContext:{snapshot, back:() => close('return'), ...context}, restoreWorld:false, controller:turn, preparing:true});
         const late = new Promise(resolve => turn.signal.addEventListener('abort', () => resolve(false), {once:true}));
-        if (!await Promise.race([fresh.sceneReady, late]) || !fresh.me) throw new Error('No se pudo abrir ese mapa.');
+        if (!await Promise.race([fresh.sceneReady.then(v => v && fresh.poblado ? fresh.poblado.listo : v), late]) || !fresh.me) throw new Error('No se pudo abrir ese mapa.');
         if (done) return;
         done = true; moving = null; scene = fresh; canvas = view; hud = face; controller = turn;
         try { last.scene.stop(false); } catch (error) { console.warn('[Lumen HEX] cambio', error); }
         last.canvas.remove(); last.hud.remove(); shade.remove();
         canvas.style.visibility = hud.style.visibility = ''; root.FHMundo = scene; worldTransition = false;
-        scene.suspendAtlasScene(false); scene.view.size(); scene.view.cam.pitch = .3;
+        scene.suspendAtlasScene(false); scene.view.size(); scene.view.cam.pitch = .3; if (mira) Object.assign(scene.view.cam, mira);
       } catch (error) {
         if (done) return;
         console.error('[Lumen HEX]', error); moving?.(); root.FHMundo = last.scene; last.scene.suspendAtlasScene(false); 
@@ -286,6 +293,8 @@
       if (dirty) { const keys = Object.keys(deeds); for (const k of keys.slice(0, max(0, keys.length - 400))) delete deeds[k]; try { root.localStorage.setItem(DEEDS, JSON.stringify(deeds)); } catch {} }
     }
     const gate = () => map.lugar?.cueva;
+    /* Un poblado se traza aparte y tarda un poco la primera vez. Todas sus casillas son un solo lugar que se carga por vista: de un distrito al otro se camina, sin volver al tablero. */
+    const poblado = async sitio => { const d = await root.FHMundoPobladoSitio.abre(sitio, sitio.i, modulesUrl), {zone, climateLocal} = map; return {...d.lugar, lugar:null, sitio, zone, climateLocal, piezas:d.piezas}; };
     const outdoors = () => ({enter: gate() ? inside : null}), inside = () => swap(() => root.FHMundoCuevas.place({seed:gate().seed, id:map.id + '-cueva', zone:map.zone, climateLocal:map.climateLocal, level:root.FHMundoDuelo.levelOf(scene.hero || {}), done:deeds[gate().seed] || []}), {leave:outside}, 'Entrando a la cueva…');
     const outside = () => swap(() => ({...map, spawn:gate().out, yaw:gate().yaw}), outdoors(), 'Saliendo de la cueva…');
     const api = {close, get ownsEscape() { return shown; }};
@@ -299,10 +308,10 @@
       const snapshot = old.routeSnapshot(); map = hexPlace(result, atlasMap.world?.nodes ?? atlasMap.nodes, towns);
       snapshot.sky = H.sky(snapshot.sky, clock, result.localFact); began = JSON.parse(JSON.stringify(snapshot));
       stage.prepend(canvas, hud);
+      const timer = root.setTimeout(() => close('timeout'), 45000), abrir = () => {
       scene = start({map, who:snapshot.hero, hexContext:{snapshot, back:() => close('return'), ...outdoors()}, restoreWorld:false, controller, preparing:true});
       const late = new Promise(resolve => controller.signal.addEventListener('abort', () => resolve(false), {once:true}));
-      const timer = root.setTimeout(() => close('timeout'), 45000);
-      Promise.race([scene.sceneReady, late]).then(loaded => {
+      Promise.race([scene.sceneReady.then(v => v && scene.poblado ? scene.poblado.listo : v), late]).then(loaded => {
         root.clearTimeout(timer);
         if (closed) return;
         worldTransition = false; // el permiso de un solo uso comprueba que nadie más esté cambiando de lugar
@@ -316,7 +325,8 @@
           root.FHMundoHexLugares.discover(root.localStorage, map.lugar);
           scene.view.cam.pitch = .16; // mirando al frente, para ver a dónde lleva el sendero
         }
-      }).catch(error => { root.clearTimeout(timer); console.error('[Lumen HEX]', error); close('native_error'); });
+      }).catch(error => { root.clearTimeout(timer); console.error('[Lumen HEX]', error); close('native_error'); }); };
+      if (map.sitio) { wait.textContent = `Trazando las calles de ${map.sitio.name}…`; poblado(map.sitio).then(m => { if (closed) return; map = m; abrir(); }).catch(error => { root.clearTimeout(timer); console.error('[Lumen poblado]', error); close('native_error'); }); } else abrir();
     } catch (error) { close('native_error'); throw error; }
     return Object.freeze(Object.defineProperties({}, Object.getOwnPropertyDescriptors(api)));
   }
@@ -3010,6 +3020,9 @@
         return;
       }
       if (hexContext.enter && near2(map.lugar.cueva.at, 1.1)) return hexContext.enter();
+      if (map.poblado) { // la orilla de un poblado es la de sus casillas; el terreno sigue un poco más para que se vea
+        const fuera = !root.FHMundoPobladoSitio.barrio(map.poblado, me.pos[0], me.pos[2]); if (fuera && !atEdge) say(`Aquí termina ${map.name}. Toca Mapa para seguir tu viaje.`, 'ya', {short:'Orilla de ' + map.name}); atEdge = fuera; return;
+      }
       const near = max(abs(me.pos[0]), abs(me.pos[2])) > place.bound - 2;
       if (near && !atEdge) say('Aquí termina lo que puedes explorar a pie. Toca Mapa para seguir tu viaje.', 'ya', {short: 'Orilla del HEX'});
       atEdge = near;
@@ -3122,6 +3135,7 @@
       servicio.step(dt); posadas?.step(dt); vajilla.step(dt, me.pos);
       aside(dt); together(dt, now); if (maker) for (const p of [...people, ...allies.values()]) if (p.b) p.b.group.visible = p.shade.visible = false; weather(dt); feel(dt); burn(dt); if (mochila?.paint(dt)) return; const npc = !maker && !alcoba?.trying && trato.interlocutor;
       const dialogue = npc ? {id:npc.id, hero:N.eye({w:me}), npc:N.eye(npc)} : null;
+      poblado?.paso(dt, me.pos[0], me.pos[2], [sin(view.cam.yaw + PI), cos(view.cam.yaw + PI)]);
       view.frame({now, dt, me, dialogue, playerFixedCamera: !maker && !riding.current && !view.flat && !(mesa?.dirige && !mesa.solo) && !alcoba?.trying && !combate.on, height: body.height, air: map.cave ? buried(sky.view) : sky.view, lamps: lamps(), warm: sky.view.snow > .005 ? fires().filter(q => q.melt).map(q => [q.p[0], q.p[2], Calor.reach(q, sky.view.snow), q.p[1]]) : [], dark: sight_().darkvision, passive: wits(hero).passive, int: wits(hero).int, blurred: rules.blurred, fog: rules.range});
       announceLocation(now);
       if (tick % 2) return;
@@ -3144,7 +3158,11 @@
         const can = !riding.current&&(press.peek || me.speed < .3 && me.canPeek(c.yaw + PI)); peekBtn.hidden = !can; hud.classList.toggle('peek', can); peekBtn.setAttribute('aria-pressed', String(press.peek)); low.disabled = me.mode !== 'ground' && me.mode !== 'swim'; if (me.mode === 'swim') I.face(doc, low, me.diving ? 'flota' : 'hunde', me.diving ? 'A flote' : 'Sumergirse', 'C', me.diving ? 'A flote' : 'Hundirse'); else if (me.lying) I.face(doc, low, 'agacha', 'Quedar agachado', 'C', 'Agachar'); else I.face(doc, low, 'agacha', 'Agacharse. Mantén para echarte pecho a tierra', 'C', press.crouch ? 'De pie' : 'Agachar'); opened(); hud.classList.toggle('hondo', view.camera.position.y < place.space.water(view.camera.position.x, view.camera.position.z));
       }
     }
-    root.addEventListener('resize', () => view.size(), {signal}); view.size(); const sceneReady = wear(hero, false); root.requestAnimationFrame(frame); if (view.flat) say('Este navegador no tiene gráficos 3D: se ve una versión sencilla.', 'ya', {short: 'Vista sencilla'});
+    root.addEventListener('resize', () => view.size(), {signal}); view.size();
+    // Un poblado levanta sus casas según dónde estás y a dónde miras; lo que queda atrás o lejos se suelta.
+    const poblado = map.piezas ? root.FHMundoPobladoSitio.vida({place, view, piezas:map.piezas, pide:root.FHMundoPobladoSitio.pideA(map.poblado.sitio, modulesUrl, view.flat)}) : null;
+    if (poblado) { const nombra = place.namedLocation; place.namedLocation = (p, antes) => nombra(p, antes) || root.FHMundoPobladoSitio.barrio(map.poblado, p[0], p[2]); let armado = false; poblado.listo.then(() => armado = true); signal?.addEventListener('abort', () => poblado.cerrar(), {once:true}); const sigue = () => { if (armado || !alive) return; for (let k = 0; k < 4; k++) poblado.paso(.25, ...(me ? [me.pos[0], me.pos[2]] : map.spawn)); root.setTimeout(sigue, 12); }; sigue(); }
+    const sceneReady = wear(hero, false); root.requestAnimationFrame(frame); if (view.flat) say('Este navegador no tiene gráficos 3D: se ve una versión sencilla.', 'ya', {short: 'Vista sencilla'});
     // Cofres de la cueva: se abren con la acción de siempre y lo de adentro pasa a la bolsa.
     const emptied = new Set();
     function cofre() { return map.cave && me?.mode === 'ground' && !combate?.on ? map.cave.chests.find(c => !emptied.has(c.id) && abs(me.pos[1] - c.y) < 1 && hypot(me.pos[0] - c.x, me.pos[2] - c.z) < 1.5) || null : null; }
@@ -3163,7 +3181,7 @@
         pack:mochila?.pack.save(), gear:alcoba.gear?.save(), wear:alcoba.ropa(hero),
         sky:{...sky.save(),clock:{...sky.game.clock},sueno:sueno.save(),quiet,lantern:mine.on}}));
     }
-    const api = {marcha, granja, rebano, get caravanArrived(){return convoy && red.escortActive(hero.name)?.status==='destino';},routeSnapshot,pozos, arado, doblez, place, view, sobre, map, market, hogar, tienda, mochila, trade, folk, faena, alcoba, get labor() { return labor; }, servicio, vajilla, get posadas() { return posadas; }, caveLog, bringBack, cofre, get hero() { return hero; }, get me() { return me; }, get body() { return body; }, get limbs() { return limbs; }, people, press, keys, get live() { return alive; }, get mounted(){return !!riding.current;},disallowRide, sky, trato, sueno, rest, wake, here, light, lamps, almanac, get rules() { return rules; }, get glow() { return glow; }, noise, aforo, talk, swap, throwSpell, hitOut, pull, panel, wear, combate, estado, life, keep, download, upload, bienes, vecinos, get ley() { return ley; }, red, party, allies, travelWorld, worldSession, routeContext, hexContext, openAtlas, sceneReady, suspendAtlasScene(value) {
+    const api = {poblado, marcha, granja, rebano, get caravanArrived(){return convoy && red.escortActive(hero.name)?.status==='destino';},routeSnapshot,pozos, arado, doblez, place, view, sobre, map, market, hogar, tienda, mochila, trade, folk, faena, alcoba, get labor() { return labor; }, servicio, vajilla, get posadas() { return posadas; }, caveLog, bringBack, cofre, get hero() { return hero; }, get me() { return me; }, get body() { return body; }, get limbs() { return limbs; }, people, press, keys, get live() { return alive; }, get mounted(){return !!riding.current;},disallowRide, sky, trato, sueno, rest, wake, here, light, lamps, almanac, get rules() { return rules; }, get glow() { return glow; }, noise, aforo, talk, swap, throwSpell, hitOut, pull, panel, wear, combate, estado, life, keep, download, upload, bienes, vecinos, get ley() { return ley; }, red, party, allies, travelWorld, worldSession, routeContext, hexContext, openAtlas, sceneReady, suspendAtlasScene(value) {
       pausedForAtlas = hexLocalLocked || value;
       if (value) { keys.clear(); touch.x = touch.z = 0; }
       else if (!committed && !hexLocalLocked) { committed = true; if (!aparte) { write(hero); party?.wear(shown_()); } }

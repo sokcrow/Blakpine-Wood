@@ -136,7 +136,7 @@
   }
 
   /* Terreno: ondulación suave más rasgos (colina, hoyo, zanja, camino, llano). Se muestrea fino, pero nada se mueve por casillas. */
-  function terrain({size = 96, seed = 1, wave = .5, marks = [], step = .75, exteriorRelief, regionalRelief} = {}, {authorizeWater} = {}) {
+  function terrain({size = 96, seed = 1, wave = .5, marks = [], step = .75, exteriorRelief, regionalRelief, malla = null} = {}, {authorizeWater} = {}) {
     const materialRoads = new Set();
     for (const m of marks) {
       if (!('materialOnly' in m)) continue;
@@ -335,6 +335,8 @@
       }
       return [y, path, rock, gravel];
     };
+    /* Un terreno ya calculado aparte (un distrito de poblado): se toma tal cual. {Y, tone}: n × n. */
+    if (malla) { if (malla.Y?.length !== n * n || malla.tone?.length !== n * n) throw new RangeError('La malla no es del tamaño del terreno'); Y.set(malla.Y); tone.set(malla.tone); } else
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
       const [y, p, r, gravel] = raw(i * step - half, j * step - half);
       Y[j * n + i] = y;
@@ -349,6 +351,7 @@
       nativeFlood.set(mark,connected);
     }
     function polygonWet(mark,x,z){
+      if(mark.inunda===true)return inWater(mark,x,z)&&ground(x,z).y<mark.level; // el agua llena lo que quede más bajo que su nivel
       const mask=nativeFlood.get(mark);if(!mask)return inWater(mark,x,z);
       if(abs(x)>half||abs(z)>half||!(ground(x,z).y<mark.level))return false;
       const u=clamp((x+half)/step,0,n-1),v=clamp((z+half)/step,0,n-1),i=min(floor(u),n-2),j=min(floor(v),n-2),k=j*n+i;
@@ -1265,7 +1268,20 @@
       if(adaptiveProfiles.length!==opted.length||adaptiveProfiles.some(p=>!admitted("verify",p.item,p.request,native))||!rawY.every((v,i)=>v===land.Y[i])||!rawTone.every((v,i)=>v===land.tone[i]))throw new RangeError("raw threshold authority or terrain changed");
       native.adaptiveThresholdProfiles=adaptiveAPI.verify(native,adaptiveProfiles);
     }
+    /* Poner y quitar piezas en un lugar que ya se está jugando, para poblados que se cargan por vista (fh-mundo-poblado-lugar).
+       pieza: lo que da prepara() ya sin adornos sueltos; lo que se dibuja viene horneado en cada grupo (malla). Una casa quitada deja su hueco: los índices no se mueven. */
+    const FUERA = {center: [1e7, 1e7], half: [.01, .01], yaw: 0, y: -1e4, high: 1, floors: 1, vuelo: 0, ridge: -1e4, rooms: [], seats: [], stores: [], slots: [], leaves: [], part: {shell: [], roof: [], floor: [], inside: []}};
+    native.levanta = pieza => {
+      const rec = {id: pieza.id, casa: null, grupos: [], puertas: [], luces: [], asientos: [], tiendas: [], huecos: [], lumbres: [], duros: [], hueco: -1}, dueña = pieza.de ? houses.find(h => h.lote === pieza.de) || null : null, h = pieza.casa || null;
+      if (h) { h.lote = pieza.id; h.id = h.id || pieza.id; const P = h.rooms || []; h.roomAt = (gx, gz, gy) => { if (!P.length) return null; const [a, b] = F.turned(gx - h.center[0], gz - h.center[1], -h.yaw), f = floor((gy - h.y + .4) / h.high); return P.find(r => r.floor === f && a > r.rect[0] && a < r.rect[1] && b > r.rect[2] && b < r.rect[3]) || null; }; const k = houses.indexOf(FUERA); rec.hueco = k < 0 ? houses.length : k; houses[rec.hueco] = h; rec.casa = h; space.add(h.colliders || []); for (const v of h.leaves) { const d = Object.assign(G.create(space, v), {house: h, room: v.room || null}); space.doors.push(d); rec.puertas.push(d); } }
+      const casa = h || dueña; for (const g of pieza.grupos) { space.add(g.list); rec.duros.push(...g.list); rec.grupos.push({...g, house: casa}); if (h) h.part[g.part] = g.list; }
+      for (const l of pieza.luces || []) { const q = {p: l.p, tone: l.tone || [1, .62, .27], on: !!l.on, bright: l.bright || 15 * .3048, dim: l.dim || 45 * .3048, house: l.adentro ? casa : null, ...(l.fire && {fire: true}), ...(l.short && {short: l.short})}; if (q.house) q.room = houses.indexOf(q.house); lamps.push(q); rec.luces.push(q); }
+      for (const s of pieza.asientos || []) { s.house = casa; seats.push(s); rec.asientos.push(s); } for (const s of pieza.stores || []) { stores.push(s); rec.tiendas.push(s); } for (const s of pieza.slots || []) { s.house = casa; slots.push(s); rec.huecos.push(s); } for (const q of pieza.hearths || []) { if (q.r) q.house = casa; hearths.push(q); rec.lumbres.push(q); } if (h && pieza.nombre) buildingNames.set(h, {title: pieza.nombre}); return rec;
+    };
+    native.tumba = rec => { const saca = (l, q) => { const i = l.indexOf(q); if (i >= 0) l.splice(i, 1); }; space.drop(rec.duros); if (rec.casa) { space.drop(rec.casa.colliders || []); houses[rec.hueco] = FUERA; } for (const d of rec.puertas) { space.drop([d.piece]); saca(space.doors, d); } for (const q of rec.luces) saca(lamps, q); for (const s of rec.asientos) saca(seats, s); for (const s of rec.tiendas) saca(stores, s); for (const s of rec.huecos) saca(slots, s); for (const s of rec.lumbres) saca(hearths, s); buildingNames.delete(rec.casa); };
     return native;
   }
-  return {terrain, certifyDryDisk, certifySlopeDisk, riverProfile, riverDraftProfile, sampleHydrologyRegion, sampleSectorWindow, createMetricRoutePhysics, house, wall, things, place, noise};
+  /* La casa completa con sus faroles, lista para mandarse desde otro hilo: lo duro para pisar y chocar, y todo lo que se dibuja aparte. */
+  function prepara(item) { const h = house(item), luces = []; h.id = item.id || null; hangLamps(h, item, (p, more) => { const {house: de, ...o} = more || {}; luces.push({p, adentro: !!de, ...o}); }); return {h, luces}; }
+  return {prepara, terrain, certifyDryDisk, certifySlopeDisk, riverProfile, riverDraftProfile, sampleHydrologyRegion, sampleSectorWindow, createMetricRoutePhysics, house, wall, things, place, noise};
 });
