@@ -13,10 +13,10 @@
 
     // ---- la lista
     function close() { if (asking) { drawer.hidden = true; asking = false; } }
-    function panel(title, words, buttons) {
+    function panel(title, words, buttons, safe = false) {
       h.still(); const head = el('header'), x = el('button', '', '✕'), row = el('div', 'm-row'); x.type = 'button'; x.setAttribute('aria-label', 'Cerrar'); x.onclick = close; head.append(el('h2', '', title), x);
       for (const [text, f, {ok = true, small = '', main = false, icon = null, tone = ''} = {}] of buttons) { const b = el('button', main ? 'main' : ''); b.type = 'button'; b.disabled = !ok; if (icon) b.append(I.icon(doc, icon)); b.append(el('span', '', text)); if (small) b.append(el('small', '', small)); if (tone) b.style.setProperty('--tono', tone); b.onclick = () => { close(); f(); }; row.append(b); }
-      drawer.className = 'm-panel talk m-conjuros'; drawer.setAttribute('aria-label', title); drawer.replaceChildren(head, ...(words ? [el('p', 'm-words', words)] : []), row); drawer.hidden = false; asking = true; (row.querySelector('button:not(:disabled)') || x).focus({preventScroll: true});
+      drawer.className = 'm-panel talk m-conjuros'; drawer.setAttribute('aria-label', title); drawer.replaceChildren(head, ...(words ? [el('p', 'm-words', words)] : []), row); drawer.hidden = false; asking = true; (safe ? row.lastElementChild : row.querySelector('button:not(:disabled)') || x).focus({preventScroll: true});
     }
     const button = s => [s.name || look(s).name, () => choose(s.id), {ok: can(s), small: `${cost(s)}. ${s.use}`, icon: h.icon(look(s)), tone: h.tone(look(s))}];
     function open() { if (asking && !drawer.hidden) return close(); stop(); const list = spells(); if (!list.length) return say('No sabes ningún conjuro.', 'ya'); panel('Conjuros', '', list.map(button)); }
@@ -69,8 +69,10 @@
       if (!s.harm) return run(s, t);
       const w = me(), people = h.people().map(p => ({pos: p.w.pos, who: p})), area = G.reached(s.id, w.pos, at, people), hit = [...new Set([...(t.kind === 'persona' ? [t.p] : []), ...area])];
       if (!hit.length) return run(s, t, hit);
-      const names = hit.map(h.label); panel(look(s).name, `Vas a atacar a ${names.length > 1 ? names.slice(0, -1).join(', ') + ' y ' + names.at(-1) : names[0]}. Quien lo vea lo va a tomar así.`, [['Atacar', () => run(s, t, hit), {main: true}], ['Mejor no', () => {}]]);
+      sure(look(s).name, hit, () => run(s, t, hit));
     }
+    // Antes de lastimar a alguien se pregunta, y «no» es lo que queda bajo el dedo: un toque de más no empieza una pelea.
+    function sure(title, hit, go) { const names = hit.map(h.label); panel(title, `Vas a atacar a ${names.length > 1 ? names.slice(0, -1).join(', ') + ' y ' + names.at(-1) : names[0]}. Empieza una pelea.`, [['Atacar', go, {main: true}], ['Mejor no', () => {}]], true); }
     function run(s, t, hit = []) {
       const e = look(s), w = me(); if (!w || w.mode !== 'ground') return say('Así no puedes conjurar.', 'ya');
       if (!h.ready(() => run(s, t, hit))) return;
@@ -99,7 +101,7 @@
     }
     function follow(l) { if (l.follow) { const w = me(), s = h.body().height; l.p = [w.pos[0] + cos(w.yaw) * .34, w.pos[1] + s * .93, w.pos[2] - sin(w.yaw) * .34]; } l.mesh?.position.set(...l.p); }
     function step(dt) { for (const d of swinging) { d.tick(dt); if (!d.spin) swinging.delete(d); } if (aiming && (h.fighting() || me()?.mode !== 'ground')) stop(); for (let i = lights.length - 1; i >= 0; i--) if (h.minute() >= lights[i].until) { drop(i); say('Tu luz se apaga.'); } else follow(lights[i]); }
-    return {open, choose, tap, step, stop, close, button, spells, confirm: () => aiming ? (aim(front(aiming)), true) : false, get aiming() { return aiming?.id || null; }, get lamps() { return lights; }, dispose() { while (lights.length) drop(0); bar.remove(); }};
+    return {open, choose, tap, step, stop, close, sure, button, spells, get asking() { return asking && !drawer.hidden; }, confirm: () => aiming ? (aim(front(aiming)), true) : false, get aiming() { return aiming?.id || null; }, get lamps() { return lights; }, dispose() { while (lights.length) drop(0); bar.remove(); }};
   }
   root.FHMundoLanzar = Object.freeze({create});
 })(typeof window !== 'undefined' ? window : globalThis);
