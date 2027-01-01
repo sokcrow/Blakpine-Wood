@@ -145,5 +145,11 @@
   }
 
   const kindOf = v => ({table: 'mesa', banco_taller: 'mesa', baul: 'baul', soporte: 'soporte'})[v] || null;
-  return {LUGARES, ORDEN, PIEZAS, PUNTOS, RANGO, base, chest, wearing, called, snow, pieces, join, suit, cover, beneath, PARTS, TYPES, ARMOR, WHERE, MODES, create, outfit, CLOTHES, SHIRTS, PANTS, clothes, garments, armored, own, kindOf};
+  /* A medio vestir: solo se ven las piezas de on ('casco', 'pecho', …). Debajo queda su ropa, siempre. */
+  function partes(spec, on, {arms = true, up = true} = {}, wear = garments(clothes(null, spec.name))) {
+    const o = {arms, up}, all = ['casco', 'pecho', 'piernas', 'guantes', 'botas']; if (all.every(s => on.includes(s))) return outfit(spec, {level: 'todo', ...o}, wear);
+    const chest = on.includes('pecho'), full = outfit(spec, {level: 'todo', ...o}, wear), less = outfit(spec, {level: chest ? 'media' : 'nada', ...o}, wear), s = structuredClone(less), A = s.armor = {...less.armor}; const keep = k => { if (full.armor?.[k] !== undefined) A[k] = full.armor[k]; };
+    if (on.includes('casco')) keep('helmet'); if (on.includes('guantes')) keep('arms'); if (on.includes('piernas')) { keep('legs'); keep('hips'); } if (on.includes('botas') && full.shoes) s.shoes = {...full.shoes}; if (chest) keep('shoulders'); return s;
+  }
+  return {partes, LUGARES, ORDEN, PIEZAS, PUNTOS, RANGO, base, chest, wearing, called, snow, pieces, join, suit, cover, beneath, PARTS, TYPES, ARMOR, WHERE, MODES, create, outfit, CLOTHES, SHIRTS, PANTS, clothes, garments, armored, own, kindOf};
 });

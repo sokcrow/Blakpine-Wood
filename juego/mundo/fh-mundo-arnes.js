@@ -39,6 +39,8 @@
   // Lo de la armadura de alguien tal como está, para guardarlo.
   const look = h => ({armorId: h.armorId || 'none', piezas: E.join(E.pieces(h.armorId, h.piezas), at(h, 'pecho')), plain: !!h.plain, suelto: !!h.suelto, nativa: h.nativa || h.armorId || 'none', torpe: !!h.torpe});
   // Todo fuera, y el juego completo de un pecho.
+  /* En qué orden se cambia: lo viejo sale de arriba a abajo y lo nuevo entra de abajo a arriba. Cada vuelta es [lugar, pieza o null]. */
+  const ORDER = ['piernas', 'botas', 'pecho', 'guantes', 'casco'], turns = (h, where, id = null) => { const l = where === 'todo' || where === 'conjunto' ? ORDER : [where], out = [...l].reverse().filter(s => at(h, s)).map(s => [s, null]); return where === 'todo' || !id ? out : [...out, ...l.map(s => [s, id])]; };
   const off = h => ({...change(h, 'pecho', null), piezas: '-,-,-,-'}), full = (h, id) => ({...change(h, 'pecho', id), piezas: E.join(E.pieces(id), id)});
   // Las piezas, como las quiere la ficha del cuerpo (fh-mundo-equipo la viste). null: nada que cambiarle a lo que salió.
   const tag = h => h.piezas === undefined && nude(type('pecho', h.armorId)) ? null : {pecho: at(h, 'pecho'), ...E.pieces(h.armorId, h.piezas), ...(h.sincasco && {sin: true})};
@@ -60,5 +62,5 @@
   const SHEET = Object.freeze({cols: 10, rows: Math.ceil(ALL.length / 10), cell: 160}), cell = p => { const i = p ? ALL.findIndex(q => q.slot === p.slot && q.id === E.base(p.id)) : -1; return i < 0 ? null : [i % SHEET.cols * SHEET.cell, floor(i / SHEET.cols) * SHEET.cell, SHEET.cell]; };
   // Lo que pesa lo puesto: el pecho y sus piezas.
   const weigh = h => SLOTS.reduce((n, s) => { const id = at(h, s); return n + (id ? row({slot: s, id})[3] : 0); }, 0) * (E.suit(h.armorId, h.piezas).fx.light ? .5 : 1);
-  return {IDS, SLOTS, NAMES, ALL, FINE, good, of, type, name, at, all, any, trained, drags, minutes, strip, ac, change, look, off, full, tag, crossed, born, same, clean, goods, things, rack, week, weigh, SHEET, cell};
+  return {IDS, SLOTS, NAMES, ALL, FINE, good, of, type, name, at, all, any, trained, drags, turns, minutes, strip, ac, change, look, off, full, tag, crossed, born, same, clean, goods, things, rack, week, weigh, SHEET, cell};
 });
