@@ -457,7 +457,7 @@
     let pace, duration, previewHit;
     let preparing = false, committing = false, stale = false;
     let closeRequested = false;
-    let actions, rail, localCurrentButton, localDmButton, localPick=null,localPlay=null;
+    let actions, rail, localCurrentButton, localDmButton, localPick=null,localPlay=null,metricButton,metricPick=null;
 
     function layoutPilot() {
       const width = panel.clientWidth;
@@ -591,6 +591,7 @@
       advance.disabled = failed || stale || preparing || committing || snapshot.progress?.status !== "moving";
       if(localCurrentButton)localCurrentButton.disabled=!canExploreCurrent();
       if(localDmButton)localDmButton.disabled=!canChoose()||!localPick;
+      if(metricButton)metricButton.disabled=!canChoose()||!metricPick;
     }
 
     function showProgress(receipt) {
@@ -617,6 +618,8 @@
       }
     }
 
+    function metricSelection(hit){if(!hit||!Number.isFinite(hit.x)||!Number.isFinite(hit.z)||!Number.isSafeInteger(hit.q)||!Number.isSafeInteger(hit.r))return null;const {q,r,x,z}=hit,c=area.getCell(q,r),a=hex.metricToAxial(x,z);if(!c.visible||!c.known||c.authorized===false||c.water||a.q!==q||a.r!==r||hex.hexDistance(area.center,{q,r})>1||(x===area.point.x&&z===area.point.z))return null;return Object.freeze({q,r,toNodeId:null,metricPoint:Object.freeze({x,z})});}
+    function choosePoint(){if(!canChoose()||!metricPick)return;selection=metricPick;previewHit=null;choices.hidden=true;choices.textContent="";const p=selection.metricPoint,d=Math.hypot(p.x-area.point.x,p.z-area.point.z);info.textContent="Punto exacto elegido · "+d.toFixed(2)+" m · confirma la ruta para viajar.";controls();}
     function choose(hit, description) {
       previewHit = description ? hit : null;
       selection = null;
@@ -660,10 +663,10 @@
         if(result?.ok&&result.previewOnly===false&&!inspection&&typeof result.open==='function'){
           localPlay=result.open({container:root,coveredPanel:panel,onExit:out=>{localPlay=null;preparing=false;if(!signal.aborted&&!failed){info.textContent=out.current?'Has vuelto al mapa. El viaje y el reloj siguen intactos.':'Exploración cerrada: sesión desactualizada.';controls();}}});
         }else if(result?.ok&&result.previewOnly===true) {
-          info.textContent="HEX local preparado · "+(result.areaM2/10000).toFixed(2)+" ha · "+result.owners+" sectores · "+result.active+" nativos activos · "+result.roadM.toFixed(1)+" m de rutas. Vista previa de terreno; no se ha entrado ni avanzado el reloj."+(result.categoricalTerrainOnly?" Relieve de prueba, vegetación no disponible.":"");
+          info.textContent="HEX local preparado · "+(result.areaM2/10000).toFixed(2)+" ha · "+result.owners+" sectores · "+result.active+" nativos activos · "+result.roadM.toFixed(1)+" m de rutas. Vista previa de terreno; no se ha entrado ni avanzado el reloj."+(result.categoricalTerrainOnly?" Relieve de prueba, vegetación no disponible.":"")+(result.waterPilot?" Río de prueba: niveles y profundidad estimados; puente no disponible.":"");
         }else{
           const reason=result?.reason,sourceReason=result?.sourceReason;
-          info.textContent=(reason==="settlement_partition_not_admitted"?"Asentamiento pendiente de integración.":sourceReason==="wet_raster_requires_water_terrain"||sourceReason==="river_requires_native_water_corridor"?"Este HEX requiere terreno acuático.":reason==="native_climate_unsupported"?"Bioma y clima aún no compatibles.":reason==="unsupported_local_source"?"Terreno regional no compatible en este HEX.":reason==="host_denied"?"Inspección no autorizada.":"HEX local no disponible.")+" No se ha movido al personaje.";
+          info.textContent=(reason==="settlement_partition_not_admitted"?"Asentamiento pendiente de integración.":sourceReason==="wet_raster_requires_water_terrain"||sourceReason==="river_requires_native_water_corridor"?"Este HEX requiere terreno acuático.":reason==="native_climate_unsupported"?"Bioma y clima aún no compatibles.":reason==="water_spawn_dry_only"?"No se puede entrar desde el agua; busca una orilla seca.":reason==="unsupported_local_source"||sourceReason==="categorical_terrain_host_denied"?"Terreno regional no compatible en este HEX.":reason==="host_denied"?"Inspección no autorizada.":"HEX local no disponible.")+" No se ha movido al personaje.";
         }
       }catch{if(!signal.aborted&&!failed)info.textContent="No se pudo preparar el HEX local. No se ha movido al personaje.";}
       finally{if(!localPlay){preparing=false;if(!signal.aborted&&!failed)controls();}}
@@ -685,7 +688,7 @@
           const route = await journeyHandle.prepare({ ...selection }, signal);
           if (signal.aborted || failed) return;
           checkCurrent();
-          if (!route?.id || (route.toNodeId ?? null) !== selection.toNodeId) throw new Error("Ruta incompatible");
+          if (!route?.id || (route.toNodeId ?? null) !== selection.toNodeId||selection.metricPoint&&(route.polyline?.at(-1)?.x!==selection.metricPoint.x||route.polyline?.at(-1)?.z!==selection.metricPoint.z)) throw new Error("Ruta incompatible");
           routeId = route.id;
         }
         preparing = false;
@@ -710,7 +713,7 @@
         updateHeader(area.away);
         if (closeRequested) return;
         selection = null;
-        previewHit = null;
+        previewHit = null;metricPick=null;
         choices.hidden = true;
         showProgress(receipt);
         info.textContent = begin ? "Ruta confirmada." : "Viaje actualizado.";
@@ -799,7 +802,7 @@
         const hit = view.pick(x * canvas.clientWidth / rect.width, y * canvas.clientHeight / rect.height);
         const description = preview(hex, area, hit, pilot ? moveAction() : null);
         info.textContent = description || hint;
-        if (pilot) {localPick=localPreviewDm&&hit&&Number.isFinite(hit.x)&&Number.isFinite(hit.z)?{x:hit.x,z:hit.z}:null;choose(hit, description);}
+        if (pilot) {localPick=localPreviewDm&&hit&&Number.isFinite(hit.x)&&Number.isFinite(hit.z)?{x:hit.x,z:hit.z}:null;metricPick=metricSelection(hit);choose(hit, description);if(metricPick&&!description)info.textContent="Punto dentro del HEX actual; puedes preparar un viaje local."; }
       } catch {
         fail();
       }
@@ -919,6 +922,7 @@
           updateEstimate();
           confirm.type = advance.type = "button";
           confirm.addEventListener("click", () => transact(true));
+          metricButton=append(actions,"button",back.style.cssText,"Viajar al punto elegido");metricButton.type="button";metricButton.addEventListener("click",choosePoint);
           advance.addEventListener("click", () => transact(false));
           if(typeof localPreview==="function"){
             localCurrentButton=append(actions,"button",back.style.cssText,"Explorar HEX actual (preparar)");localCurrentButton.type="button";localCurrentButton.addEventListener("click",()=>prepareLocalPreview(false));

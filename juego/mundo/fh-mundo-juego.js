@@ -106,6 +106,8 @@
         ['FHMundoHexLocalCalibration','fh-mundo-hex-local-calibration.js'],
         ['FHMundoAtlasLocalSource','fh-mundo-atlas-local-source.js'],
         ['FHMundoHexOwnerGridNative','fh-mundo-hex-owner-grid-native.js'],
+        ['FHMundoAtlasRiverPilot','fh-mundo-atlas-river-pilot.js'],
+        ['FHMundoAtlasRiverOwnerPilot','fh-mundo-atlas-river-owner-pilot.js'],
         ['FHMundoHexNativeOwnerWindow','fh-mundo-hex-native-owner-window.js'],
         ['FHMundoAtlasEcologyPolicy','fh-mundo-atlas-ecology-policy.js'],
         ['FHMundoAtlasSettlementPopulation','fh-mundo-atlas-settlement-population.js'],
@@ -151,12 +153,12 @@
       const result=inspection?await resolver.inspectAtMetric({point,signal}):await resolver.prepare({signal});
       if(!result.ok)return {ok:false,reason:result.reason,sourceReason:result.sourceReason??null};
       if(!result.checkCurrent()||getLiveHandle()!==handle||signal?.aborted)return {ok:false,reason:'stale_live_session'};
-      const summary={ok:true,inspection,owners:result.proof.ownerCount,areaM2:result.proof.areaM2,seams:result.proof.seams,roadM:result.proof.roadM,active:result.proof.activeNative.activeOwnerIds.length,terrainOnly:true,previewOnly:true,categoricalTerrainOnly:result.categoricalTerrainOnly===true};
+      const summary={ok:true,inspection,owners:result.proof.ownerCount,areaM2:result.proof.areaM2,seams:result.proof.seams,roadM:result.proof.roadM,active:result.proof.activeNative.activeOwnerIds.length,terrainOnly:true,previewOnly:true,categoricalTerrainOnly:result.categoricalTerrainOnly===true,waterPilot:result.waterPilot===true};
       if(inspection)return summary;
       let used=false;return {...summary,previewOnly:false,open({container,coveredPanel,onExit}){
         if(used||getLiveHandle()!==handle||signal?.aborted||!result.checkCurrent())throw Error('local_entry_expired');
         const player=getPlayer?.();if(!player?.bodyData||!player.who)throw Error('local_player_unavailable');used=true;
-        return root.FHMundoHexLocalPlay.mount({result,authorize:q=>q===result&&getLiveHandle()===handle&&!signal?.aborted,bodyData:player.bodyData,who:player.who,yaw:player.yaw,air:player.air,container,coveredPanel,signal,onExit});
+        return root.FHMundoHexLocalPlay.mount({result,authorize:q=>q===result&&getLiveHandle()===handle&&!signal?.aborted,bodyData:player.bodyData,who:player.who,swimFt:player.swimFt,yaw:player.yaw,air:player.air,container,coveredPanel,signal,onExit});
       }};
     };
   }
@@ -2619,7 +2621,7 @@
             hex: root.FHMundoHex, atlas: root.FHMundoAtlas3D,
             carga: root.FHMundoAtlasCarga, terrain: root.FHMundoAtlasTerreno,
             baseUrl: new URL('data/worlds/eirden/', modulesUrl),
-            localPreview:localHexPreviewHost(()=>current()?handle:null,manda,()=>({bodyData:body?.data,who:me?.who,yaw:me?.yaw,air:sky.view})),localPreviewDm:manda,
+            localPreview:localHexPreviewHost(()=>current()?handle:null,manda,()=>({bodyData:body?.data,who:me?.who,swimFt:gifted(hero).swim??0,yaw:me?.yaw,air:sky.view})),localPreviewDm:manda,
             onClose() {
               if (overlay !== opened) return;
               overlay = null;
@@ -2752,7 +2754,7 @@
             heroId, ...mini, map: session.map, session, journeyHandle:handle,
             root: stage, THREE, hex: root.FHMundoHex, atlas: root.FHMundoAtlas3D,
             carga: root.FHMundoAtlasCarga, terrain: root.FHMundoAtlasTerreno,
-            baseUrl, node, localPreview:localHexPreviewHost(()=>valid()&&restoredHexHandles.get(api)===handle?handle:null,manda,()=>({bodyData:body?.data,who:me?.who,yaw:me?.yaw,air:sky.view})),localPreviewDm:manda,onClose: cleanup
+            baseUrl, node, localPreview:localHexPreviewHost(()=>valid()&&restoredHexHandles.get(api)===handle?handle:null,manda,()=>({bodyData:body?.data,who:me?.who,swimFt:gifted(hero).swim??0,yaw:me?.yaw,air:sky.view})),localPreviewDm:manda,onClose: cleanup
           });
           if (!await overlay.ready || !valid()) close();
         } catch (error) {
