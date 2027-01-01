@@ -17,7 +17,8 @@ const SIZE = {'giant-spider': [[2.4, 3.05], [1.0, 1.35], [2.2, 3.05]], 'gelatino
   'giant-bat': [[2.8, 4.0], [.5, 1.9], [1.0, 2.0]], 'violet-fungus': [[1.6, 3.0], [1.4, 1.7], [1.6, 3.0]], 'otyugh': [[2.4, 4.4], [1.7, 2.3], [2.2, 3.6]],
   wolf: [[.4, .8], [1.0, 1.5], [1.6, 2.4]], 'giant-lizard': [[1.2, 2.2], [.6, 1.1], [2.8, 3.8]], 'giant-frog': [[1.0, 1.6], [.75, 1.2], [1.0, 1.7]], 'giant-wolf-spider': [[1.3, 1.9], [.5, .85], [1.2, 1.9]],
   'giant-fire-beetle': [[1.2, 1.6], [.6, 1.1], [1.2, 1.8]], 'giant-centipede': [[.7, 1.1], [.3, .7], [1.7, 2.4]], 'giant-crab': [[1.6, 2.4], [.8, 1.3], [1.3, 2.2]],
-  stirge: [[.8, 1.4], [.25, .7], [.6, 1.0]], 'swarm-of-rats': [[1.0, 1.9], [.18, .45], [1.0, 1.9]], 'swarm-of-bats': [[1.0, 1.9], [.5, 1.7], [1.0, 1.9]]};
+  stirge: [[.8, 1.4], [.25, .7], [.6, 1.0]], 'swarm-of-rats': [[1.0, 1.9], [.18, .45], [1.0, 1.9]], 'swarm-of-bats': [[1.0, 1.9], [.5, 1.7], [1.0, 1.9]],
+  'ochre-jelly': [[2.0, 3.0], [.8, 1.3], [2.0, 3.0]], 'black-pudding': [[2.1, 3.2], [1.1, 1.6], [2.1, 3.2]]};
 for (const kind of B.kinds()) {
   const R = report[kind] = {}; const make = () => B.create({kind, seed: 'prueba', flat: true});
   const rig = make(); let z = 0, x = 0;
@@ -40,7 +41,7 @@ for (const kind of B.kinds()) {
   else if (/^giant-(rat|lizard|frog)$|bear|wolf$/.test(kind)) a.ok(up(0) < .35, kind + ' no queda de costado');
   else if (kind === 'giant-centipede') a.ok(up(1) < -.6 && fallen.size[2] < stand.size[2] * .7, 'el ciempiés no se enrosca');
   else if (kind === 'swarm-of-rats') a.ok(rig.parts.who.filter((q, i) => up(q.body) < 0).length > rig.parts.who.length * .8, 'las ratas siguen de pie');
-  else if (/cube|ooze/.test(kind)) a.ok(fallen.hi[1] < stand.hi[1] * .45, kind + ' no se derrite: ' + fallen.hi[1]);
+  else if (/cube|ooze|jelly|pudding/.test(kind)) a.ok(fallen.hi[1] < stand.hi[1] * .45, kind + ' no se derrite: ' + fallen.hi[1]);
   else a.ok(fallen.hi[1] < stand.hi[1] * .85, kind + ' no cae: ' + fallen.hi[1] + ' de ' + stand.hi[1]);
   a.ok(fallen.lo[1] < .06, kind + ' caído flota ' + fallen.lo[1]);
   rig.play('levantar'); run(2, {}, floor('levantar')); a.ok(box(points(rig)).hi[1] > stand.hi[1] * .9, 'no se levanta');

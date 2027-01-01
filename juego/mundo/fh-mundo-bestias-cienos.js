@@ -38,6 +38,10 @@
     const key = name + fine; if (things.has(key)) return things.get(key);
     const M = B.builder(), n = fine ? 7 : 4, bone = '#e8dcc0', iron = '#8d97a3', gold = '#f0bc3c', wood = '#6b4226', L = (rings, hex, o) => M.loft(0, rings, n, hex, o);
     const femur = (a, b) => { L([[...a, .045, .045], [...b, .045, .045]], bone); for (const p of [a, b]) M.ball(0, p, [.08, .08, .08], n, fine ? 4 : 2, bone); };
+    if (name === 'ojo') { M.ball(0, [0, 0, 0], [.105, .115, .095], fine ? 10 : 7, fine ? 6 : 4, '#fff6d8'); M.ball(0, [0, .005, .085], [.035, .062, .02], 5, 2, '#1c1008'); }
+    if (name === 'nucleo') { M.ball(0, [0, 0, 0], [.11, .075, .11], 7, 3, '#c0561a'); M.ball(0, [.02, .05, .02], [.05, .04, .05], 5, 2, '#ffb43c'); }
+    if (name === 'ascua') { M.ball(0, [0, 0, 0], [.125, .095, .08], fine ? 10 : 7, 4, '#ff4fd2'); M.ball(0, [0, -.005, .07], [.028, .062, .022], 5, 2, '#fff0ff'); }
+    if (name === 'burbuja') { M.ball(0, [0, 0, 0], [.13, .11, .13], 8, 4, '#3a2a52'); M.ball(0, [-.04, .07, .05], [.035, .03, .035], 4, 2, '#b892ea'); }
     if (name === 'calavera') { M.ball(0, [0, .04, 0], [.17, .17, .19], fine ? 10 : 6, fine ? 6 : 3, bone); L([[0, -.08, .05, .10, .07], [0, -.13, .12, .08, .05]], bone); for (const x of [-.065, .065]) M.ball(0, [x, .03, .165], [.048, .052, .035], n, fine ? 3 : 2, '#1d1712'); M.ball(0, [0, -.04, .185], [.02, .028, .02], 4, 2, '#1d1712'); }
     if (name === 'hueso') femur([-.25, -.08, 0], [.25, .08, 0]);
     if (name === 'costillas') { L([[0, -.28, -.08, .04, .04], [0, .28, -.08, .04, .04]], bone); for (let i = 0; i < (fine ? 4 : 3); i++) { const y = -.2 + i * .14; for (const m of [-1, 1]) L([[0, y, -.08, .028, .028], [m * .19, y + .02, -.03, .026, .026], [m * .21, y - .02, .12, .022, .022], [m * .07, y - .06, .19, .012, .012]], bone); } }
@@ -127,9 +131,13 @@
 
   /* Cieno gris: Mediano según el SRD 5.1. Quieto parece roca mojada; ataca con un seudópodo. Opaco, con restos de metal corroído. */
   const domes = new Map();
-  function dome(n, rings) {
-    const key = n + ':' + rings; if (domes.has(key)) return domes.get(key);
-    const P = [], K = [], I = [], C = [], rock = new THREE.Color('#7d8288'), dark = new THREE.Color('#4d535c'), wet = new THREE.Color('#c3ccd4'), c = new THREE.Color();
+  // Cada cieno: sus tres tonos, cuánto más grande es, qué tan alto se para y qué lleva encima.
+  const GRAY = {name: 'gris', rock: '#7d8288', dark: '#4d535c', wet: '#c3ccd4', grow: 1, tall: 1, rust: true};
+  const OCHRE = {name: 'ocre', rock: '#e0a21e', dark: '#9c5a10', wet: '#ffe27a', grow: 1.6, tall: 1.15, scraps: [['ojo', -.17, .36, .52, 0, -.2, 0], ['ojo', .19, .40, .50, 0, .2, 0], ['nucleo', -.34, .40, -.10, 0, 0, 0], ['nucleo', .30, .42, -.24, 0, 0, 0], ['nucleo', .02, .49, .02, 0, 0, 0], ['hueso', -.12, .42, -.42, .3, .8, .2]]};
+  const PUDDING = {name: 'negro', rock: '#1d1826', dark: '#0b090f', wet: '#7b4fb0', grow: 1.75, tall: 1.4, scraps: [['ascua', -.19, .37, .58, -.2, -.2, -.35], ['ascua', .19, .37, .58, -.2, .2, .35], ['ascua', .02, .50, .34, -.5, 0, 0], ['burbuja', -.36, .38, -.14, 0, 0, 0], ['burbuja', .28, .44, -.20, 0, 0, 0], ['burbuja', -.05, .48, -.20, 0, 0, 0], ['calavera', .20, .40, .10, -.3, .4, .3]]};
+  function dome(n, rings, D = GRAY) {
+    const key = D.name + n + ':' + rings; if (domes.has(key)) return domes.get(key);
+    const P = [], K = [], I = [], C = [], rock = new THREE.Color(D.rock), dark = new THREE.Color(D.dark), wet = new THREE.Color(D.wet), c = new THREE.Color();
     for (let j = 0; j <= rings; j++) for (let i = 0; i < n; i++) {
       const a = i / n * 2 * PI, u = j / rings, lobe = 1 + .14 * sin(a * 3 + 1) + .09 * sin(a * 5 + 2.6), rad = .78 * lobe * cos(u * PI / 2) ** .55, y = .50 * sin(u * PI / 2) * (1 + .22 * sin(a * 4 + u * 7) * (1 - u) * u * 2);
       P.push(cos(a) * rad, y, sin(a) * rad); K.push(1);
@@ -140,22 +148,23 @@
     const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(out.pos, 3)); geo.setIndex(new THREE.BufferAttribute(out.index, 1)); geo.computeVertexNormals(); out.normal = geo.attributes.normal.array; geo.dispose(); domes.set(key, out); return out;
   }
   const SCRAPS = [['yelmo', -.34, .36, -.18, .5, .2, -.7], ['espada', .30, .34, -.10, -1.2, .6, .4], ['hueso', -.05, .45, .10, .1, 1.1, .2], ['moneda', .18, .44, .22, -1.3, 0, 0]];
-  function ooze({flat, r, floorAt, size}) {
+  function ooze({flat, r, floorAt, size: asked}, D = GRAY) {
+    const size = asked * D.grow, SCRAPS_ = D.scraps || SCRAPS;
     const node = new THREE.Group(), group = new THREE.Group(); node.add(group); group.scale.setScalar(size);
     const skin = new THREE.MeshBasicMaterial({vertexColors: true, side: THREE.DoubleSide}), scrap = new THREE.MeshBasicMaterial({vertexColors: true});
-    const lods = [dome(28, 11), dome(14, 6)].map(m => {
+    const lods = [dome(28, 11, D), dome(14, 6, D)].map(m => {
       const pos = new THREE.BufferAttribute(new Float32Array(m.pos), 3); pos.setUsage(THREE.DynamicDrawUsage); const col = B.colors({...m, n: m.n}, flat);
       const geo = new THREE.BufferGeometry(); geo.setIndex(new THREE.BufferAttribute(m.index, 1)); geo.setAttribute('position', pos); geo.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(m.normal), 3)); geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(col), 3));
       const mesh = new THREE.Mesh(geo, skin); mesh.frustumCulled = false; group.add(mesh); return {m, geo, pos, col, mesh};
     });
-    const bits = SCRAPS.map(([name, x, y, z, rx, ry, rz]) => { const m = thing(name, false), g = new THREE.BufferGeometry(), col = B.colors(m, flat), rust = new THREE.Color(flat ? '#8a5a3c' : '#4a2a18'); for (let i = 0; i < col.length; i += 3) { col[i] = mix(col[i], rust.r, .6); col[i + 1] = mix(col[i + 1], rust.g, .6); col[i + 2] = mix(col[i + 2], rust.b, .6); } g.setIndex(new THREE.BufferAttribute(m.index, 1)); g.setAttribute('position', new THREE.BufferAttribute(m.pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(m.normal, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); const mesh = new THREE.Mesh(g, scrap); mesh.rotation.set(rx, ry, rz); mesh.scale.setScalar(.8); group.add(mesh); return {mesh, g, at: [x, y, z], rot: [rx, ry, rz], lie: name === 'espada' ? PI / 2 : name === 'hueso' ? -.31 : 0}; });
+    const bits = SCRAPS_.map(([name, x, y, z, rx, ry, rz]) => { const m = thing(name, false), g = new THREE.BufferGeometry(), col = B.colors(m, flat), rust = new THREE.Color(flat ? '#8a5a3c' : '#4a2a18'); for (let i = 0; i < col.length && D.rust; i += 3) { col[i] = mix(col[i], rust.r, .6); col[i + 1] = mix(col[i + 1], rust.g, .6); col[i + 2] = mix(col[i + 2], rust.b, .6); } g.setIndex(new THREE.BufferAttribute(m.index, 1)); g.setAttribute('position', new THREE.BufferAttribute(m.pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(m.normal, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); const mesh = new THREE.Mesh(g, scrap); mesh.rotation.set(rx, ry, rz); mesh.scale.setScalar(.8); group.add(mesh); return {mesh, g, at: [x, y, z], rot: [rx, ry, rz], lie: name === 'espada' ? PI / 2 : name === 'hueso' ? -.31 : 0}; });
     const K = {}, tmp = [0, 0, 0], v = new THREE.Vector3();
     let stride = r() * 6.28, moving = 0, wait = 0;
     function warp(x, y, z, o) {
       const t = K.t, h = clamp(y / .5), d = hypot(x, z) || 1e-6, a = atan2(z, x);
       let X = x, Y = y, Z = z;
       // respira despacio, como barro
-      const swell = 1 + .035 * sin(t * 1.4 + a * 3) * (1 - h); X *= swell; Z *= swell; Y *= 1 + .05 * sin(t * 1.1 + d * 5);
+      const swell = 1 + .035 * sin(t * 1.4 + a * 3) * (1 - h); X *= swell; Z *= swell; Y *= D.tall * (1 + .05 * sin(t * 1.1 + d * 5));
       // repta: el frente se estira y la cola lo alcanza
       const w = K.walk; Z += w * .16 * sin(K.stride + (z > 0 ? 0 : -1.6)) * abs(z); Y *= 1 + w * .10 * sin(K.stride * 2 - z * 3);
       // seudópodo: un brazo que se levanta del frente y cae hacia adelante
@@ -177,8 +186,8 @@
       for (const q of bits) { q.mesh.visible = !s.lod; warp(q.at[0], q.at[1], q.at[2], tmp); q.mesh.position.set(tmp[0], tmp[1] * (1 - K.melt), tmp[2]); const flatten = ease(0, .8, K.melt); q.mesh.rotation.set(q.rot[0] * (1 - flatten), q.rot[1], mix(q.rot[2], q.lie, flatten)); const p = q.g.attributes.position; if (s.acting || K.melt) { q.mesh.updateMatrix(); let low = 0; for (let i = 0; i < p.count; i++) low = min(low, v.fromBufferAttribute(p, i).applyQuaternion(q.mesh.quaternion).y * .8); q.mesh.position.y = max(q.mesh.position.y, -low); } }
     }
     const dispose = () => { for (const l of lods) l.geo.dispose(); for (const q of bits) q.g.dispose(); for (const m of [skin, scrap]) m.dispose(); };
-    const extra = SCRAPS.reduce((n, q) => n + thing(q[0], false).tris, 0);
-    return {node, group, lods, step, dispose, tris: [dome(28, 11).tris + extra, dome(14, 6).tris]};
+    const extra = SCRAPS_.reduce((n, q) => n + thing(q[0], false).tris, 0);
+    return {node, group, lods, step, dispose, tris: [dome(28, 11, D).tris + extra, dome(14, 6, D).tris]};
   }
   const OOZE_ACTS = {
     atacar: {T: 1.25, hit: .58, at: u => { const up = ease(.05, .40, u) * (1 - ease(.46, .60, u)), hit = ease(.44, .58, u) * (1 - ease(.70, 1, u)); return {rise: up, reach: hit, jolt: .15 * arc(u, .58, 1), joltT: u}; }},
@@ -186,6 +195,8 @@
     caer: {T: 2.2, hit: 0, stays: true, at: (u, t) => ({jolt: arc(u, 0, .4), joltT: t, melt: ease(.2, 1, u)})}
   };
   B.register('gray-ooze', {name: 'Cieno gris', height: .55, radius: .9, speed: .5, view: 5, actions: OOZE_ACTS, make: ooze});
+  B.register('ochre-jelly', {name: 'Gelatina ocre', height: 1.0, radius: 1.4, speed: .7, view: 7, actions: OOZE_ACTS, make: o => ooze(o, OCHRE)});
+  B.register('black-pudding', {name: 'Pudín negro', height: 1.3, radius: 1.5, speed: 1, view: 7.6, actions: OOZE_ACTS, make: o => ooze(o, PUDDING)});
 
   B.register('gelatinous-cube', {name: 'Cubo gelatinoso', height: SIDE, radius: 1.5, speed: .75, actions: ACTIONS, make: cube});
 });
