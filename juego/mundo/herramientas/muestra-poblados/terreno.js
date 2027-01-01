@@ -10,7 +10,7 @@
     const wide = size > 1 ? 11 : mouth ? 7 : 9.5, off = (hash(5, 5, s) - .5) * 60 + (size > 1 ? 130 : mouth ? 120 : 80) * (mouth ? hash(6, 6, s) < .5 ? 1 : -1 : flip ? 1 : -1), coast = size > 1 ? 490 : 130;
     const river = (x, z) => { const u = flip ? z : x, v = flip ? x : z, c = off + u * a * .4 + (noise(u / 260 + 50, .5, s + 3) - .5) * 190 + (noise(u / 90 + 9, .5, s + 4) - .5) * 34; return abs(v - c) * .93; };
     const shore = (x, z) => { const c = coast + (noise(x / 240 + 31, .5, s + 5) - .5) * 190 + (noise(x / 70 + 3, .5, s + 6) - .5) * 30 - 70 * (1 - ease(abs(x + (hash(8, 8, s) - .5) * 160) / 170)); return c - z; }; // positivo en tierra
-    function y(x, z) {
+    function crudo(x, z) {
       let v = 9 + fbm(x, z) * (kind === 'llano' ? .45 : 1); for (const [a, b, r, e] of hills) { const d = ((x - a) * (x - a) + (z - b) * (z - b)) / (r * r); if (d < 1) v += e * (1 - d) * (1 - d); }
       if (kind === 'rio') { const d = river(x, z), valley = ease((d - wide) / 130); v = 2.4 + (v - 2.4) * (.25 + .75 * valley); v = -2.6 + (v + 2.6) * ease((d - wide * .35) / (wide * 1.15)); }
       if (mouth) { const r = river(x, z), valley = ease((r - wide) / 130); v = 2.4 + (v - 2.4) * (.25 + .75 * valley); }
@@ -19,6 +19,9 @@
         if (mouth) { const r = river(x, z), near = ease(1 - (d + 20) / (size > 1 ? 330 : 190)), w = wide + near * near * (size > 1 ? 62 : 30), bed = -2.6 - 2.2 * near, bank = ease((r - w * .35) / (w * .65 + 10)); v = min(v, bed + (v - bed) * bank); } }
       return v;
     }
+    // El suelo es una malla de triángulos de 4 m: la misma que se dibuja, se pisa y sostiene las casas. Con dos suelos distintos, algo queda en el aire.
+    const M = 4, memo = new Map(), lat = (i, j) => { const k = i * 65536 + j; let v = memo.get(k); if (v === undefined) { if (memo.size > 400000) memo.clear(); memo.set(k, v = crudo(i * M, j * M)); } return v; };
+    const y = (x, z) => { const u = x / M, v = z / M, i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j; return a + b <= 1 ? lat(i, j) + (lat(i + 1, j) - lat(i, j)) * a + (lat(i, j + 1) - lat(i, j)) * b : lat(i + 1, j + 1) + (lat(i, j + 1) - lat(i + 1, j + 1)) * (1 - a) + (lat(i + 1, j) - lat(i + 1, j + 1)) * (1 - b); };
     // flow: hacia dónde corre el agua, para saber dónde se bebe y dónde se desagua.
     return {kind, seed, flow: () => flip ? [0, 1] : [1, 0], ground: (x, z) => ({y: y(x, z)}), water: (x, z) => y(x, z) < -.05 ? 0 : -Infinity, y};
   }
