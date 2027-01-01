@@ -16,7 +16,7 @@
 
   /* ---- constructor de mallas de pocos triángulos. Cada vértice trae color, cuánto contorno lleva y a qué hueso sigue. */
   // sobrio: los mismos colores con menos saturación y algo más oscuros, para que no se vea de caricatura.
-  function builder({sober = false} = {}) {
+  function builder({sober = false, facet = false} = {}) {
     const P = [], C = [], K = [], B = [], B2 = [], W2 = [], I = [];
     const color = new Map(), rgb = hex => { let c = color.get(hex); if (!c) { color.set(hex, c = new THREE.Color(hex)); if (sober) { const h = {}; c.getHSL(h); c.setHSL(h.h, h.s * .55, h.l * (h.l > .7 ? .82 : .9)); } } return c; };
     const vert = (p, hex, bone, ink) => { const c = rgb(hex); P.push(p[0], p[1], p[2]); C.push(c.r, c.g, c.b); K.push(ink); const two = Array.isArray(bone); B.push(two ? bone[0] : bone); B2.push(two ? bone[1] : 0); W2.push(two ? bone[2] : 0); return P.length / 3 - 1; };
@@ -36,8 +36,23 @@
     // Una bola con la forma que se pida (radios [x, y, z]).
     function ball(bone, at, r, sides, stacks, hex, opt) { const rings = []; for (let i = 0; i <= stacks; i++) { const a = -PI / 2 + PI * (.04 + .92 * i / stacks), k = cos(a); rings.push([at[0], at[1], at[2] + r[2] * sin(a), r[0] * k, r[1] * k]); } loft(bone, rings, sides, hex, opt); }
     function done() {
+      const g = build(P, C, K, B, B2, W2, I);
+      return facet ? split(g) : g;
+    }
+    function build(P, C, K, B, B2, W2, I) {
       const n = P.length / 3, g = {n, pos: new Float32Array(P), color: new Float32Array(C), ink: new Float32Array(K), bone: new Uint16Array(B), bone2: new Uint16Array(B2), w2: new Float32Array(W2), index: new Uint16Array(I), tris: I.length / 3};
       const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(g.pos, 3)); geo.setIndex(new THREE.BufferAttribute(g.index, 1)); geo.computeVertexNormals(); g.normal = geo.attributes.normal.array; geo.dispose(); return g;
+    }
+    /* Caras planas (facet): cada triángulo con sus propios vértices y un tono según hacia dónde mira, como en las láminas.
+     * El contorno sigue usando las normales suaves (inkn) para que no se abra en las aristas. */
+    function split(g) {
+      const p = [], c = [], k = [], b = [], b2 = [], w = [], inkn = [], index = [];
+      for (let i = 0; i < g.index.length; i += 3) {
+        const v = [g.index[i], g.index[i + 1], g.index[i + 2]], [a, q, r] = v.map(j => [g.pos[j * 3], g.pos[j * 3 + 1], g.pos[j * 3 + 2]]);
+        const ux = q[0] - a[0], uy = q[1] - a[1], uz = q[2] - a[2], vx = r[0] - a[0], vy = r[1] - a[1], vz = r[2] - a[2], ny = uz * vx - ux * vz, len = hypot(uy * vz - uz * vy, ny, ux * vy - uy * vx) || 1, h = sin(a[0] * 91.7 + q[1] * 57.3 + r[2] * 73.1) * 43758.5, tone = .93 + .09 * ny / len + .07 * (h - Math.floor(h) - .5);
+        for (const j of v) { index.push(p.length / 3); p.push(g.pos[j * 3], g.pos[j * 3 + 1], g.pos[j * 3 + 2]); c.push(g.color[v[0] * 3] * tone, g.color[v[0] * 3 + 1] * tone, g.color[v[0] * 3 + 2] * tone); k.push(g.ink[j]); b.push(g.bone[j]); b2.push(g.bone2[j]); w.push(g.w2[j]); inkn.push(g.normal[j * 3], g.normal[j * 3 + 1], g.normal[j * 3 + 2]); }
+      }
+      const out = build(p, c, k, b, b2, w, index); out.inkn = new Float32Array(inkn); return out;
     }
     return {loft, ball, vert, tri, done};
   }
@@ -60,7 +75,7 @@
     else {
       skin = new THREE.MeshBasicMaterial({vertexColors: true, skinning: true}); ink = new THREE.MeshBasicMaterial({skinning: true, side: THREE.BackSide}); shade = new THREE.MeshDepthMaterial({depthPacking: THREE.RGBADepthPacking, skinning: true});
       skin.onBeforeCompile = s => { s.vertexShader = 'varying vec3 fhNo;\n' + s.vertexShader.replace('#include <skinning_vertex>', '#include <skinning_vertex>\n' + SKIN); s.fragmentShader = 'varying vec3 fhNo;\n' + s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\nfloat fhL=dot(normalize(fhNo),vec3(.45,.80,.39));diffuseColor.rgb*=mix(vec3(.60,.52,.60),vec3(1.),smoothstep(-.02,.03,fhL))*(1.+.16*smoothstep(.80,.84,fhL));'); }; skin.customProgramCacheKey = () => 'bestias';
-      ink.onBeforeCompile = s => { s.vertexShader = 'attribute float _ink;\n' + s.vertexShader.replace('#include <begin_vertex>', 'vec3 transformed=position+normal*_ink*clamp(length((modelViewMatrix*(boneMatX*vec4(position,1.))).xyz)*.0018,.0035,.06);'); s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb*=vec3(.017,.010,.007);'); }; ink.customProgramCacheKey = () => 'bestias-tinta';
+      ink.onBeforeCompile = s => { s.vertexShader = 'attribute float _ink;\nattribute vec3 _inkn;\n' + s.vertexShader.replace('#include <begin_vertex>', 'vec3 transformed=position+_inkn*_ink*clamp(length((modelViewMatrix*(boneMatX*vec4(position,1.))).xyz)*.0018,.0035,.06);'); s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb*=vec3(.017,.010,.007);'); }; ink.customProgramCacheKey = () => 'bestias-tinta';
       mats.push(skin, ink, shade);
     }
     const lods = models.map(m => {
@@ -69,7 +84,7 @@
       if (flat) { soft = A(new Float32Array(m.pos), 3); soft.setUsage(THREE.DynamicDrawUsage); geo.setAttribute('position', soft); mesh = new THREE.Mesh(geo, skin); }
       else {
         const idx = new Uint16Array(m.n * 4), w = new Float32Array(m.n * 4); for (let i = 0; i < m.n; i++) { idx[i * 4] = m.bone[i]; w[i * 4] = 1 - m.w2[i]; idx[i * 4 + 1] = m.bone2[i]; w[i * 4 + 1] = m.w2[i]; }
-        geo.setAttribute('position', A(m.pos, 3)); geo.setAttribute('_ink', A(m.ink, 1)); geo.setAttribute('skinIndex', A(idx, 4)); geo.setAttribute('skinWeight', A(w, 4));
+        geo.setAttribute('position', A(m.pos, 3)); geo.setAttribute('_ink', A(m.ink, 1)); geo.setAttribute('_inkn', A(m.inkn || m.normal, 3)); geo.setAttribute('skinIndex', A(idx, 4)); geo.setAttribute('skinWeight', A(w, 4));
         const eye = new THREE.Matrix4(), bind = o => { o.bind(skeleton, eye); o.bindMode = 'detached'; o.bindMatrixInverse.identity(); o.frustumCulled = false; o.matrixAutoUpdate = false; return o; };
         mesh = bind(new THREE.SkinnedMesh(geo, skin)); mesh.customDepthMaterial = shade; mesh.castShadow = true; rim = bind(new THREE.SkinnedMesh(geo, ink));
       }

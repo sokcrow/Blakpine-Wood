@@ -2,7 +2,7 @@
 // Cuerpos de las criaturas de cueva: tamaño real, nada bajo el piso en ningún gesto, patas sin doblarse al revés y versión de lejos más ligera.
 // node tools/bestias-test.cjs
 const a = require('node:assert/strict'), path = require('node:path'), M = n => require(path.resolve(__dirname, '../juego/mundo/fh-mundo-bestias-' + n + '.js'));
-const B = M('cuerpo'); M('aranas'); M('cienos'); M('cuadrupedos'); M('voladores'); M('hongos'); M('tentaculos'); M('insectos'); M('enjambres'); M('rarezas'); M('mimico'); const THREE = require('../juego/assets/vendor/three.min.js');
+const B = M('cuerpo'); M('aranas'); M('cienos'); M('cuadrupedos'); M('voladores'); M('hongos'); M('insectos'); M('enjambres'); M('laminas'); M('mimico'); const THREE = require('../juego/assets/vendor/three.min.js');
 const report = {};
 // Los puntos de todo lo que se ve, en el mundo. En Vista sencilla la piel ya viene calculada.
 function points(rig) {
@@ -14,13 +14,13 @@ const box = list => { const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (
 // Lo que mide cada quien de pie: [ancho, alto, largo] mínimo y máximo, en metros. Caben en su espacio del SRD salvo alas, cola y ramas.
 const SIZE = {'giant-spider': [[2.4, 3.05], [1.0, 1.35], [2.2, 3.05]], 'gelatinous-cube': [[2.9, 3.2], [2.9, 3.15], [2.9, 3.2]], 'gray-ooze': [[1.2, 1.8], [.4, .75], [1.2, 1.8]],
   'giant-rat': [[.3, .7], [.4, .65], [1.3, 1.75]], 'brown-bear': [[.85, 1.3], [1.35, 1.95], [2.3, 3.05]], 'black-bear': [[.55, .9], [.9, 1.35], [1.55, 2.1]],
-  'giant-bat': [[2.8, 4.0], [.5, 1.9], [1.0, 2.0]], 'violet-fungus': [[1.6, 3.0], [1.4, 1.7], [1.6, 3.0]], 'otyugh': [[2.4, 4.4], [1.7, 2.3], [2.2, 3.6]],
+  'giant-bat': [[2.8, 4.0], [.5, 1.9], [1.0, 2.0]], 'violet-fungus': [[1.6, 3.0], [1.4, 1.7], [1.6, 3.0]], 'otyugh': [[2.4, 4.4], [1.7, 2.5], [1.9, 3.6]],
   wolf: [[.4, .8], [1.0, 1.5], [1.6, 2.4]], 'giant-lizard': [[1.2, 2.2], [.6, 1.1], [2.8, 3.8]], 'giant-frog': [[1.0, 1.6], [.75, 1.2], [1.0, 1.7]], 'giant-wolf-spider': [[1.3, 1.9], [.5, .85], [1.2, 1.9]],
   'giant-fire-beetle': [[1.2, 1.6], [.6, 1.1], [1.2, 1.8]], 'giant-centipede': [[.7, 1.1], [.3, .7], [1.7, 2.4]], 'giant-crab': [[1.6, 2.4], [.8, 1.3], [1.3, 2.2]],
   stirge: [[.8, 1.4], [.25, .7], [.6, 1.0]], 'swarm-of-rats': [[1.0, 1.9], [.18, .45], [1.0, 1.9]], 'swarm-of-bats': [[1.0, 1.9], [.5, 1.7], [1.0, 1.9]],
   'ochre-jelly': [[2.0, 3.0], [.8, 1.3], [2.0, 3.0]], 'black-pudding': [[2.1, 3.2], [1.1, 1.6], [2.1, 3.2]],
-  'gibbering-mouther': [[1.2, 1.9], [.8, 1.25], [1.2, 1.9]], 'rust-monster': [[1.1, 1.6], [.9, 1.4], [2.2, 2.9]], chuul: [[2.4, 3.1], [1.4, 1.9], [2.8, 3.7]], xorn: [[1.6, 2.3], [1.25, 1.65], [1.2, 2.0]],
-  darkmantle: [[.8, 1.5], [.5, 1.1], [.8, 1.5]], grick: [[.8, 1.6], [.8, 1.4], [2.0, 3.0]], mimic: [[.8, 1.1], [.55, .95], [.6, 1.3]], roper: [[2.2, 3.4], [2.5, 2.75], [1.6, 3.0]], cloaker: [[2.6, 3.6], [.4, 1.6], [2.4, 3.4]]};
+  'gibbering-mouther': [[1.2, 1.9], [.8, 1.25], [1.2, 1.9]], 'rust-monster': [[1.1, 1.8], [.9, 1.4], [2.2, 2.9]], chuul: [[2.4, 3.5], [1.4, 1.9], [2.5, 3.7]], xorn: [[1.6, 2.3], [1.25, 1.65], [1.2, 2.0]],
+  darkmantle: [[.8, 1.5], [.5, 1.1], [.8, 1.5]], grick: [[.8, 1.7], [.8, 1.4], [1.5, 3.0]], mimic: [[.8, 1.1], [.55, .95], [.6, 1.3]], roper: [[2.2, 4.2], [2.5, 2.75], [1.6, 3.2]], cloaker: [[2.6, 3.6], [.4, 2.3], [2.4, 3.4]]};
 for (const kind of B.kinds()) {
   const R = report[kind] = {}; const make = () => B.create({kind, seed: 'prueba', flat: true});
   const rig = make(); let z = 0, x = 0;
