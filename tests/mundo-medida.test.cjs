@@ -31,5 +31,5 @@ test('una pieza sin ajustar quita el bono del conjunto, no su CA, y la marca sob
   assert.ok(Object.keys(E.suit(full.armorId, E.mark(odd.piezas, [])).fx).length); assert.equal(E.mark(odd.piezas, []), full.piezas); assert.ok(odd.piezas.length <= 48);
   const plain = E.suit('plate', E.mark(Ar.full(h, 'plate').piezas, ['casco'])); assert.equal(plain.points, E.suit('plate', Ar.full(h, 'plate').piezas).points);
 });
-test('toda tienda puede encargar lo suyo y solo armadura', () => { for (const w of [true, false]) { const l = Ar.bespoke(w); assert.ok(l.length > 10); assert.ok(l.every(g => M.days(g) > 0)); } assert.ok(!Ar.bespoke(false).includes(Ar.good('pecho', 'plate'))); });
+test('toda tienda puede encargar lo suyo y solo armadura', () => { for (const w of Object.keys(Ar.TRADES)) { const l = Ar.bespoke(w); assert.ok(l.length >= 5); assert.ok(l.every(g => M.days(g) > 0)); } assert.ok(!Ar.bespoke('herrero').includes(Ar.good('pecho', 'plate'))); });
 test('si el reloj retrocede, el plazo no crece', () => { const a = M.create({store: box(), tag: 'v'}), w = wallet(100); a.order({shop: 't', goods: [Ar.good('pecho', 'leather')], cost: 100, now: 1e6, pay: w.pay}); const o = a.here('t', 0)[0]; assert.equal(a.left(o, 0), 3); assert.ok(a.collect(o.id, {now: 3 * 1440, pay: w.pay}).ok); });

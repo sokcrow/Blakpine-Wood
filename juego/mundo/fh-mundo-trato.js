@@ -123,8 +123,8 @@
       if (p.soul) { const l = charla.subjects(p, hero, {...turn, storm: sky.view.fall > .3, night: sky.view.night > .6, temp: sky.view.temp}).filter(o => !open.asked[o.id]), mine = l.filter(o => !o.id.startsWith('tema:')); for (const o of [...l.filter(o => o.id.startsWith('tema:')), ...mine.slice(-1)]) add(o.title, '', () => chat(p, o.id)); if (!read[p.id] && Object.keys(open.asked).length) add('Fijarte en cómo es', 'Perspicacia', () => gaze(p)); }
       if (rumor) { const own = rumor.options(p.id).slice(0, 3); if (!own.some(o => o.verb === 'rumors')) add('¿Qué se oye por ahí?', '', () => hearsay(p)); for (const o of own) add(veil(o.title), o.help, () => pick(p, o)); } add('Adiós', '', close); paint();
       function armorer() {
-        const A = root.FHMundoArnes, S = A && Object.values(market.shops).find(v => Object.keys(v.full || {}).some(g => A.of(g))), fort = 'En Beinn Odhar, en el almacén de la fortaleza';
-        return !S ? `«Aquí nadie. ${fort}, las venden y las hacen a la medida.»` : Object.hasOwn(S.full, A.good('pecho', 'plate')) ? `«Ve a ${S.name}. Lo que no tengan, se encarga a tu medida.»` : `«Ve a ${S.name}: cuero, pieles y anillas, y te la ajustan. La malla y las placas, ${fort.replace('En', 'en')}.»`;
+const at = k => Object.values(market.shops).find(v => v.craft === k), go = [[at('armero'), 'medias y pesadas'], [at('curtidor'), 'cuero'], [at('peletero'), 'pieles'], [at('sastre'), 'acolchadas']].filter(v => v[0]).map(([s, what]) => `${s.name}, ${what}`), own = at('herrero') ? 'Yo, anillas y cota de malla. ' : '';
+        return `«${own}${go.length ? 'También ' + go.join('; ') + '. ' : ''}${at('armero') ? 'Lo que no tengan, se encarga a tu medida.' : 'Armero no hay aquí: está en Beinn Odhar.'}»`;
       }
       function paint() {
         drawer.className = 'm-panel talk m-dialogue';
