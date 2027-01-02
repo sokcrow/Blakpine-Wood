@@ -517,3 +517,5 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b0907;color:#f3e7cf;
 .m-set{margin:5px 0}.m-set b{display:block;color:#d8b98a}.m-set.ya b{color:#8fd08a}.m-set small{font-size:.92em}
 .mostrador .m-load,.mostrador [data-hoja=cosas]{display:none!important}.m-hud .m-dos button{min-height:44px;padding:0 12px;font-size:17px}
 .m-lejos{opacity:.75;display:grid;gap:4px;align-content:start}.m-lejos small{color:var(--humo)}
+/* Apuntando en pelea, el letrero sube para no tapar dónde va a caer. */
+.m-apunta.alto{bottom:auto;top:calc(var(--st,0px) + 124px)}
