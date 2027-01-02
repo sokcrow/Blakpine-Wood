@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#1a140c">
 <title>Lumen · Campo de pruebas</title>
-<link rel="stylesheet" href="fh-mundo.css?v=20270102-envio">
+<link rel="stylesheet" href="fh-mundo.css?v=20270102-vuelo">
 </head>
 <body>
 <main id="mundo">
@@ -13,16 +13,17 @@
   <div class="m-hud"><div class="m-note" role="log" aria-live="polite"></div></div>
   <p class="m-wait">Preparando el campo…</p>
 </main>
+<script src="fh-mundo-arranque.js?v=1" data-espera="18"></script>
 <script src="../assets/vendor/three.min.js"></script>
 <script src="../assets/vendor/GLTFLoader.js"></script>
-<script src="../core/fh-soft-renderer.js?v=20261224-lumen109"></script>
+<script src="../core/fh-soft-renderer.js?v=20270102-casco"></script>
 <script>window.FHPersonajesURL=new URL('../personajes/fh-personajes.js?v=20261227-motor244b',document.baseURI).href;</script>
 <script src="../rules/dnd/fh-dnd-actors.js?v=dialogo-camara1"></script>
 <script src="fh-mundo-forma.js?v=20261224-lumen109"></script>
 <script src="fh-mundo-cabeza.js?v=dialogo-camara1"></script>
 <script src="fh-mundo-marco.js?v=cerrojo1"></script>
 <script src="fh-mundo-caballo-malla.js?v=20261224-guia"></script>
-<script src="fh-mundo-cosas.js?v=20270101-casas4"></script>
+<script src="fh-mundo-cosas.js?v=20270101-casas5"></script>
 <script src="fh-mundo-forja.js?v=20270101-manos"></script>
 <script src="fh-mundo-oficios.js?v=20270101-manos"></script>
 <script src="../rules/dnd/fh-dnd-supplements.js?v=20261224-lumen109"></script>
@@ -36,8 +37,9 @@
 <script src="../rules/dnd/fh-dnd-origin-culture.js?v=20261224-lumen109"></script>
 <script src="../rules/dnd/fh-dnd-races.js?v=20261224-lumen109"></script>
 <script src="../rules/dnd/fh-dnd-race-strings.js?v=20261224-lumen109"></script>
-<script src="fh-mundo-equipo.js?v=20270101-piezas2"></script>
-<script src="fh-mundo-razas.js?v=20270101-ficha"></script>
+<script src="fh-mundo-conjuntos.js?v=20270101-bonos2"></script>
+<script src="fh-mundo-equipo.js?v=20270102-casco"></script>
+<script src="fh-mundo-razas.js?v=20270102-vuelo"></script>
 <script src="../rules/dnd/fh-dnd-content-2014.js?v=20270101-ficha"></script>
 <script src="../rules/dnd/fh-dnd-extra-spell-data.js?v=20270101-ficha"></script>
 <script src="../rules/dnd/fh-dnd-spell-rules.js?v=20270101-ficha"></script>
@@ -59,14 +61,17 @@
 <script src="../rules/dnd/fh-dnd-level-strings.js?v=20270101-nivel"></script>
 <script src="fh-mundo-dados.js?v=20270101-hoja"></script>
 <script src="fh-mundo-ficha.js?v=20270101-nivel"></script>
-<script src="fh-mundo-creador.js?v=20270102-envio"></script>
+<script src="fh-mundo-creador.js?v=20270102-vuelo"></script>
 <script src="fh-mundo-sitio.js?v=20261224-lumen109"></script>
-<script src="fh-mundo-paso.js?v=kit13"></script>
-<script src="fh-mundo-gesto.js?v=20270101-tecnica"></script>
-<script src="fh-mundo-arnes.js?v=20270101-piezas2"></script>
-<script src="fh-mundo-ropero.js?v=20270101-piezas2"></script>
-<script src="fh-mundo-abrigo.js?v=20270101-piezas2"></script>
-<script src="fh-mundo-cuerpo.js?v=20270101-manos2"></script>
+<script src="fh-mundo-paso.js?v=20270102-union2"></script>
+<script src="fh-mundo-gesto.js?v=20270102-mapa1"></script>
+<script src="fh-mundo-vestir.js?v=20270101-vestir"></script>
+<script src="fh-mundo-arnes.js?v=20270102-casco"></script>
+<script src="fh-mundo-medida.js?v=20270101-medida"></script>
+<script src="fh-mundo-ropero.js?v=20270102-mapa1"></script>
+<script src="fh-mundo-abrigo.js?v=20270102-mapa1"></script>
+<script src="fh-mundo-trapo.js?v=20270102-trapo1"></script>
+<script src="fh-mundo-cuerpo.js?v=20270102-union2"></script>
 <script src="fh-mundo-bulto.js?v=20261224-lumen109"></script>
 <script src="fh-mundo-puerta.js?v=vida1"></script>
 <script src="fh-mundo-funda.js?v=20261227-linea3"></script>
@@ -88,10 +93,11 @@
 <script src="fh-mundo-sueno.js?v=20261224-lumen109"></script>
 <script src="fh-mundo-rumor.js?v=20261224-poblacion-area"></script>
 <script src="fh-mundo-economia.js?v=20261227-economia1"></script>
-<script src="fh-mundo-rutina.js?v=20270101-casas4"></script>
-<script src="fh-mundo-carga.js?v=20270101-piezas2"></script>
+<script src="fh-mundo-rutina.js?v=20270101-oficios"></script>
+<script src="fh-mundo-monedas.js?v=20270101-dinero"></script>
+<script src="fh-mundo-carga.js?v=20270101-mochila"></script>
 <script src="fh-mundo-hogar.js?v=20261224-lumen109"></script>
-<script src="fh-mundo-vida.js?v=20270101-granja3"></script>
+<script src="fh-mundo-vida.js?v=20270102-pelea3"></script>
 <script src="../assets/fh-weather-core.js?v=20261224-lumen109"></script>
 <script src="../assets/fh-weather-audio.js?v=20270101-casas4"></script>
 <script src="../assets/fh-natural-light.js?v=20261224-lumen109"></script>
@@ -99,66 +105,85 @@
 <script src="fh-mundo-cielo.js?v=20261224-lumen109"></script>
 <script src="fh-mundo-red.js?v=20261227-atlas2"></script>
 <script src="fh-mundo-transporte.js?v=20270101-galope"></script>
-<script src="fh-mundo-montura.js?v=20270101-galope"></script>
+<script src="fh-mundo-montura.js?v=20270101-bonos2"></script>
 <script src="fh-mundo-clima.js?v=20261227-calor"></script>
 <script src="fh-mundo-agua.js?v=20261224-lumen109"></script>
 <script src="fh-mundo-calor.js?v=20261227-calor"></script>
-<script src="fh-mundo-muebles.js?v=20270101-casas4"></script>
-<script src="fh-mundo-taberna.js?v=20270101-manos"></script>
-<script src="fh-mundo-edificios.js?v=20270101-casas4"></script>
-<script src="fh-mundo-casas.js?v=20270101-casas4"></script>
+<script src="fh-mundo-muebles.js?v=20270102-mapa1"></script>
+<script src="fh-mundo-taberna.js?v=20270102-mapa1"></script>
+<script src="fh-mundo-edificios.js?v=20270101-poblados8"></script>
+<script src="fh-mundo-parques.js?v=20270101-parques1"></script>
+<script src="fh-mundo-casas.js?v=20270101-oficios"></script>
+<script src="fh-mundo-murallas.js?v=20270101-militar1"></script>
 <script src="fh-mundo-granja.js?v=20270101-granja3"></script>
-<script src="fh-mundo-lugar.js?v=20270101-casas4"></script>
-<script src="fh-mundo-vista.js?v=20270101-casas4"></script>
-<script src="fh-mundo-efectos.js?v=20270101-casas4"></script>
+<script src="fh-mundo-lugar.js?v=20270102-mapa1"></script>
+<script src="fh-mundo-vista.js?v=20270102-mapa1"></script>
+<script src="fh-mundo-efectos.js?v=20270102-mapa1"></script>
 <script src="fh-mundo-pesca.js?v=20261227-mundo1"></script>
-<script src="fh-mundo-faena.js?v=20270101-casas4"></script>
+<script src="fh-mundo-faena.js?v=20270101-bonos2"></script>
 <script src="fh-mundo-arado.js?v=20270101-caballo"></script>
 <script src="fh-mundo-animales-malla.js?v=20270101-granja3"></script>
 <script src="fh-mundo-animales-cuerpo.js?v=20270101-granja3"></script>
-<script src="fh-mundo-animales.js?v=20270101-granja3"></script>
+<script src="fh-mundo-animales.js?v=20270101-bonos2"></script>
 <script src="fh-mundo-pozo.js?v=20261227-linea4"></script>
-<script src="fh-mundo-marcha.js?v=20270101-casas4"></script>
+<script src="fh-mundo-marcha.js?v=20270101-militar1"></script>
 <script src="fh-mundo-vajilla.js?v=vida1"></script>
 <script src="fh-mundo-macuto.js?v=20261227-linea3"></script>
 <script src="fh-mundo-talabarte.js?v=20261227-linea3"></script>
 <script src="fh-mundo-viveres.js?v=20261227-linea3"></script>
-<script src="fh-mundo-tienda.js?v=20270101-piezas2"></script>
-<script src="fh-mundo-mochila.js?v=20270101-piezas2"></script>
+<script src="fh-mundo-tienda.js?v=20270102-mapa1"></script>
+<script src="fh-mundo-ratero.js?v=20270101-mochila2"></script>
+<script src="fh-mundo-ajena.js?v=20270101-poblados8"></script>
+<script src="fh-mundo-mochila.js?v=20270102-mapa1"></script>
 <script src="fh-mundo-prenda.js?v=20261227-ropa"></script>
 <script src="fh-mundo-doblez.js?v=20261227-invierno2"></script>
-<script src="fh-mundo-alcoba.js?v=20270101-piezas2"></script>
+<script src="fh-mundo-alcoba.js?v=20270101-vestir"></script>
 <script src="fh-mundo-campo.js?v=20261224-lumen109"></script>
-<script src="fh-mundo-villa.js?v=20270101-casas4"></script>
-<script src="fh-mundo-odhar.js?v=20270101-casas4"></script>
-<script src="fh-mundo-aldea.js?v=20270101-casas4"></script>
-<script src="fh-mundo-puerto.js?v=20270101-casas4"></script>
-<script src="fh-mundo-duelo.js?v=20261227-ropa"></script>
+<script src="fh-mundo-villa.js?v=20270102-mapa1"></script>
+<script src="fh-mundo-odhar.js?v=20270102-mapa1"></script>
+<script src="fh-mundo-aldea.js?v=20270102-mapa1"></script>
+<script src="fh-mundo-puerto.js?v=20270102-mapa1"></script>
+<script src="fh-mundo-duelo.js?v=20270102-union2"></script>
+<script src="fh-mundo-saber.js?v=20270102-pelea3"></script>
+<script src="fh-mundo-grimorio.js?v=20270102-pelea3"></script>
+<script src="fh-mundo-alarma.js?v=20270102-trapo1"></script>
+<script src="fh-mundo-lanzar.js?v=20270102-pelea3"></script>
 <script src="fh-mundo-partida.js?v=20261227-atlas2"></script>
 <script src="fh-mundo-botin.js?v=20261227-linea3"></script>
 <script src="fh-mundo-encargos.js?v=20261227-economia1"></script>
 <script src="fh-mundo-bienes.js?v=vida1"></script>
-<script src="fh-mundo-vecinos.js?v=misa1"></script>
+<script src="fh-mundo-vecinos.js?v=20270101-poblados8"></script>
 <script src="fh-mundo-resguardo.js?v=kit13"></script>
-<script src="fh-mundo-ley.js?v=kit13"></script>
-<script src="fh-mundo-combate.js?v=vida1"></script>
-<script src="fh-mundo-trato.js?v=titulo-lugar1"></script>
-<script src="fh-mundo-juntos.js?v=20270102-envio"></script>
-<script src="fh-mundo-gentio.js?v=20270101-manos"></script>
+<script src="fh-mundo-ley.js?v=20270102-pelea3"></script>
+<script src="fh-mundo-combate.js?v=20270102-union2"></script>
+<script src="fh-mundo-trato.js?v=20270102-mapa1"></script>
+<script src="fh-mundo-juntos.js?v=20270102-vuelo"></script>
+<script src="fh-mundo-gentio.js?v=20270102-mapa1"></script>
 <script src="fh-mundo-mapa.js?v=20261227-mundo1"></script>
 <script src="fh-mundo-generador.js?v=20261227-mundo1"></script>
 <script src="fh-mundo-importador.js?v=20261227-mundo1"></script>
 <script src="fh-mundo-viaje.js?v=20261227-mundo1"></script>
 <script src="fh-mundo-simulacion.js?v=20261227-mundo1"></script>
-<script src="fh-mundo-mapa-ui.js?v=20261227-atlas2"></script>
+<script src="fh-mundo-mapa-ui.js?v=20270102-mapa1"></script>
 <script src="fh-mundo-hoja-textos.js?v=20270101-hoja"></script>
 <script src="fh-mundo-hoja.js?v=20270101-hoja"></script>
 <script src="fh-mundo-envio.js?v=20270102-envio"></script>
-<script src="fh-mundo-juego.js?v=20270102-envio"></script>
+<script src="fh-mundo-carta-datos.js?v=20270102-abierto2"></script>
+<script src="fh-mundo-carta.js?v=20270102-inicio1"></script>
+<script src="fh-mundo-bioma.js?v=20270102-abierto2"></script>
+<script src="fh-mundo-abierto.js?v=20270102-inicio1"></script>
+<script src="fh-mundo-campamento.js?v=20270102-abierto2"></script>
+<script src="fh-mundo-juego.js?v=20270102-vuelo"></script>
 <script>
-(function () {
+(async function () {
   var wait = document.querySelector('.m-wait');
-  try { window.FHMundo = window.FHMundoJuego.start(); wait.remove(); }
+  try {
+    // El mundo a pie (?mapa=mundo) necesita los datos de Eirden antes de empezar.
+    var mapa = new URLSearchParams(location.search).get('mapa');
+    if (!mapa) try { mapa = localStorage.getItem('lumen.mundo.lugar'); } catch (error) {}
+    if (mapa === 'mundo' || window.FHMundoJuego.viajeViejo()) await window.FHMundoAbierto.carga(new URL('data/', location.href), new URL('./', location.href));
+    window.FHMundo = window.FHMundoJuego.start(); wait.remove();
+  }
   catch (error) { console.error('[Lumen campo]', error); wait.innerHTML = 'No se pudo abrir el campo. <a href="">Intentar otra vez</a>'; }
 })();
 </script>

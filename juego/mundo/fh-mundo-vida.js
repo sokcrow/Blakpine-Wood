@@ -323,7 +323,7 @@
     const go = (x, z, o = {}) => pilot.go([x, z, o.y ?? place.space.floorAt(x, z, o.from ?? 1e9).y], o), far = q => hypot(q[0] - w.pos[0], q[2] - w.pos[2]);
     const set = s => { if (want === s) return; want = s; pilot.stop(); wait = look = ripe = 0; place0 = null; if (s === 'rutina') day?.resume(); }, inside = () => !!home && place.within(w.pos[0], w.pos[2], w.pos[1] + .5) === home;
     const day = p.day ? worker(p, place, m, pilot, {crew, market, streets, say, hogar, bienes, rnd}) : null;
-    const me = {pilot, map: m, day, get selling() { return !!day?.selling && want === 'rutina'; }, get asleep() { return !!day?.asleep; }, get does() { return want !== 'rutina' ? want : day ? day.does : 'espera'; }, settle: (n, relocate) => { if (want === 'rutina') day?.settle(n, relocate); }, greet() { say('Descansa. Yo me quedo.', 'voz'); },
+    let order = null; const me = {pilot, map: m, day, get selling() { return !!day?.selling && want === 'rutina'; }, get asleep() { return !!day?.asleep; }, get does() { return want !== 'rutina' ? want : day ? day.does : 'espera'; }, settle: (n, relocate) => { if (want === 'rutina') day?.settle(n, relocate); }, greet() { say('Descansa. Yo me quedo.', 'voz'); },
       get duty() { const j = day?.job; return j ? {act: j.e.act, where: j.e.where, spot: j.spot, on: j.there, leaving: j.leaving} : null; }, get want() { return want; }, get chasing() { return want === 'persigue' || want === 'busca'; }};
     // Oyó algo fuerte: si está de guardia, va a ver.
     me.hear = e => { if (!p.watch || day?.asleep && e.r < 13 || me.chasing || e.r < NOTICE || far(e.at) < 1.3) return; set('curiosea'); place0 = [...e.at]; wait = .9; told = false; };
@@ -333,12 +333,23 @@
     let age = 0, spots = [], spot = 0, peeked = 0, grudge = 0; const int = Mente.wits(p).int; me.recall = null; Object.defineProperty(me, 'memory', {get: () => me.recall && Ojos.left(me.recall, age) > 0 ? {left: Ojos.left(me.recall, age), ago: age - me.recall.t, at: me.recall.at} : null});
     const puerta = () => me.duty?.act === 'guardia';
     me.tell = m => { if (!p.watch || me.chasing || day?.asleep || want === 'huye') return false; me.recall = {...m, t: age, until: age + Ojos.span(int), int}; if (puerta()) { p.heed = {at: [m.at[0], m.at[1] + 1.5, m.at[2]], t: 3}; return true; } set('curiosea'); place0 = [...m.at]; wait = .6; return true; };
-    me.scare = from => { if (p.watch) { alarm(from); return; } if (home) { p.back = 0; set('huye'); wait = .25; } };
+    me.scare = from => { order = null; if (p.watch) { alarm(from); return; } if (home) { p.back = 0; set('huye'); wait = .25; } };
     function alarm(at) { if (want !== 'persigue') { set('persigue'); say('¡Alto ahí!', 'bad'); } place0 = [...at]; lost = calm = 0; ripe = 0; }
     const scan = dt => { if (!look) base = w.yaw; look += dt; w.yaw += turn(w.yaw, base + Math.sin(look * 1.1) * 1.25) * Math.min(1, dt * 2.5); };
 
     // Devuelve los controles de este paso; null: que haga lo que ya hacía (platicar, mirar).
+    // Lo que alguien más le pide ahora (la alarma del pueblo): ir a un punto, y quedarse ahí si stay. Manda sobre su rutina hasta release().
+    me.send = (at, o = {}) => { if (!order) { pilot.stop(); set('orden'); w.work = w.tool = null; } const moved = !order || hypot(at[0] - order.at[0], at[2] - order.at[2]) > 1.2; order = {...o, at: moved ? [...at] : order.at, fresh: moved || order?.fresh, wait: order?.wait || 0}; };
+    me.release = () => { if (!order) return; order = null; set('rutina'); };
+    Object.defineProperty(me, 'ordered', {get: () => !!order});
+    function obey(dt) {
+      if (w.mode === 'rest') { w.rise(); return {}; } const d = far(order.at); order.wait -= dt;
+      if (d <= (order.near || 1) + .25) { pilot.stop(); if (order.stay) return order.crouch ? {crouch: true} : {}; return {}; }
+      if ((order.fresh || !pilot.busy && pilot.state !== 'espera') && order.wait <= 0) { order.fresh = false; order.wait = pilot.state === 'fallo' || pilot.state === 'cerca' ? 2 : .6; go(order.at[0], order.at[2], {y: place.space.floorAt(order.at[0], order.at[2], order.at[1] + .6).y, need: !!order.run, run: !!order.run, near: order.near || 1}); }
+      return pilot.drive(dt);
+    }
     me.step = (dt, now) => {
+      if (order) { age += dt; return obey(dt); }
       const night = now.minutes >= NIGHT || now.minutes < DAWN, foe = now.me; if ((now.rain ?? now.fall) > .04) { wet += dt; dry = 0; } else { dry += dt; if (dry > 5) wet = 0; }
       age += dt; if (me.recall && Ojos.left(me.recall, age) <= 0 && !me.chasing) me.recall = null; if (p.watch && now.seen && (now.sneak || now.bare || me.chasing)) { me.recall = Ojos.recall(p, foe, age, int); peeked += dt; } else if (peeked > 0) { if (!now.seen && !me.chasing && want === 'rutina' && peeked > .12 && me.recall) { const m = me.recall; if (puerta() || !Mente.prudent(p, 'sale', {loud: true}).ok) p.heed = {at: [m.at[0], m.at[1] + 1.5, m.at[2]], t: 2.5}; else { set('curiosea'); place0 = [...m.at]; wait = .5; } } peeked = 0; }
       if (p.watch) {
@@ -380,6 +391,9 @@
         p.reportRetry = (now.day ?? 0) + 60;
       }
       if (want === 'denuncia') set('rutina');
+      // Un ladrón en lo suyo (fh-mundo-ratero dice a dónde).
+      if (p.heist && !now.talking && !day?.asleep) { const q = p.heist; if (w.mode === 'rest') { w.rise(); return {}; } if (want !== 'hurta') { set('hurta'); w.work = w.tool = null; } const g = pilot.goal; asked -= dt; if (q !== p.heist_ && (!g || far(q.at) > q.near) && (asked <= 0 || q.run) && (!g || hypot(g[0] - q.at[0], g[2] - q.at[2]) > .5)) { p.heist_ = q; asked = .5; go(q.at[0], q.at[2], {y: place.space.floorAt(q.at[0], q.at[2], q.at[1] + .6).y, near: q.near, run: !!q.run}); } return pilot.drive(dt); }
+      if (want === 'hurta') { p.heist_ = null; set('rutina'); }
       if (day) { if (wait > 0) { wait -= dt; return {}; } now.storm = !p.watch && p.beingId !== 'guard' && wet > .8; return day.step(dt, now); }
       if (now.talking) { return w.mode === 'ground' ? {} : pilot.drive(dt); } if (wait > 0) { wait -= dt; return {}; }
       if (p.path) {

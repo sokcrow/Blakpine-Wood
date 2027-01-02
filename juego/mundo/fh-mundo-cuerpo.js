@@ -3,10 +3,10 @@
  * rodillas al agacharse, brazos al saltar. No decide a dónde se va: eso es fh-mundo-paso. Trabaja en las medidas del propio cuerpo. */
 (function (root, factory) {
   'use strict';
-  const api = Object.freeze(factory(...(typeof module === 'object' && module.exports ? [require('./fh-mundo-oficios.js'), require('./fh-mundo-gesto.js')] : [root.FHMundoOficios, root.FHMundoGesto])));
+  const api = Object.freeze(factory(...(typeof module === 'object' && module.exports ? [require('./fh-mundo-oficios.js'), require('./fh-mundo-gesto.js'), require('./fh-mundo-vestir.js')] : [root.FHMundoOficios, root.FHMundoGesto, root.FHMundoVestir])));
   if (typeof module === 'object' && module.exports) module.exports = api;
   root.FHMundoCuerpo = api;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function (O, Gesto) {
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (O, Gesto, Vestir) {
   'use strict';
   const {sin, cos, hypot, min, max, abs, sqrt, atan2, exp, PI} = Math, lerp = (a, b, k) => a + (b - a) * k;
   const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]], sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], mul = (a, k) => [a[0] * k, a[1] * k, a[2] * k], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], len = a => sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]), nrm = a => { const l = len(a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; }, mix = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
@@ -390,7 +390,7 @@
       }
       /* Los gestos sueltos: frío, lluvia, calor, plática y esperar. Uno a la vez, con pausas, y solo si el cuerpo no está en otra cosa. */
       const idle = me.mode === 'ground' && firm > .95 && !me.fight && !me.cast && (!me.work || me.work === 'charla') && !me.task && !tool && !me.bash && !me.rest && !me.bench && !me.carryStand && !J && cr < .05 && prone === 0 && flank < .05 && !(me.balance > .05) && !me.aloft && !(me.draw > 0 && me.draw < 1) && !out_ && !(me.land > .05);
-      const lend = s => busyHand !== s && !(gunBoth && me.draw > .5) && !(b.sheath?.colors?.shield && s !== toolHand), ges = st.ges = gesto ? gesto.step(dt, {ok: idle, L: lend('L'), R: lend('R'), speed: me.speed, talk: me.talking || me.work === 'charla', chill: me.weather === 'cold' ? me.chill ?? .5 : 0, rain: me.weather === 'rain', heat: me.weather === 'heat', fire: me.hearth}) : null; me.warming = ges?.set === 'lumbre' && ges.k > 0;
+      const lend = s => busyHand !== s && !(gunBoth && me.draw > .5) && !(b.sheath?.colors?.shield && s !== toolHand), vest = me.vest && Vestir && me.mode === 'ground' && prone === 0 && !me.fight && !me.aloft ? Vestir.pose(me.vest) : null, ges = st.ges = vest || (gesto ? gesto.step(dt, {ok: idle, L: lend('L'), R: lend('R'), speed: me.speed, talk: me.talking || me.work === 'charla', chill: me.weather === 'cold' ? me.chill ?? .5 : 0, rain: me.weather === 'rain', heat: me.weather === 'heat', fire: me.hearth}) : null); me.warming = ges?.set === 'lumbre' && ges.k > 0;
       const cold = st.cold = toward(st.cold || 0, idle && me.weather === 'cold' ? sat((me.chill || 0) * 1.4) : 0, dt * .6); let shrug = cold * .30; if (cold) { bend('Chest', .045 * cold, 0, 0); bend('Neck', .05 * cold, 0, 0); }
       if (ges) {
         const B = ges.body, k = ges.k, v = ges.flip ? ges.side : 1; if (B) { for (const [n, x] of [['Hips', B.hips], ['Spine', B.spine], ['Chest', B.chest], ['Neck', B.neck], ['Head', B.head]]) if (x) bend(n, x[0] * k, x[1] * k * v, x[2] * k * v); if (B.hip) { hip[0] += B.hip[0] * tall * k * v; hip[1] += B.hip[1] * tall * k; hip[2] += B.hip[2] * tall * k; } shrug = max(shrug, (B.shrug || 0) * k); }
@@ -553,8 +553,8 @@
           else { const up = ease(A.up, A.mid, u) * (1 - ease(A.mid + .06, .95, u)); w = st.script * up * .85; at = add(X[id['UpperArm' + s]], mul(nrm(mix([m * .5, -.2, .8], [m * .7, .45, .35], up)), (L[s].upper + L[s].fore) * .82)); point = nrm([m * .7, .5, .4]); palm = [0, -1, 0]; curl = .2; pole = nrm([m * .4, -1, -.3]); }
         } else if (me.script?.hands && st.script > 0) {
           const u = me.script.u, late = me.script.hands2 && u > .55, h = (() => { const to = toModel((late ? me.script.hands2 : me.script.hands)[s]), was = me.script.held && !me.script.rev && u < .14 && st.from?.o === me.script && st.from[s]; return was ? add(mix(toModel(was), to, ease(0, .14, u)), mul(dirModel(me.script.n), sin(u / .14 * PI) * .05 * tall)) : to; })(), quick = me.script.kind === 'pasar', rail = me.script.hands.rail; w = st.script * (me.script.held || me.script.rev ? 1 : ease(0, .14, u)) * (1 - ease(quick ? .56 : .60, quick ? .78 : .76, u)) * (quick && s === 'R' && me.script.rise < .7 * H * .62 ? .25 : 1); if (me.script.hands2) w = st.script * ease(0, .14, u) * sat(late ? (u - .62) / .14 : (.42 - u) / .1); at = add(h, [0, .012 * tall, 0]); if (/^(subir|trepar)$/.test(me.script.kind)) at[0] = m * max(m * at[0], m * X[id['UpperArm' + s]][0] * 1.05); /* quien es ancho apoya las manos a lo ancho */ const f = mul(dirModel(me.script.n), late ? -1 : 1); point = nrm(add(mul(f, -1), [m * .25, .05, 0])); palm = rail ? [-m, 0, 0] : [0, -1, 0]; curl = rail ? 1 : u < .3 ? .6 : .1; pole = nrm([m * .45, lerp(-.5, .1, ease(.25, .5, u)), -1]);
-        } else if (me.cast && s === castSide()) {
-          const u = me.cast.t / me.cast.dur, back = ease(0, .3, u), out = ease(.36, .5, u), sh = X[id['UpperArm' + s]], l = L[s], full = l.upper + l.fore, d = nrm(sub(toModel(me.cast.to), sh)), lifted = me.cast.up ? [0, 1, .25] : d, far = add(sh, mul(nrm(lifted), full * .93)), near = add(sh, [m * .10 * tall, .02 * tall, .10 * tall]); w = ease(0, .22, u) * (1 - ease(.78, 1, u)); at = mix(near, far, out); point = nrm(mix([m * .2, .9, .3], me.cast.up ? [0, .8, .4] : [0, .85, .35], out)); palm = nrm(mix([0, 0, 1], d, out)); curl = lerp(.35 * back, .05, out); pole = nrm([m * .8, -1, -.3]);
+        } else if (me.cast && (s === castSide() || me.cast.how === 'dos')) {
+          const u = me.cast.t / me.cast.dur, back = ease(0, .3, u), out = ease(.36, .5, u), sh = X[id['UpperArm' + s]], l = L[s], full = l.upper + l.fore, d = nrm(sub(toModel(me.cast.to), sh)), how = me.cast.how, high = how === 'cielo' || me.cast.up && how !== 'voz', lifted = high ? [0, 1, .25] : d, far = how === 'voz' ? add(sh, [-m * .06 * tall, .06 * tall, .24 * tall]) : add(sh, mul(nrm(lifted), full * (how === 'toque' ? .72 : .93))), near = how === 'voz' ? add(sh, [-m * .13 * tall, .07 * tall, .11 * tall]) : how === 'toque' ? add(sh, [m * .04 * tall, -.16 * tall, .10 * tall]) : add(sh, [m * (how === 'dos' ? -.06 : .10) * tall, (how === 'dos' ? -.08 : .02) * tall, .10 * tall]); w = ease(0, .22, u) * (1 - ease(.78, 1, u)); at = mix(near, far, out); point = nrm(mix([m * .2, .9, .3], high ? [0, .8, .4] : how === 'toque' ? d : [0, .85, .35], out)); palm = nrm(mix([0, 0, 1], how === 'voz' ? [-m, 0, .2] : d, out)); curl = lerp(.35 * back, how === 'voz' ? .25 : .05, out); pole = nrm([m * .8, -1, -.3]);
         } else if (me.work && !O?.MOVES[me.work] && firm > .5 && armed !== s) {
           // Trabajar con las manos: martillar, amasar, cavar, pescar, ofrecer, rezar.
           const W1 = me.work, t = st.t, h = X[id.Chest], l = L[s], sh = X[id['UpperArm' + s]], main = s === 'R'; w = firm; curl = .7; pole = nrm([m * .8, -.9, -.4]);
@@ -867,7 +867,18 @@
     }
     // Al final de cada postura, el antebrazo reparte a lo largo el giro con que quedó la mano.
     const giro = torsion(b), tuerce = () => { if (giro) for (const s of ['L', 'R']) { const h = q(id['Hand' + s]), t = 2 * atan2(dot(h, L[s].f), h[3]); giro.turn(s, ((t + PI) % (2 * PI) + 2 * PI) % (2 * PI) - PI); } };
-    b.rig.pose = () => { pose(); tuerce(); }; return {set, resume, state: st, where: n => toWorld(X[id[n]] || [0, 0, 0]), detach() { b.rig.pose = b.rig.gear = null; }};
+    // Sin sentido o muerto: el muñeco de trapo manda sobre la pose.
+    const TRAPO = {cadera: 'Hips', pecho: 'Neck', cabeza: 'Head', hL: 'UpperArmL', cL: 'ForearmL', mL: 'HandL', hR: 'UpperArmR', cR: 'ForearmR', mR: 'HandR', iL: 'ThighL', rL: 'ShinL', pL: 'FootL', iR: 'ThighR', rR: 'ShinR', pR: 'FootR'};
+    function trapo() {
+      const T = globalThis.FHMundoTrapo; if (!T || !me) return; if (!me.limp) { st.trapo = null; return; }
+      if (!st.trapo) { trace(); const at = {}; for (const k in TRAPO) at[k] = toWorld(X[id[TRAPO[k]]]); at.cabeza[1] += .11 * height; st.trapo = T.create(at, (x, z, y) => space.floorAt(x, z, y).y, {from: me.limp.from, size: height}); }
+      st.trapo.step(dt); const m = k => toModel(st.trapo.points[k].p), dir = (a, b) => nrm(sub(m(b), m(a)));
+      for (const n of ['Spine', 'Chest', 'Neck', 'Head', 'HandL', 'HandR', 'FootL', 'FootR', 'ShoulderL', 'ShoulderR']) if (id[n] !== undefined) put(id[n], [0, 0, 0, 1]);
+      const up = dir('cadera', 'pecho'), s0 = dir('iR', 'iL'), side = nrm(sub(s0, mul(up, dot(s0, up)))), q1 = arc([0, 1, 0], up), q2 = arc(rot(q1, [1, 0, 0]), side), at = m('cadera'); hip[0] = at[0]; hip[1] = at[1]; hip[2] = at[2]; const H = id.Hips, whole = qm(q2, q1); trace(); put(H, parent[H] < 0 ? whole : qm(qi(Q[parent[H]]), whole)); trace();
+      const aim = (n, rest_, a, b) => { const p = parent[id[n]]; glob(n, qm(arc(rot(Q[p], rest_), dir(a, b)), Q[p])); trace(); };
+      aim('Head', [0, 1, 0], 'pecho', 'cabeza'); for (const s of ['L', 'R']) { aim('UpperArm' + s, L[s].u, 'h' + s, 'c' + s); aim('Forearm' + s, L[s].f, 'c' + s, 'm' + s); aim('Thigh' + s, L[s].d, 'i' + s, 'r' + s); aim('Shin' + s, L[s].e, 'r' + s, 'p' + s); }
+    }
+    b.rig.pose = () => { pose(); trapo(); tuerce(); }; return {set, resume, state: st, where: n => toWorld(X[id[n]] || [0, 0, 0]), detach() { b.rig.pose = b.rig.gear = null; }};
   }
   /* Cuánto ocupa de verdad este cuerpo, con su ropa: de frente (hombros) y de lado (pecho y espalda, o el ancho de la cabeza, que va volteada).
    * Se quitan los extremos, para que un mechón o la punta de una capa no cuenten como complexión. */

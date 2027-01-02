@@ -12,11 +12,12 @@ test('con frío primero va el calor: compra fuego y leña siempre, y las flores 
 });
 test('ninguna casa se encima con otra ni con la calle, y no falta lo que sostiene a la villa', () => each([1, 2, 3, 4, 5, 6], (c, k) => {
   const houses = c.things.filter(t => t.kind === 'casa'), ids = houses.map(h => h.id), tag = JSON.stringify(k); for (const id of ['posada', 'tienda', 'cuartel', 'casa-1', 'casa-2', 'casa-3', ...A.SIZES[k.size].with]) assert.ok(ids.includes(id), tag + id); assert.equal(new Set(ids).size, ids.length); assert.ok(houses.length >= A.SIZES[k.size].homes * .8 + 3, tag);
-  for (const h of houses) for (const g of houses) if (h !== g) assert.ok(Math.hypot(h.x - g.x, h.z - g.z) > (h.d + g.d) / 2, tag + h.id + g.id); for (const g of c.guiones) for (const w of ['witness', 'villain', 'leader']) assert.ok(c.people.some(p => p.id === g[w])); assert.equal(new Set(c.people.map(p => p.name)).size, c.people.length);
+  for (const h of houses) for (const g of houses) if (h !== g && !(h.uso === 'puerta' && g.uso === 'puerta')) assert.ok(Math.hypot(h.x - g.x, h.z - g.z) > (h.d + g.d) / 2, tag + h.id + g.id); for (const g of c.guiones) for (const w of ['witness', 'villain', 'leader']) assert.ok(c.people.some(p => p.id === g[w])); assert.equal(new Set(c.people.map(p => p.name)).size, c.people.length);
 }));
 test('todo se alcanza a pie: camas, mostradores, pozos y puestos', () => each([1], (c, k) => {
   const place = L.place(c), who = M.traits({height: 1.75, bound: place.bound}), m = Ruta.map(place.space, who), y = place.land.ground(...c.spawn).y, from = [c.spawn[0], y, c.spawn[1]]; assert.equal(m.stand(...[from[0], y, from[2]]), 1, 'entrada ' + JSON.stringify(k));
-  const goals = [...Object.keys(place.spots).map(n => [n, place.spots[n]]), ...place.houses.map(h => { const n = B.nestOf(h, place, m); return ['casa ' + h.id, {at: [n[0], n[2]], y: n[1]}]; })];
+  // La vuelta entera a la muralla la revisa mundo-murallas; aquí, que se suba al torno de la puerta.
+  const goals = [...Object.keys(place.spots).filter(n => !/^muralla\./.test(n)).map(n => [n, place.spots[n]]), ...place.houses.filter(h => !/^(muralla|puerta)/.test(h.id)).map(h => { const n = B.nestOf(h, place, m); return ['casa ' + h.id, {at: [n[0], n[2]], y: n[1]}]; })];
   for (const [name, s] of goals) { const q = Ruta.search(m, from, [s.at[0], s.y, s.at[1]], {most: 60000}); q.work(1e9); const e = q.route?.at(-1)?.to || q.route?.at(-1)?.at; assert.ok(q.reached || q.done && q.near <= .9, `${JSON.stringify(k)} ${name}`); }
 }));
 test('la mañana entera en una villa de cada zona: todos llegan a donde les toca', () => { for (const zone of zones) {

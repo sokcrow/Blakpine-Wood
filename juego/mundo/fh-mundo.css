@@ -517,3 +517,16 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b0907;color:#f3e7cf;
 @media(max-height:480px){.m-hud .m-hojas{gap:14px}.m-hud .m-hojas button{font-size:23px}.m-piezas .m-lugar canvas{width:30px;height:30px}}
 @media(max-height:480px) and (max-width:700px){.m-hud .m-hojas{gap:10px}.m-hud .m-hojas button{font-size:20px}.m-load{min-width:96px}.m-piezas .m-lugar canvas{width:26px;height:26px}.m-piezas .m-lugar small{font-size:14px}}
 .m-cuenta p{margin:2px 0;font-size:.92em;line-height:1.3}.m-cuenta .mal{color:#e9b48a}.m-antes{margin:4px 0;font-weight:500}
+/* Apuntando un conjuro: qué falta y cómo salir, encima de los botones. */
+.m-apunta{position:absolute;z-index:4;left:50%;transform:translateX(-50%);bottom:calc(var(--sb) + 240px);width:max-content;max-width:calc(100% - 20px);display:grid;gap:6px;justify-items:center;pointer-events:none;text-align:center;color:var(--marfil)}.m-apunta[hidden]{display:none}.m-apunta p{margin:0;padding:8px 14px;display:grid;background:var(--noche);border:1px solid var(--filo);border-radius:8px;line-height:1.2}.m-apunta p strong{color:var(--claro);font-size:19px}.m-apunta p span{font-size:16px}.m-apunta div{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}.m-hud .m-apunta button{pointer-events:auto;min-height:48px;padding:0 16px;font:800 17px/1 inherit;color:var(--marfil);background:var(--noche);border:1px solid var(--filo);border-radius:8px}.m-hud .m-apunta button.main{color:#180f06;background:var(--claro)}
+@media(min-width:800px) and (min-height:481px){.m-apunta{bottom:calc(var(--sb) + 110px)}}
+.m-hud .talk.m-conjuros .m-row button{display:grid;grid-template-columns:28px 1fr;column-gap:10px;row-gap:1px;align-items:center;text-align:left;min-height:56px;padding:7px 6px}.m-hud .talk.m-conjuros .m-row button::before{display:none}.m-hud .talk.m-conjuros .m-row button .m-ico{grid-row:span 2;width:28px;height:28px;color:var(--tinta)}.m-hud .talk.m-conjuros .m-row button:not(:has(.m-ico)){grid-template-columns:1fr}.m-hud .talk.m-conjuros .m-row button small{color:var(--tinta-suave);font-size:15px;line-height:1.2}.m-hud .talk.m-conjuros .m-row .main{color:var(--claro)}
+.m-copos{display:inline-flex;gap:1px;margin:0 6px;vertical-align:-3px}.m-copos .m-ico{width:18px;height:18px}.m-copos .falta{opacity:.28}.m-clima small{font-size:.9em}
+.m-monedas{display:grid;justify-items:center;gap:6px;margin:6px 0}.m-monedas p{margin:0}.m-monedas input{width:min(260px,90%);height:32px;accent-color:#d6a957}
+.m-set{margin:5px 0}.m-set b{display:block;color:#d8b98a}.m-set.ya b{color:#8fd08a}.m-set small{font-size:.92em}
+.mostrador .m-load,.mostrador [data-hoja=cosas]{display:none!important}.m-hud .m-dos button{min-height:44px;padding:0 12px;font-size:17px}
+.m-lejos{opacity:.75;display:grid;gap:4px;align-content:start}.m-lejos small{color:var(--humo)}
+/* Apuntando en pelea, el letrero sube para no tapar dónde va a caer. */
+.m-apunta.alto{bottom:auto;top:calc(var(--st,0px) + 124px)}
+/* Auxiliar a quien se está muriendo a tu lado. */
+.m-auxilio{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(var(--sb,0px) + 190px);z-index:6;min-height:44px;padding:8px 16px;border-radius:10px;border:2px solid #f0d49a;background:rgba(20,16,12,.92);color:#fff;font:600 15px/1.25 inherit;font-family:inherit;max-width:86vw}

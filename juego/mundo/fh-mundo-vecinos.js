@@ -95,7 +95,7 @@
       let n = r() * 100, kin = KIN[0]; for (const k of KIN) if ((n -= k[1]) < 0) { kin = k; break; }
       const job = STREET[(i * 5 + floor(r() * 2)) % STREET.length], name = job.name[fem ? 1 : 0], by = floor(r() * 10) * 5, shift_ = SHIFTS[i % SHIFTS.length], day = Rutina.day(shift_.filter(t => (!t.includes('@inn') || inn && i % 3 === 0) && (!t.includes('@square') || square && i % 2 === 0) && (!t.includes('compra') || shops)).map(t => shift(t.replace('@inn', inn).replace('@square', square), by)));
       const p = {id, seed: `${map.id}/${id}/${first}`, name: `${first}, ${name.toLowerCase()}`, oficio: name, job: 'calle', fem, body: fem ? 'fem' : 'masc', beingId: 'commoner', day, stray: true, extra: true, rango: 0, dc: 9 + floor(r() * 4), wits: {int: 8 + floor(r() * 6), wis: 8 + floor(r() * 7)}, carry: job.carry || null, chore: job.work || null, stride: job.pace || .74 + r() * .2, race: kin[0], ...(kin[0] !== 'human' && {speciesId: kin[0], ...(kin[2] && {subraceId: kin[2]})})};
-      Soul.attach(p); out.push(p);
+      if (i % 7 === 3) p.thief = true; Soul.attach(p); out.push(p); // la mano larga: fh-mundo-ratero
     }
     return out;
   }
@@ -172,5 +172,5 @@
       for (const q of idle) { const w = whereabouts(q, m, place); if (w.where === 'casa' && w.act !== 'duerme') { const l = bienes.look(q, last); if (l.length) bienes.noticed?.(q, l); } }
       if (!p || m < 420 || m > 1110) continue; const want = bienes.wants(p), shops = Object.keys(market.shops).filter(id => people.some(q => q.shop === id && q.day && Rutina.at(q.day, m).sells)); for (const g of (want || []).slice(0, 4)) { const s = shops.find(id => market.shops[id].stock[g] > 0); if (!s) continue; const v = market.visit(s, rnd, [g], bienes.purse(p)); if (v) { bienes.pay(p, v.cost); hogar.store(p.home, v.good, last); break; } } } };
   }
-  return {create, crowd, whereabouts, watchRotation, watchCoverage, pick, absent, IN, OUT, JOBS, FEM, MASC};
+  return {create, crowd, whereabouts, watchRotation, watchCoverage, pick, absent, IN, OUT, JOBS, FEM, MASC, KIN};
 });
