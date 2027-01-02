@@ -45,6 +45,7 @@
       for (const id of D.spellsOf(h.hero()).sort((a, b) => D.SPELLS[a].level - D.SPELLS[b].level)) { const s = D.SPELLS[id], e = h.spells.find(x => x.id === id), slot = L.slot(s.level); add(h.icon(e), e.name, s.level ? `${L.slots.slice(s.level - 1).reduce((a, b) => a + b, 0)}` : '', (s.bonus ? u.bonus : u.action) > 0 && !!slot, () => aim(id), h.tone(e)); }
       for (const id of u.powers) { const p = D.POWERS[id], n = L.left(id); add(p.icon, p.name, p.uses ? String(n) : '', n > 0 && (!p.bonus || u.bonus > 0) && (!p.slot || !!L.slot(p.slot)) && (id !== 'manos' || u.action > 0) && !(id === 'furia' && u.rage || id === 'castigo' && u.smite || (id === 'marca' || id === 'maleficio') && u.mark), () => power(id)); }
       const hurt_ = duel.units.find(v => v !== u && v.out === 'muriendo' && far(u, v) < 2.2); if (hurt_) add('curar', 'Estabilizar', hurt_.name, u.action > 0, () => { const r = duel.stabilize(u, hurt_, D.hero(h.hero()).medicine); if (!r) return; note(u, 'estabiliza', r.d); say(r.ok ? `Medicina ${r.total}: ${hurt_.name} queda estable.` : `Medicina ${r.total} contra CD 10: no lo logras.`, r.ok ? 'good' : 'bad', {die: {n: r.total, dc: 10, ok: r.ok, name: 'Medicina'}}); });
+      const tie_ = (market?.bag.cuerda || 0) > 0 && duel.units.find(v => v !== u && v.side !== u.side && !['muerto', 'huyo', 'atado'].includes(v.out) && far(u, v) < 2.2); if (tie_) add('usar', 'Amarrar', tie_.name, u.action > 0, () => { const r = duel.bind(u, tie_); if (!r) return; if (r.ok) { useRope(); say(`${tie_.name} queda amarrado${r.a ? ` (${r.a} contra ${r.d})` : ''}.`, 'good', {short: 'Amarrado'}); } else say(`${tie_.name} se zafa: ${r.a} contra ${r.d}.`, 'bad', {short: 'Se zafa'}); });
       const n = market?.bag.pocion || 0; if (n) add('acido', 'Beber poción', String(n), u.action > 0 && u.hp < u.max, drink); add('pie', 'Correr', '', u.action > 0, () => { duel.dash(u); note(u, 'carrera'); say('Corres: otros ' + u.speed + ' pies.', 'ya'); }); const E = h.shield?.(); if (E) add('escudo', E.up ? 'Escudo atrás' : 'Tomar escudo', '', E.small || u.action > 0, () => { if (!E.small && !duel.pay(u)) return; h.sling(!E.up).then(ok => { if (ok) u.ac = self().ac; }); say(E.up ? 'Te echas el escudo a la espalda.' : 'Embrazas el escudo: +2 a la armadura.', 'ya'); }); if (enc.brawl) add('funda', 'Guardar el arma', 'Dejas de pelear', true, () => finish('rinde')); add('escudo', 'Esquivar', '', u.action > 0, () => { duel.guard(u); note(u, 'esquiva'); say('Te cubres: te pegan con desventaja.', 'ya'); }); add('pasar', 'Destrabarse', '', u.action > 0 && !u.loose, () => { duel.slip(u); note(u, 'zafar'); say('Puedes alejarte sin que te peguen.', 'ya'); }); list.replaceChildren(...out);
     }
 
@@ -137,7 +138,7 @@
     function pain(b, n, d, crit = false) { if (b.guarded) { say(b.id === 'yo' ? `Tu armadura te resguarda: paras ${b.guarded}.` : `La armadura de ${b.name} para ${b.guarded}.`, b.id === 'yo' ? 'good' : '', {short: `Resguardo · −${b.guarded}`}); if (b.id === 'yo') h.guarded?.(); b.guarded = 0; } pop(b, String(n), (b.side === 'enemigo' ? 'dano' : 'mal') + (crit ? ' crit' : '')); W(b).jolt = {d, t: 0, k: crit ? 1.6 : 1.1}; B(b).feel('dolor', 1.1); if (b.id === 'yo') { life().hp = b.hp; vital(); } else wound(b, n); if (b.out) fall(b); }
     // Lo que ven los demás aparatos: el golpe ya tirado, el conjuro ya repartido o una línea.
     const at_ = u => wire(u.id), jot = (...v) => { if (!war || !net) return; log_.push([++seq, ...v]); if (log_.length > 6) log_.shift(); sig = ''; }, blow_ = r => war && jot('g', at_(r.a), at_(r.b), max(0, r.a.attacks.indexOf(r.k)), r.total, r.ac, (r.hit ? 1 : 0) + (r.crit ? 2 : 0), r.damage, r.sneak || 0, r.edge.k), note = (u, code, n = 0) => war && jot('t', at_(u), code, n);
-    function fall(u) { const w = W(u); u.shown = u.out; if (u.p?.mind) u.p.mind.pilot.stop(); if (!remote(u)) { w.drawn = false; drop(w); } const short_ = u.name.split(/[ ,]/)[0]; if (u.side === 'enemigo' && !enc?.brawl) estado.fates[u.id] = 'cayo'; if (u.out === 'muerto') say(u.id === 'yo' ? 'El golpe es demasiado: mueres.' : `${u.name} muere.`, u.side === 'enemigo' ? 'good' : 'bad', {short: u.id === 'yo' ? 'Mueres' : `Muere ${short_}`}); else if (u.id === 'yo') say('Caes inconsciente. Desde ahora tiras por tu vida.', 'bad', {short: 'Inconsciente'}); else say(`${u.name} cae inconsciente.`, u.side === 'enemigo' ? 'good' : 'bad', {short: `Cae ${short_}`}); if (target === u) { target = null; if (duel) aimNext(); } }
+    function fall(u) { const w = W(u); u.shown = u.out; if (u.p?.mind) u.p.mind.pilot.stop(); if (!remote(u)) { w.drawn = false; drop(w); } const short_ = u.name.split(/[ ,]/)[0]; if (u.side === 'enemigo' && !enc?.brawl) estado.fates[u.id] = 'cayo'; if (u.out === 'atado') {} else if (u.out === 'muerto') say(u.id === 'yo' ? 'El golpe es demasiado: mueres.' : `${u.name} muere.`, u.side === 'enemigo' ? 'good' : 'bad', {short: u.id === 'yo' ? 'Mueres' : `Muere ${short_}`}); else if (u.id === 'yo') say('Caes inconsciente. Desde ahora tiras por tu vida.', 'bad', {short: 'Inconsciente'}); else say(`${u.name} cae inconsciente.`, u.side === 'enemigo' ? 'good' : 'bad', {short: `Cae ${short_}`}); if (target === u) { target = null; if (duel) aimNext(); } }
     // Se desploma como trapo, empujado hacia donde iba el golpe.
     function drop(w) { w.limp ||= {from: w.jolt?.d ? [...w.jolt.d] : null}; w.lie?.(true); }
     function stand(u) { u.shown = ''; if (remote(u)) return; W(u).lie?.(false); B(u).closed?.(false); }
@@ -234,6 +235,7 @@
     const surrender = () => { if (duel && enc?.brawl) finish('rinde'); };
     // Lo que pediste al empezar la pelea es lo primero que haces cuando te toca.
     function first_() { const o = opening; opening = null; act = {t: .45, f: () => { act = null; const t = unit(o.p); if (t && duel.up(t)) target = t; if (!mine()) return; if (o.spell) cast(o.spell); else attack(); }}; }
+    const Loot2 = root.FHMundoDespojos;
     function over(how, e, u, L, left) {
       delete estado.encounters[e.id]; L.hp = max(how === 'pierde' ? 0 : 1, u.hp); if (how !== 'pierde' && u.out) stand(u);
       const mine_ = people.filter(p => p.foe === e.id), fallen = [], fled = [], standing = [];
@@ -244,19 +246,49 @@
     }
     const p_down = p => !!p.down;
     // ---- quien quedó en el suelo: muerto se queda; inconsciente sigue tirando por su vida hasta quedar estable o morir.
-    const DOWN = ['caido', 'muriendo', 'estable', 'muerto'];
-    function bleed(p, v) { if (v.out === 'muerto') return perish(p, false); if (v.out === 'muriendo') p.dying = {u: {out: 'muriendo', hp: 0, deaths: v.deaths || {ok: 0, bad: 0}}, t: 6}; if (p.down) p.down.t = v.out === 'muriendo' ? Infinity : p.down.t; }
+    const DOWN = ['caido', 'muriendo', 'estable', 'muerto', 'atado'];
+    function bleed(p, v) { if (v.out === 'muerto') return perish(p, false); if (v.out === 'atado') { p.tied = true; p.down = {t: Infinity, limp: true}; if (v.hp <= 0) p.dying = {u: {out: 'muriendo', hp: 0, deaths: {ok: 0, bad: 0}}, t: 6}; return; } if (v.out === 'muriendo') p.dying = {u: {out: 'muriendo', hp: 0, deaths: v.deaths || {ok: 0, bad: 0}}, t: 6}; if (p.down) p.down.t = v.out === 'muriendo' ? Infinity : p.down.t; }
     function perish(p, later) { p.dying = null; p.dead = true; p.down = {t: Infinity, limp: true}; if (p.w && !p.w.limp) drop(p.w); estado.fates[p.id] = 'muerto'; p.b?.closed?.(true); if (later) h.died?.(p); }
     const close_ = (p, r) => p.w && hypot(p.w.pos[0] - h.me().pos[0], p.w.pos[2] - h.me().pos[2]) < r;
-    function settle(p) { p.dying = null; if (p.down) p.down.t = 120; }
+    function settle(p) { p.dying = null; if (p.down) p.down.t = p.tied ? Infinity : 120; }
+    const useRope = () => { if (--market.bag.cuerda <= 0) delete market.bag.cuerda; h.stow(); };
     function bleeding(dt) {
       let near = null; for (const p of people) { const d = p.dying; if (!d) continue; if (close_(p, 2.2)) near = p; if ((d.t -= dt) > 0) continue; d.t = 6; const r = D.breath(d.u, s => h.die(s)); if (d.u.out === 'muerto') { if (close_(p, 14)) say(`${h.label(p)} muere.`, 'bad', {short: 'Muere'}); perish(p, true); } else if (d.u.out !== 'muriendo') { settle(p); if (close_(p, 14)) say(`${h.label(p)} queda estable, sin sentido.`, ''); } else if (close_(p, 8)) say(`${h.label(p)} se aferra a la vida: ${r.d}.`, ''); }
-      if (near && !aid) { aid = el('button', 'm-auxilio'); aid.type = 'button'; aid.onclick = () => { const p = aid.who; if (!p?.dying) return; const d = h.die(20), total = d + D.hero(h.hero()).medicine, ok = total >= 10; if (ok) settle(p); else p.dying.t = min(p.dying.t, 2); say(ok ? `Medicina ${total}: ${h.label(p)} queda estable.` : `Medicina ${total} contra CD 10: no lo logras.`, ok ? 'good' : 'bad', {die: {n: total, dc: 10, ok, name: 'Medicina'}}); }; hud.append(aid); }
-      if (aid) { aid.hidden = !near; if (near) { aid.who = near; const t = `Estabilizar a ${h.label(near)} · Medicina`; if (aid.textContent !== t) aid.textContent = t; } }
+      bedside(); drag_();
     }
-    let aid = null;
+    let aid = null, aidKey = '', bag_ = null, carried = null;
+    const beast = p => !!p.beast || /arana|lobo|oso|rata|cieno|gelatina|pudin/.test(String(p.stats || p.beingId || ''));
+    const pockets = p => estado.loot[p.id] || Loot2.belongings({id: p.id, stat: statFor(p), beast: beast(p)});
+    // Junto a quien está en el suelo: salvarlo, ver qué lleva, amarrarlo, cargarlo o rematarlo.
+    function bedside() {
+      let near = null, best = 2.2; const me = h.me(); for (const p of people) { if (!p.down || !p.w || p.gone) continue; const q = p.limbs?.where?.('Chest') || p.w.pos, d = hypot(q[0] - me.pos[0], q[2] - me.pos[2]); if (p === carried) { near = p; break; } if (d < best) { best = d; near = p; } }
+      if (bag_ && bag_.who !== near) closeBag(); if (carried && !carried.down) carried = null;
+      if (!near || bag_ || ask || dark > 0) { if (aid) aid.hidden = true; aidKey = ''; return; }
+      if (!aid) { aid = el('div', 'm-auxilio'); aid.setAttribute('role', 'group'); hud.append(aid); }
+      const p = near, who = h.label(p), rope = (market?.bag.cuerda || 0) > 0, acts = [];
+      if (p.dying) acts.push(['Estabilizar · Medicina', () => { const d = h.die(20), total = d + D.hero(h.hero()).medicine, ok = total >= 10; if (ok) settle(p); else p.dying.t = min(p.dying.t, 2); say(ok ? `Medicina ${total}: ${who} queda estable.` : `Medicina ${total} contra CD 10: no lo logras.`, ok ? 'good' : 'bad', {die: {n: total, dc: 10, ok, name: 'Medicina'}}); }]);
+      if (market) acts.push(['Ver lo que lleva', () => openBag(p)]);
+      if (!p.dead && !p.tied && rope) acts.push(['Amarrar', () => { useRope(); p.tied = true; p.down.t = Infinity; say(`Amarras a ${who}.`, 'good', {short: 'Amarrado'}); }]);
+      if (p.tied) acts.push(['Desatar', () => { p.tied = false; if (market) { market.bag.cuerda = (market.bag.cuerda || 0) + 1; h.stow(); } if (!p.dead && !p.dying) p.down.t = 10; say(`Desatas a ${who}.`, ''); }]);
+      if (p === carried) acts.push(['Soltar', () => { carried = null; if (p.w.limp) p.w.limp.drag = null; }]); else if (!carried) acts.push([p.dead || p.tied ? 'Llevar a rastras' : 'Arrastrar', () => { carried = p; say(`Arrastras a ${who}. Camina y te sigue.`, ''); }]);
+      if (!p.dead) acts.push(['Rematar', () => { if (aid.sure !== p.id) { aid.sure = p.id; aidKey = ''; return; } aid.sure = null; h.brawlStart?.([p]); perish(p, true); h.brawlOver?.({how: 'gana', fallen: [p], fled: [], standing: [], helpers: []}); say(`Rematas a ${who}.`, 'bad', {short: 'Muerto'}); }]);
+      const title = `${who} · ${p.dead ? 'sin vida' : p.dying ? 'muriendo' : 'sin sentido'}${p.tied ? ', amarrado' : ''}`, key = p.id + title + acts.map(a => a[0]) + (aid.sure === p.id);
+      aid.hidden = false; if (key === aidKey) return; aidKey = key; aid.setAttribute('aria-label', title); const row_ = el('div'); for (const [t, f] of acts) { const b = el('button', '', t === 'Rematar' && aid.sure === p.id ? '¿Seguro? Rematar' : t); b.type = 'button'; b.onclick = () => { f(); aidKey = ''; h.keep(); }; row_.append(b); } aid.replaceChildren(el('strong', '', title), row_);
+    }
+    function closeBag() { bag_?.box.remove(); bag_ = null; }
+    function openBag(p) {
+      closeBag(); const box = el('section', 'm-panel talk'), left = pockets(p), who = h.label(p); bag_ = {box, who: p}; estado.loot[p.id] = left; h.still(); box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Lo que lleva ' + who);
+      const paint_ = () => { const list = el('div', 'm-despojos'), add = (t, what) => { const b = el('button', '', t); b.type = 'button'; b.onclick = () => { const got = Loot2.take(left, what); market.purse += got.coins; for (const g in got.items) market.bag[g] = (market.bag[g] || 0) + got.items[g]; h.stow(); if (!Loot2.empty(got)) h.looted?.(p, got.coins + Object.entries(got.items).reduce((n, [g, k]) => n + (T.GOODS[g]?.cost || 0) * k, 0)); h.keep(); paint_(); }; list.append(b); };
+        if (left.coins) add(`${T.coins(left.coins)} · tomar`, 'monedas'); for (const g in left.items) add(`${T.GOODS[g]?.name || g}${left.items[g] > 1 ? ' ×' + left.items[g] : ''} · tomar`, g); if (Loot2.empty(left)) list.append(el('p', 'm-words', beast(p) ? 'No lleva nada encima.' : 'No le queda nada.')); else add('Tomar todo', 'todo'); const close = el('button', 'main', 'Cerrar'); close.type = 'button'; close.onclick = closeBag; list.append(close); const head = el('header'); head.append(el('h2', '', who)); box.replaceChildren(head, list); (list.querySelector('button') || close).focus?.({preventScroll: true}); };
+      paint_(); hud.append(box);
+    }
+    // El cuerpo que arrastras va detrás, tirado de los brazos.
+    function drag_() {
+      const p = carried; if (!p?.w) return; if (!p.w.limp) drop(p.w); const me = h.me(), at = [me.pos[0] - sin(me.yaw) * .55, me.pos[1] + .55, me.pos[2] - cos(me.yaw) * .55]; p.w.limp.drag = at;
+      const q = p.limbs?.where?.('Hips'); if (q && hypot(q[0] - p.w.pos[0], q[2] - p.w.pos[2]) > .4) p.w.pos = [q[0], place.space.floorAt(q[0], q[2], me.pos[1] + .9).y, q[2]];
+    }
     // Levantar a quien cayó: solo, al rato; o antes, con una cura.
-    function revive(p) { if (!p.down || p.dead) return false; p.dying = null; p.down = null; p.w?.lie?.(false); p.b?.closed?.(false); return true; }
+    function revive(p) { if (!p.down || p.dead) return false; p.tied = false; p.dying = null; p.down = null; p.w?.lie?.(false); p.b?.closed?.(false); return true; }
     function wakes(dt) { if (duel) return; for (const p of people) if (p.down?.limp && p.w && !p.w.limp) drop(p.w); for (const p of people) if (p.down && (p.down.t -= dt) <= 0) { revive(p); p.mind?.scare(h.me().pos); } }
     /* Te vencieron. Deciden robarte, llevarte por rescate o rematarte (fh-mundo-botin), según quién manda y cuánto vales. */
     function spoils(e, up_, fallen, goal = '') {
@@ -347,7 +379,7 @@
     function greet(p) { for (const e of map.encounters || []) if (e.reward?.who === p.id && estado.encounters[e.id] === 'gana' && !estado.fates[e.id + '.pago']) { estado.fates[e.id + '.pago'] = 'si'; const owed = p.id === map.ransom?.who ? min(estado.debt, e.reward.coins) : 0; estado.debt -= owed; market.purse += e.reward.coins - owed; h.stow(); h.keep(); say(`Te da ${T.coins(e.reward.coins - owed)}${owed ? `. Se cobra ${T.coins(owed)} de tu rescate` : ''}.`, 'good'); return e.reward.text; } return null; }
 
     function step(dt) {
-      wakes(dt); if (!duel) bleeding(dt); else if (aid) aid.hidden = true; if (dark > 0) { dark += dt; if (after && dark > 1.1) { const f = after; after = null; f(); } if (dark > 1.4 && dark < 1.7 && h.rushing()) dark = 1.45; if (dark >= 1.7 && !up) { up = true; h.risen(); } if (dark > 3.2) dark = 0; } hud.classList.toggle('negro', dark > 0); h.veil(dark <= 0 ? 0 : dark < 1 ? dark : dark < 2.2 ? 1 : max(0, 3.2 - dark));
+      wakes(dt); if (!duel) bleeding(dt); else { if (aid) aid.hidden = true; closeBag(); carried = null; } if (dark > 0) { dark += dt; if (after && dark > 1.1) { const f = after; after = null; f(); } if (dark > 1.4 && dark < 1.7 && h.rushing()) dark = 1.45; if (dark >= 1.7 && !up) { up = true; h.risen(); } if (dark > 3.2) dark = 0; } hud.classList.toggle('negro', dark > 0); h.veil(dark <= 0 ? 0 : dark < 1 ? dark : dark < 2.2 ? 1 : max(0, 3.2 - dark));
       if (net) { listen(dt); if (!duel && ask?.dataset.con && net.talked(ask.dataset.con, true)) { ask.remove(); ask = null; net.talk(null); } }
       if (!duel) { if (ask || dark > 0) return; if (estado.captive) return cell(); const me = h.me(); for (const e of encounters) { if (e.lurk && !['gana', 'paga', 'habla'].includes(estado.encounters[e.id]) && lurking(e, me)) continue; if (duel) return; if (['gana', 'paga', 'habla'].includes(estado.encounters[e.id]) || spy?.e === e.id || net?.talked(e.id) || e.size && crew(e).filter(p => p.w).length < e.size) continue; const near = crew(e).filter(p => p.w && p.sure && statOf(p) && hypot(p.w.pos[0] - me.pos[0], p.w.pos[2] - me.pos[2]) < e.r + 2); if (near.length && me.mode !== 'rest') { if (e.toll && !h.bare() && estado.encounters[e.id] !== 'pendiente' && !h.furtive()) parley(e); else begin(e); return; } } return; }
       fly(dt); stride(dt); towing(dt); if (!duel || enc?.brawl && h.paused?.()) return; for (const u of duel.units) if (u.splits) { if (u.parted && lead) { parts(u); break; } u.p?.b?.grow?.([1, .74, .54][duel.shrunk(u)]); } if (net && !enc?.brawl) { // Sin señal propia, la pelea espera un rato: los demás la pueden tomar.

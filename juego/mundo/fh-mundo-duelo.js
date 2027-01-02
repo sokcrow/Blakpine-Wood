@@ -135,7 +135,7 @@
   const touch = (height = 1.75, up = 0) => max(.95, (up ? height * .33 + up * .85 : height * .42) + .15), stepIn = (metres, contact) => max(0, min(1.6, metres - contact));
   const gap = metres => max(0, (metres - SLACK) / FT), inReach = (a, metres) => gap(metres) <= a.reach + .3;
 
-  const WORN = 5, OUTS = ['', 'caido', 'muriendo', 'estable', 'muerto', 'huyo'], FLAGS = ['dodge', 'loose', 'rage', 'open', 'stabbed'];
+  const WORN = 5, OUTS = ['', 'caido', 'muriendo', 'estable', 'muerto', 'huyo', 'atado'], FLAGS = ['dodge', 'loose', 'rage', 'open', 'stabbed'];
   const sound = rows => Array.isArray(rows) && rows.length > 1 && rows.length <= 24 && new Set(rows.map(r => r?.[0])).size === rows.length && rows.every(r => Array.isArray(r) && r.length >= 17 && typeof r[0] === 'string' && typeof r[2] === 'string' && r.slice(3, 17).every(v => Number.isFinite(v) && Math.abs(v) < 1e5) && (r[1] === 0 || r[1] === 1) && OUTS[r[7]] !== undefined && r[4] > 0);
   // Lo que se gana se reparte: monedas parejas y las cosas de una en una.
   const share = (purse, loot, n, i) => { n = max(1, n); const bag = {}; let turn = 0; for (const k of Object.keys(loot || {}).sort()) for (let j = 0; j < loot[k]; j++) if (turn++ % n === i) bag[k] = (bag[k] || 0) + 1; return {purse: floor((purse || 0) / n) + (i < (purse || 0) % n ? 1 : 0), bag}; };
@@ -176,7 +176,7 @@
       if (b.rage && ['cortante', 'perforante', 'contundente'].includes(type)) n = floor(n / 2); if ((b.resist || []).includes(type)) n = floor(n / 2); n = max(0, floor(n)); b.guarded = 0; if (!n) return 0;
       // El resguardo de su armadura: gasta la reacción y una sola vez. No se usa en un rasguño.
       if (b.guard === type && !b.out && b.reaction > 0 && (n >= 4 || n >= b.hp)) { const k = ceil(n / 2); b.guard = null; b.reaction = 0; b.guarded = k; n -= k; if (!n) return 0; }
-      if (b.out === 'estable') { b.out = 'muriendo'; b.deaths = {ok: 0, bad: 0}; }
+      if (b.out === 'estable' || b.out === 'atado' && b.hp <= 0) { b.out = 'muriendo'; b.deaths = {ok: 0, bad: 0}; }
       if (b.out === 'muriendo') { b.deaths.bad += crit ? 2 : 1; if (b.deaths.bad >= 3 || n >= b.max) b.out = 'muerto'; return n; } const left = b.hp - n; b.hp = max(0, left); if (!b.hp) b.out = -left >= b.max ? 'muerto' : 'muriendo'; if (b.out) { b.rage = false; b.deaths = {ok: 0, bad: b.out === 'muerto' ? 3 : 0}; }
       if (!b.out && b.splits?.includes(type) && b.hp >= 10 && b.reaction > 0 && me.bud(b)) { b.reaction = 0; b.parted = true; } return n;
     };
@@ -189,6 +189,8 @@
     me.heal = (b, n) => { if (b.out && !['muriendo', 'estable', 'caido'].includes(b.out)) return 0; const was = b.hp; b.hp = min(b.max, b.hp + n); if (b.hp > 0) b.out = ''; return b.hp - was; };
     me.save = (b, ability, dc, plus = 0) => { const x = roll(20), y = ability === 'dex' && b.dodge ? roll(20) : x, d = max(x, y), total = d + mod(b[ability]) + (b.saves.includes(ability) ? b.prof || 2 : 0) + (b.ward || 0) + plus; return {d, total, dc, ok: total >= dc}; };
     me.lastBreath = u => breath(u, roll);
+    // Amarrar: al que ya está en el suelo, sin más; al que sigue de pie, enfrentando fuerza contra su fuerza o destreza. Gasta la acción.
+    me.bind = (u, b) => { if (b.out === 'muerto' || b.out === 'huyo' || b.out === 'atado' || !pay(u)) return null; if (b.out) { b.out = 'atado'; return {ok: true}; } const a = roll(20) + mod(u.str) + (u.prof || 2), d = roll(20) + max(mod(b.str), mod(b.dex)), ok = a > d; if (ok) { b.out = 'atado'; b.rage = false; } return {ok, a, d}; };
     // Medicina CD 10: quien va muriendo queda estable. Gasta la acción.
     me.stabilize = (u, b, bonus = 0) => { if (b.out !== 'muriendo' || !pay(u)) return null; const d = roll(20), ok = d + bonus >= 10; if (ok) { b.out = 'estable'; b.deaths = {ok: 0, bad: 0}; } return {d, total: d + bonus, ok}; };
     // El conjuro ya con su blanco o blancos: tira lo que toque y reparte el daño. hits: [unidad, {cover}].

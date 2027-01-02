@@ -520,4 +520,9 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b0907;color:#f3e7cf;
 /* Apuntando en pelea, el letrero sube para no tapar dónde va a caer. */
 .m-apunta.alto{bottom:auto;top:calc(var(--st,0px) + 124px)}
 /* Auxiliar a quien se está muriendo a tu lado. */
-.m-auxilio{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(var(--sb,0px) + 190px);z-index:6;min-height:44px;padding:8px 16px;border-radius:10px;border:2px solid #f0d49a;background:rgba(20,16,12,.92);color:#fff;font:600 15px/1.25 inherit;font-family:inherit;max-width:86vw}
+.m-auxilio{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(var(--sb,0px) + 190px);z-index:6;display:grid;gap:6px;justify-items:center;width:min(360px,92vw);text-align:center;color:#fff}
+.m-auxilio[hidden]{display:none}
+.m-auxilio strong{padding:4px 10px;border-radius:8px;background:rgba(20,16,12,.88);font-size:14px}
+.m-auxilio div{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}
+.m-auxilio button{min-height:44px;padding:6px 12px;border-radius:10px;border:2px solid #f0d49a;background:rgba(20,16,12,.92);color:#fff;font-family:inherit;font-weight:600;font-size:14px}
+.m-despojos{display:grid;gap:6px;max-height:50vh;overflow:auto}

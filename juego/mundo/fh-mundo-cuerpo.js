@@ -872,7 +872,7 @@
     function trapo() {
       const T = globalThis.FHMundoTrapo; if (!T || !me) return; if (!me.limp) { st.trapo = null; return; }
       if (!st.trapo) { trace(); const at = {}; for (const k in TRAPO) at[k] = toWorld(X[id[TRAPO[k]]]); at.cabeza[1] += .11 * height; st.trapo = T.create(at, (x, z, y) => space.floorAt(x, z, y).y, {from: me.limp.from, size: height, ray: space.ray && ((o, d, l) => space.ray(o, d, l, {want: s => !s.ghost})?.p || null)}); }
-      st.trapo.step(dt); const m = k => toModel(st.trapo.points[k].p), dir = (a, b) => nrm(sub(m(b), m(a)));
+      st.trapo.pin(me.limp.drag ? ['mL', 'mR'] : null, me.limp.drag); st.trapo.step(dt); const m = k => toModel(st.trapo.points[k].p), dir = (a, b) => nrm(sub(m(b), m(a)));
       for (const n of ['Spine', 'Chest', 'Neck', 'Head', 'HandL', 'HandR', 'FootL', 'FootR', 'ShoulderL', 'ShoulderR']) if (id[n] !== undefined) put(id[n], [0, 0, 0, 1]);
       const up = dir('cadera', 'pecho'), s0 = dir('iR', 'iL'), side = nrm(sub(s0, mul(up, dot(s0, up)))), q1 = arc([0, 1, 0], up), q2 = arc(rot(q1, [1, 0, 0]), side), at = m('cadera'); hip[0] = at[0]; hip[1] = at[1]; hip[2] = at[2]; const H = id.Hips, whole = qm(q2, q1); trace(); put(H, parent[H] < 0 ? whole : qm(qi(Q[parent[H]]), whole)); trace();
       const aim = (n, rest_, a, b) => { const p = parent[id[n]]; glob(n, qm(arc(rot(Q[p], rest_), dir(a, b)), Q[p])); trace(); };
