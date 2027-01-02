@@ -424,6 +424,17 @@
    };
    return t;
  }
+ /* El pelaje: cambia el rojizo del cuerpo por el color pedido, conservando sus sombras, y tiñe crin y cola.
+    Lo claro (hocico y calzados) y los cascos se quedan. Con mancha, parches según dónde cae cada vértice. */
+ function pinta(g,{base,crin,mancha}){
+   const p=g.attributes.position,c=g.attributes.color,lin=h=>new THREE.Color(h).convertSRGBToLinear(),B=lin(base),M=mancha&&lin(mancha),K=lin(crin);
+   for(let i=0;i<c.count;i++){
+     const r=c.getX(i),v=c.getY(i),y=p.getY(i),z=p.getZ(i),x=p.getX(i);
+     if(r>.1&&v<r*.42){const t=M&&Math.sin(x*5+z*3.1)+Math.sin(y*4.3-z*5.7)>.55?M:B,k=Math.min(1.25,r/.48);c.setXYZ(i,t.r*k,t.g*k,t.b*k);}
+     else if(r>.03&&r<=.1&&v<r*.6&&y>.9)c.setXYZ(i,K.r,K.g,K.b);
+   }
+   c.needsUpdate=true;
+ }
  const GEAR={monta:['Silla','Brida'],tiro:['Arnes','Brida'],suelto:[]};
  function attachHorseGLB(rig,{scene,animations},flat=false){
    const mixer=new THREE.AnimationMixer(scene),clips=['Idle','Walk','Trot','Gallop'].map(name=>THREE.AnimationClip.findByName(animations,name)),extra=new Map(['Idle','Eat','RestL','RestR',...Object.keys(ACTS)].map(name=>[name,THREE.AnimationClip.findByName(animations,name)]));
@@ -446,6 +457,7 @@
    if(rig.removed){dispose();return false;}
    try{
      if(!clips.every(Boolean)||![...extra.values()].every(Boolean)||!skinned.length)throw Error('El GLB debe tener esqueleto, los cuatro aires y lo que hace parado.');
+     if(rig.pelaje)for(const n of skinned)if(n.name==='Caballo_Mesh')pinta(n.geometry,rig.pelaje);
      const cart=!!rig.offset,gearOf=()=>GEAR[cart||rig.tiro?'tiro':rig.reins?'monta':'suelto'];let worn=gearOf();
      scene.scale.setScalar(cart?1:GLB_SCALE/HORSE_RIG_SCALE);scene.position.z=rig.offset||0;
      for(const n of skinned)if(n.name!=='Caballo_Mesh')n.visible=worn.includes(n.name);
@@ -549,7 +561,7 @@
  function removeRig(view,rig){rig.removed=true;rig.glb?.dispose();rig.shadow?.material?.dispose();view.unmodel(rig.node);}
  function buildRig(view,C){const rig=mount(view,C.wagonRig({horseTint:'#bd8150',detail:view.state?.shadows===false?'medium':true}),C);rig.offset=3.12;if(horseURL&&THREE.GLTFLoader)loadHorse(rig,!!view.flat);return rig;}
  function buildHorse(view,C,o={}){
-   const rig=mount(view,C.horseRig(o),C);rig.node.scale.setScalar(HORSE_RIG_SCALE);rig.floorAt=o.floorAt;
+   const rig=mount(view,C.horseRig(o),C);rig.node.scale.setScalar(HORSE_RIG_SCALE*(o.talla||1));rig.floorAt=o.floorAt;rig.pelaje=o.pelaje;
    if(o.saddle){
      for(const [id,list] of [['lumbar',C.saddle()],['cabeza',C.bridle()]]){
        const b=rig.armature.bones.find(b=>b.id===id),p=b.p,node=view.model(C.put(list,{x:-p[0],y:-p[1],z:-p[2]}),{priority:true});b.bone.add(node);(rig.spare||=[]).push(node);
@@ -609,7 +621,7 @@
      for(const h of list){
        const d=hypot(h.x-me[0],h.z-me[2]);let rig=active.get(h.id);
        if(d>far&&rig){active.delete(h.id);removeRig(view,rig);continue;}
-       if(d<range&&!rig){rig=buildHorse(view,C,{tint:h.tint,detail:view.state?.shadows!==false,saddle:h.rideable!==false,floorAt:floorAt?(x,z)=>floorAt(x,z,h):null});rig.clock=h.id.length*.79;rig.seed=h.id;active.set(h.id,rig);}
+       if(d<range&&!rig){rig=buildHorse(view,C,{tint:h.tint,talla:h.talla,pelaje:h.pelaje,detail:view.state?.shadows!==false,saddle:h.rideable!==false,floorAt:floorAt?(x,z)=>floorAt(x,z,h):null});rig.clock=h.id.length*.79;rig.seed=h.id;active.set(h.id,rig);}
        if(rig){rig.graze=grazes(h,soft);rig.tiro=!!h.tiro;rig.seen=sees(h,me);poseRig(rig,h,h.y,dt);rig.node.visible=true;}
      }
    }
