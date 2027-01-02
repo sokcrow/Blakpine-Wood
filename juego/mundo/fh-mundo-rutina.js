@@ -88,7 +88,7 @@
   const GOODS = Object.freeze({
     pan: {name: 'Hogaza de pan', cost: 2, food: 1}, pastel: {name: 'Pastel de carne', cost: 8, food: 1}, fruta: {name: 'Fruta de temporada', cost: 1, food: 1}, verdura: {name: 'Verdura', cost: 1, food: 1}, queso: {name: 'Trozo de queso', cost: 10, food: 1}, huevos: {name: 'Media docena de huevos', cost: 6, food: 1}, pescado: {name: 'Pescado fresco', cost: 5, food: 1}, carne: {name: 'Trozo de carne', cost: 30, food: 1},
     cerveza: {name: 'Tarro de cerveza', cost: 4, now: 1}, vino: {name: 'Jarra de vino', cost: 20, now: 1}, comida: {name: 'Comida del día', cost: 30, now: 1}, cuarto: {name: 'Cuarto privado', cost: 50, now: 1, sleep: 1}, cuarto_lujo: {name: 'Cuarto de lujo', cost: 200, now: 1, sleep: 1},
-    ganzuas: {name: 'Kit de ladrón', cost: 500},
+    ganzuas: {name: 'Kit de ladrón', cost: 500}, cartografia: {name: 'Kit de cartografía', cost: 1500},
     raciones: {name: 'Raciones de un día', cost: 50}, antorcha: {name: 'Antorcha', cost: 1}, aceite: {name: 'Frasco de aceite', cost: 10}, cuerda: {name: 'Cuerda de cáñamo, 50 pies', cost: 100}, mochila: {name: 'Mochila', cost: 200}, morral: {name: 'Morral de cuero', cost: 100}, bolsa: {name: 'Bolsa de cintura', cost: 50}, costal: {name: 'Costal', cost: 1}, zurron: {name: 'Zurrón de cazador', cost: 150}, armazon: {name: 'Mochila de carga', cost: 400}, cartera: {name: 'Cartera de estudioso', cost: 250}, bolsita: {name: 'Bolsita de cordón', cost: 20}, estuche: {name: 'Estuche de frascos', cost: 100}, carcaj: {name: 'Carcaj', cost: 100}, saco: {name: 'Saco de dormir', cost: 100}, farol: {name: 'Farol con capucha', cost: 500}, pocion: {name: 'Poción de curación', cost: 5000},
     harina: {name: 'Libra de harina', cost: 2}, sal: {name: 'Libra de sal', cost: 5}, cera: {name: 'Libra de cera', cost: 20}, ceramica: {name: 'Vasija de barro', cost: 20}, hierbas: {name: 'Manojo de hierbas medicinales', cost: 50}, tejidos: {name: 'Yarda de tejido', cost: 50}, // precios de Eirden
     daga: {name: 'Daga', cost: 200}, martillo: {name: 'Martillo', cost: 100}, clavos: {name: 'Diez pitones de hierro', cost: 100}, flechas: {name: 'Veinte flechas', cost: 100}, virotes: {name: 'Veinte virotes', cost: 100}, flecha: {name: 'Flecha', cost: 5}, virote: {name: 'Virote', cost: 5}, herradura: {name: 'Herradura', cost: 20}, lena: {name: 'Brazada de leña', cost: 4}, heno: {name: 'Paca de heno', cost: 4}, piedra: {name: 'Piedra labrada', cost: 6}, espada: {name: 'Espada corta', cost: 1000},
@@ -110,7 +110,7 @@
     const warGoods = ['acero', 'espada_larga'];
     for (const [id, s] of Object.entries(shops)) {
       /* moved: lo de vestir que esta tienda le dejó a los oficios; en una partida vieja se va de su estante una sola vez */ const old = ok.shops?.[id], was = old && s.moved && !old.v ? {...old, stock: Object.fromEntries(Object.entries(old.stock || {}).filter(([g]) => !GOODS[g]?.wear || Object.hasOwn(s.goods, g)))} : old, full = id === 'herreria' ? Object.fromEntries([...Object.entries(Economia.tools).filter(([good]) => permits(good)), ...Object.entries(s.goods || {}).filter(([good]) => Arnes.of(good))]) : {...s.goods};
-      if (id !== 'herreria' && s.goods.cuerda) full.ganzuas = 2;
+      if (id !== 'herreria' && s.goods.cuerda) { full.ganzuas = 2; full.cartografia = 1; }
       const stock = Object.fromEntries(Object.entries(full).map(([g, n]) => [g, was?.stock?.[g] ?? n]));
       if (id !== 'herreria') {
         for (const [g, n] of Object.entries(was?.stock || {})) {

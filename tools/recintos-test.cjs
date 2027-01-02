@@ -1,7 +1,7 @@
 'use strict';
 // Recintos bajo tierra: mismo mapa siempre, ninguna sala encerrada, todos caben y un cuerpo de verdad baja, recorre y regresa.
 // node tools/recintos-test.cjs [semillas por tipo=20] [primera=1] [tipo] [con cuerpo=2]
-const a = require('node:assert/strict'), path = require('node:path'), M = n => require(path.resolve(__dirname, '../juego/mundo/fh-mundo-' + n + '.js')), R = M('recintos'), L = M('lugar'), P = M('paso'), T = M('sitio'), E = M('encuentros'), FOES = M('duelo').FOES, GOODS = M('rutina').GOODS;
+const a = require('node:assert/strict'), path = require('node:path'), M = n => require(path.resolve(__dirname, '../juego/mundo/fh-mundo-' + n + '.js')), R = M('recintos'), L = M('lugar'), P = M('paso'), T = M('sitio'), E = M('encuentros'), N = M('plano'), FOES = M('duelo').FOES, GOODS = M('rutina').GOODS;
 const each = +(process.argv[2] || 20), seed0 = +(process.argv[3] || 1), only = process.argv[4], bodies = +(process.argv[5] ?? 2), D = [[1, 0], [0, 1], [-1, 0], [0, -1]], H = .3, report = {};
 const sin = ({things, ...o}) => JSON.stringify({...o, things});
 /* Todo el piso al que llega un cuerpo desde la entrada, tanteado cada 30 cm contra las piezas de verdad. Las puertas se abren; la escalera de mano une sus dos puntas. */
@@ -14,8 +14,8 @@ function piso(place, spec) {
 }
 for (const tipo of only ? [only] : Object.keys(R.TIPOS)) { const Q = report[tipo] = {semillas: 0, tamanos: {}, salas: [], modulos: {}, pasos: {}, atajos: 0, puertas: 0, gente: [], quien: {}, cofres: [], caras: [], cuerpos: 0};
   for (let n = 0; n < each; n++) { const seed = Math.imul(seed0 * 1000 + n + 1, 2654435761) >>> 0, spec = R.place({tipo, seed}), plan = spec.plan, say = `${tipo} ${seed} ${plan.size}`, place = L.place(spec);
-    a.equal(sin(R.place({tipo, seed})), sin(spec), say + ' no se repite igual'); Q.semillas++; Q.tamanos[plan.size] = (Q.tamanos[plan.size] || 0) + 1; Q.salas.push(plan.rooms.length);
-    const G = R.TIPOS[tipo].sizes[plan.size]; a.ok(plan.fin !== null && plan.rooms.length >= G.rooms[0] - 1 && plan.rooms.length <= G.rooms[1], `${say} salas ${plan.rooms.length}`); a.equal(new Set(plan.rooms.map(q => q.level)).size, G.levels, say + ' pisos');
+    a.equal(sin(R.place({tipo, seed})), sin(spec), say + ' no se repite igual'); Q.semillas++; Q.tamanos[plan.size] = (Q.tamanos[plan.size] || 0) + 1; const salas = plan.rooms.filter(q => !q.paso).length; Q.salas.push(salas);
+    const G = R.TIPOS[tipo].sizes[plan.size]; a.ok(plan.fin !== null && salas >= G.rooms[0] - 1 && salas <= G.rooms[1], `${say} salas ${salas}`); a.equal(new Set(plan.rooms.map(q => q.level)).size, G.levels, say + ' pisos');
     for (const q of plan.rooms) Q.modulos[q.mod] = (Q.modulos[q.mod] || 0) + 1; for (const l of plan.links) { Q.pasos[l.kind] = (Q.pasos[l.kind] || 0) + 1; if (l.loop) Q.atajos++; if (l.leaf !== null) Q.puertas++; }
     // Nada encerrado: del piso al que se llega sale al menos un punto de cada sala, el centro de cada criatura y el lado de cada cofre.
     const go = piso(place, spec), llega = (x, z, y, r) => go.find(c => Math.abs(c.y - y) < .5 && Math.hypot(c.x - x, c.z - z) < r), cell = new Map(spec.cells.map(c => [c.i + ',' + c.j, c]));
@@ -25,6 +25,8 @@ for (const tipo of only ? [only] : Object.keys(R.TIPOS)) { const Q = report[tipo
       a.ok(q.encounters.length && q.cave.chests.length, `${say} vacío a nivel ${level}`); for (const e of q.encounters) { const crew = q.people.filter(p => p.foe === e.id); a.ok(crew.length === e.size && crew.some(p => p.id === e.lead)); if (level === 1) a.ok(crew.reduce((m, p) => m + FOES[p.beingId].xp, 0) <= 100, `${say} muy duro a nivel 1 ${e.name}`); } for (const c of q.cave.chests) for (const g in c.bag) a.ok(GOODS[g], 'cosa ' + g); for (const p of q.people) a.ok(FOES[p.beingId] && E.BODIES.has(p.beingId)); if (!F) continue;
       for (const p of q.people) { const f = F.space.floorAt(...p.at, p.y + .4).y; a.ok(Math.abs(f - p.y) < .12 && !T.blocked(F.space, ...p.at, .3, p.y + .45, p.y + 1.72), `${say} ${p.id} no cabe`); a.ok(llega(...p.at, p.y, .6), `${say} ${p.id} encerrado`); } for (const c of q.cave.chests) a.ok(llega(c.x, c.z, c.y, 1.4), `${say} ${c.id} no se alcanza`);
       const g = R.place({tipo, seed, level, done: [q.encounters[0].id, q.cave.chests[0].id]}); a.equal(g.encounters.length, q.encounters.length - 1); a.equal(g.cave.chests.length, q.cave.chests.length - 1); }
+    // El plano de quien lleva kit: nada al empezar, lo que pisa después, y todo cuando ya lo recorrió. Otro día sigue ahí.
+    { const caja = {}, storage = {getItem: k => caja[k] ?? null, setItem: (k, v) => { caja[k] = v; }}, A = N.create({map: spec, storage}); a.equal(A.visto.size, 0); a.ok(A.pisa([spec.spawn[0], spec.spawnY, spec.spawn[1]]) && A.visto.size === 1 && A.salas() === 0, say + ' plano al entrar'); for (const c of go) A.pisa([c.x, c.y, c.z]); a.equal(A.visto.size, spec.cells.length, say + ' plano incompleto'); a.equal(A.salas(), salas); a.equal(A.conocidos().length, G.levels); for (const p of plan.rooms) { const c = cell.get(String(p.tiles[0])); a.equal(A.piso([c.x + 1, p.f, c.z + 1]), p.level); } a.equal(N.create({map: spec, storage}).visto.size, spec.cells.length); }
     Q.caras.push(place.groups.flatMap(g => g.list).filter(s => !s.hidden).reduce((m, s) => m + s.faces.reduce((k, f) => k + f.length - 2, 0), 0));
     // Un cuerpo de verdad, con su tamaño y su paso, va de la entrada a cada sala y vuelve a salir.
     if (n < bodies) { for (const v of place.doors) v.piece && place.space.drop([v.piece]); const w = P.walker(place.space, {...P.traits({height: 1.78, str: 12}), bound: place.bound}, {at: [spec.spawn[0], spec.spawnY + .05, spec.spawn[1]], yaw: spec.yaw}); let here = go[0];

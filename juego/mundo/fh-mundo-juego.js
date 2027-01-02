@@ -103,6 +103,7 @@
         ['FHMundoEncuentros', 'fh-mundo-encuentros.js'],
         ['FHMundoCuevas', 'fh-mundo-cuevas.js'],
         ['FHMundoRecintos', 'fh-mundo-recintos.js'],
+        ['FHMundoPlano', 'fh-mundo-plano.js'],
         ['FHMundoPobladoSitio', 'fh-mundo-poblado-sitio.js'],
         ['FHMundoHexMiniatura', 'fh-mundo-hex-miniatura.js']
       ]) {
@@ -3120,6 +3121,14 @@ combate = root.FHMundoCombate.create({THREE, view, place, map, people, folk: tod
     let atEdge = false;
     const hinted = new Set(), unseen = new Set();
     if (map.cave?.pits) place.space.blind = who => who === me && [...unseen].some(f => me.pos[1] < f.y + 1.2 && f.cells.some(q => hypot(me.pos[0] - q[0], me.pos[2] - q[1]) < 3.2));
+    // En un recinto, con el kit de cartografía en la mochila, se va dibujando el plano de lo que recorres.
+    const plano = map.cave?.tipo && root.FHMundoPlano ? root.FHMundoPlano.create({map, storage: root.localStorage}) : null, planoBtn = plano ? tool('m-plano', 'mapa', 'Tu plano de este lugar', '', 'Plano') : null; if (plano) { planoBtn.hidden = true; planoBtn.onclick = () => drawer.hidden || !drawer.classList.contains('plano') ? verPlano(plano.piso(me.pos)) : (drawer.hidden = true); crowdBtn.after(planoBtn); }
+    function verPlano(nivel = plano.piso(me.pos)) {
+      const x = el('button', '', '✕'), head = el('header'), fila = el('div', 'm-row'); x.type = 'button'; x.setAttribute('aria-label', 'Cerrar'); x.onclick = () => { drawer.hidden = true; }; head.append(el('h2', '', 'Tu plano'), x);
+      const pisos = plano.conocidos(); if (pisos.length > 1) for (const n of pisos) { const b = el('button', n === nivel ? 'main' : '', 'Piso ' + (n + 1)); b.type = 'button'; b.setAttribute('aria-pressed', String(n === nivel)); b.onclick = () => verPlano(n); fila.append(b); }
+      const dibujo = plano.dibuja(doc, {yo: me.pos, rumbo: me.yaw, nivel, cofres: map.cave.chests.map(c => ({x: c.x, z: c.z, abierto: emptied.has(c.id)}))}), n = plano.salas();
+      drawer.className = 'm-panel hero plano'; drawer.setAttribute('aria-label', 'Tu plano'); drawer.replaceChildren(head, ...(dibujo ? [dibujo] : []), ...(fila.children.length ? [fila] : []), el('p', 'm-help', `${n === 1 ? 'Una sala dibujada' : n + ' salas dibujadas'}. Lo rojo es un paso que falta explorar.`)); drawer.hidden = false;
+    }
     function hexEdge() {
       if (combate?.on) return;
       const p = me.pos, near2 = (q, r) => abs(p[0] - q[0]) < r && abs(p[2] - q[1]) < r;
@@ -3128,6 +3137,7 @@ combate = root.FHMundoCombate.create({THREE, view, place, map, people, folk: tod
         // Las fosas se notan o no: Percepción pasiva contra lo bien que se esconde cada una. La que no viste no te frena en la orilla.
         for (const f of map.cave.pits || []) if (!hinted.has(f) && abs(p[1] - f.y) < 1.2 && f.cells.some(q => near2(q, 4.6))) { hinted.add(f); if (wits(hero).passive >= f.dc) say(f.kind === 'fosa' ? `El piso se corta: una fosa de ${f.feet} pies da a un piso de abajo.` : `Una chimenea de ${f.feet} pies baja al sótano: se escala.`, 'ya'); else unseen.add(f); }
         for (const f of unseen) if (p[1] < f.y - 2.5 && me.mode !== 'air') { unseen.delete(f); say('No viste la fosa. Estás en el sótano: busca la chimenea para subir.', 'bad'); }
+        if (plano) { const kit = market.bag.cartografia > 0; planoBtn.hidden = !kit; if (kit && plano.pisa(p) && drawer.classList.contains('plano')) verPlano(); }
         for (const h of map.cave.hints) if (!hinted.has(h) && abs(p[1] - h.y) < 1.2 && h.ends.some(q => near2(q, h.near || 1.5))) { hinted.add(h); say(h.say, 'ya'); }
         return;
       }

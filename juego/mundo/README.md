@@ -426,6 +426,10 @@ El nivel del suelo sale de `suelo`; con más de 14 % de pendiente contesta `{ok:
 `fh-mundo-recintos.js` arma criptas, sótanos de mansión y minas por semilla, cada uno en su propio mapa, como las cuevas. `place({tipo, seed, size, level, done})` da la misma ficha de lugar que `fh-mundo-cuevas`; `tipo` es `cripta`, `sotano` o `mina`. La misma semilla da el mismo mapa en todos los aparatos.
 
 - **Módulos:** cada sala es un renglón de `MODULOS` con su tamaño, su altura y sus muebles. Para sumar una sala se agrega un renglón. Los muebles se miden solos; el que no cabe, tapa una puerta o cierra el paso no se pone.
+- **Formas:** una sala puede llevar `dibujos`, su planta casilla por casilla (`#` es piso). `CRUCES` son los nudos de pasillo: sin gente ni marcos, de ahí salen vueltas y callejones.
+- **Tamaños:** chica 8 a 10 salas en 2 pisos; mediana 12 a 16 en 2 o 3; grande 18 a 24 en 3 o 4. Los cruces no cuentan como sala.
+- **La cámara:** se queda adentro. Las piezas con `obra: true` (muros, techos, dinteles) la detienen, y no hay corte de casa de muñecas.
+- **Plano:** con `cartografia` en la mochila, `fh-mundo-plano.js` dibuja las salas que pisas y cada pasillo hasta donde lo caminaste. Se guarda en `lumen.planos`.
 - **Quién vive ahí:** `QUIEN` pesa los renglones de `fh-mundo-encuentros` por lugar y por nivel.
 - **Cómo se entra:** un HEX con `lugar.cueva = {seed, tipo, at, out, yaw}` abre su recinto; sin `tipo`, su cueva. Todavía ningún HEX lleva `tipo`: que salgan solos en el mundo queda para después.
 - **Fosas:** no hay. Se baja de piso por escalera o por un tiro de mina con su escalera de mano.
