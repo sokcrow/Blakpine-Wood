@@ -19,11 +19,12 @@
 .carta .ficha{position:absolute;left:10px;bottom:10px;width:min(270px,46vw);max-height:calc(100% - 62px);overflow:auto;background:#241d15f2;border:1px solid #6d5a34;border-radius:10px;padding:8px 10px}
 .carta .ficha h3{margin:0 0 4px;font-size:15px;color:${ORO}}
 .carta .ficha p{margin:2px 0}
-.carta .ficha small{color:#b8a985}`;
+.carta .ficha small{color:#b8a985}
+.carta .ficha button{display:block;width:100%;margin:4px 0;text-align:left}`;
   function estilos(doc) { if (doc.getElementById('carta-css')) return; const s = doc.createElement('style'); s.id = 'carta-css'; s.textContent = CSS; doc.head.append(s); }
 
   /* Pinta lo que se sabe. s: pixeles por metro; (cx, cz): metro al centro. */
-  function pinta(g, w, h, {carta, mem, lugares, mapas, costa, geo, yo, rumbo = 0, cx, cz, s, elegido}) {
+  function pinta(g, w, h, {carta, mem, lugares, mapas, costa, geo, yo, rumbo = 0, cx, cz, s, elegido, inicio = false}) {
     g.fillStyle = FONDO; g.fillRect(0, 0, w, h);
     const X = x => (x - cx) * s + w / 2, Z = z => (z - cz) * s + h / 2, r = R * s, ancho = D.HEX_M * s, fino = ancho < 7;
     const forma = (x, z, k) => { g.beginPath(); ESQUINAS.forEach(([a, b], i) => g[i ? 'lineTo' : 'moveTo'](x + a * k, z + b * k)); g.closePath(); };
@@ -58,13 +59,14 @@
     }
     // Un dibujo por cada HEX que ocupan y el nombre una vez.
     const puestos = new Set();
-    for (const {x, z, sitio} of iconos) casas(g, x, z, max(4, min(r * .7, 22)), URBE[sitio.tipo] || 1);
+    for (const {x, z, sitio} of iconos) casas(g, x, z, max(inicio ? 11 : 4, min(r * .7, 22)), URBE[sitio.tipo] || 1);
     g.font = '13px Georgia,serif'; g.textAlign = 'center'; g.lineJoin = 'round';
     const rotulo = (t, x, z) => { g.lineWidth = 3; g.strokeStyle = '#000b'; g.strokeText(t, x, z); g.fillStyle = '#fff4d6'; g.fillText(t, x, z); };
-    for (const {x, z, sitio} of iconos) if (!puestos.has(sitio.id) && (ancho > 14 || URBE[sitio.tipo] >= 4)) { puestos.add(sitio.id); rotulo(sitio.nombre, x, z + max(14, r * .75)); }
+    for (const {x, z, sitio} of iconos) if (!puestos.has(sitio.id) && (inicio || ancho > 14 || URBE[sitio.tipo] >= 4)) { puestos.add(sitio.id); rotulo(sitio.nombre, x, z + max(14, r * .75)); }
     if (ancho > 16) for (const p of lugares) { if (mem.estado(p.q, p.r) !== 2) continue; const [mx, mz] = D.centro(p.q, p.r), x = X(mx), z = Z(mz), k = max(6, min(r * .34, 13)); g.beginPath(); g.arc(x, z, k, 0, PI * 2); g.fillStyle = '#241d15'; g.fill(); g.strokeStyle = ORO; g.lineWidth = 1.5; g.stroke(); g.fillStyle = '#fff4d6'; g.font = `${k * 1.4}px Georgia,serif`; g.textBaseline = 'middle'; g.fillText(LUGAR[p.kind] || '•', x, z + 1); g.textBaseline = 'alphabetic'; }
     if (elegido && ancho >= 7) { const [mx, mz] = D.centro(...elegido); forma(X(mx), Z(mz), r); g.strokeStyle = '#fff'; g.lineWidth = 2.5; g.stroke(); }
     // Tú.
+    if (inicio) return;
     g.save(); g.translate(X(yo[0]), Z(yo[1])); g.rotate(rumbo); g.beginPath(); g.moveTo(0, -11); g.lineTo(8, 8); g.lineTo(0, 4); g.lineTo(-8, 8); g.closePath(); g.fillStyle = '#c8322b'; g.fill(); g.strokeStyle = '#fff'; g.lineWidth = 2; g.stroke(); g.restore();
   }
   function adorno(g, b, x, z, r) {
@@ -95,30 +97,32 @@
   let geologia = null, continente = null;
 
   /* La carta. estado(): {yo: [x, z], rumbo, lugares, mapas}. Sin ningún mapa en el inventario devuelve null. */
-  function abre(doc, host, {carta, mem, estado, cerrar}) {
+  function abre(doc, host, {carta, mem, estado, cerrar, inicio = null}) {
     const {yo, lugares = [], mapas = []} = estado();
     if (!mapas.length) return null;
     estilos(doc);
     const caja = el(doc, 'div', 'carta'), c = el(doc, 'canvas'), cab = el(doc, 'header'), ficha = el(doc, 'div', 'ficha'), zoom = el(doc, 'div', 'zoom'), x = el(doc, 'button', 'cerrar', 'Cerrar');
-    cab.append(el(doc, 'b', '', 'Eirden'), el(doc, 'span', 'escala')); caja.append(c, cab, x, zoom, ficha); host.append(caja);
-    mem.pisa(...D.hex(...yo));
+    cab.append(el(doc, 'b', '', inicio ? '¿Dónde empieza tu aventura?' : 'Eirden'), el(doc, 'span', 'escala')); caja.append(c, cab, x, zoom, ficha); host.append(caja);
+    // Al empezar solo se escoge: se ve el terreno de todo Eirden y sus ciudades principales.
+    if (inicio) { x.hidden = true; carta = {...carta, vectores: {}, sitios: new Map([...carta.sitios].filter(([, v]) => inicio.ciudades.some(k => k.id === v.id)))}; } else mem.pisa(...D.hex(...yo));
     const geo = mapas.some(p => p.tipo === 'mapa_geologico') ? geologia ||= lamina(doc, carta, b => b !== 'agua' && COLOR[b]) : null;
     const costa = mapas.some(p => p.tipo === 'mapa_continental') ? continente ||= lamina(doc, carta, b => b === 'agua' ? '#27414f' : '#8a7c5a') : null;
-    let cx = yo[0], cz = yo[1], ancho = 46, elegido = D.hex(...yo), pendiente = 0;
+    let cx = yo[0], cz = yo[1], ancho = 46, elegido = inicio ? null : D.hex(...yo), pendiente = 0, ciudad = null;
     const s = () => ancho / D.HEX_M;
     const pide = () => { pendiente ||= root.requestAnimationFrame(dibuja); };
     function dibuja() {
       pendiente = 0; const q = estado(), [g, w, h] = lienzo(c);
-      pinta(g, w, h, {carta, mem, lugares, mapas, costa, geo, yo: q.yo, rumbo: q.rumbo, cx, cz, s: s(), elegido});
+      pinta(g, w, h, {carta, mem, lugares, mapas, costa, geo, yo: q.yo, rumbo: q.rumbo, cx, cz, s: s(), elegido, inicio: !!inicio});
       cab.lastChild.textContent = `100 px = ${D.metros(100 / s())}`;
     }
     function detalle() {
+      if (inicio) return escoge();
       ficha.textContent = ''; ficha.hidden = !elegido; if (!elegido) return;
       const [q, r] = elegido, v = D.ve(mem, mapas, q, r), f = carta.info(q, r), lejos = D.distancia(estado().yo, q, r);
-      const p = (t, cls) => ficha.append(el(doc, cls || 'p', '', t)), a = f && v.sitio(f.asentamiento) ? f.asentamiento : null;
+      const aqui = String(D.hex(...estado().yo)) === String(elegido), p = (t, cls) => ficha.append(el(doc, cls || 'p', '', t)), a = f && v.sitio(f.asentamiento) ? f.asentamiento : null;
       if (!f || !v.suelo && !a) { p('Sin explorar', 'h3'); p(`A ${D.metros(lejos)} en línea recta.`); return; }
       p(a ? a.nombre : f.nombre, 'h3');
-      p(lejos < D.HEX_M / 2 ? 'Estás aquí' : `A ${D.metros(lejos)} en línea recta`);
+      p(aqui ? 'Estás aquí' : `A ${D.metros(lejos)} en línea recta`);
       if (v.suelo) { p(a ? `${f.nombre} · ${f.clima}` : f.clima); if (f.agua.length) p(`Agua: ${f.agua.join(', ')}`); }
       if (v.todo && f.camino) p('Pasa un camino');
       if (a) { p(`${TIPO[a.tipo] || 'Poblado'}${a.reino ? ' · ' + a.reino : ''}`); if (a.especies.length) p(`Viven: ${a.especies.join(', ')}`); }
@@ -126,10 +130,25 @@
       if (v.todo) for (const l of lugares.filter(l => l.q === q && l.r === r)) p(`◆ ${l.name} (${(TIPO[l.kind] || l.kind).toLowerCase()}) · ${D.metros(lejos)}`);
       else if (v.e === 1) p('Visto de lejos: no sabes qué hay dentro.', 'small');
     }
-    function acerca(k, px, py) {
-      const [, w, h] = lienzo(c), nuevo = min(120, max(.7, ancho * k)), mx = cx + (px - w / 2) / s(), mz = cz + (py - h / 2) / s(); ancho = nuevo; cx = mx - (px - w / 2) / s(); cz = mz - (py - h / 2) / s(); pide();
+    const boton = (t, f) => { const b = el(doc, 'button', '', t); b.type = 'button'; b.onclick = f; return b; };
+    function escoge() {
+      ficha.textContent = ''; ficha.hidden = false;
+      if (!ciudad) { for (const k of inicio.ciudades) ficha.append(boton(k.nombre, () => mira(k))); return; }
+      ficha.append(el(doc, 'h3', '', ciudad.nombre), el(doc, 'p', '', `${TIPO[ciudad.tipo] || 'Ciudad'}${ciudad.reino ? ' · ' + ciudad.reino : ''}`));
+      if (ciudad.especies.length) ficha.append(el(doc, 'p', '', `Viven: ${ciudad.especies.join(', ')}`));
+      const va = boton('Empezar aquí', async () => { va.disabled = true; va.textContent = 'Preparando…'; try { await inicio.elige(ciudad.id); } catch (e) { va.disabled = false; va.textContent = 'No se pudo. Otra vez'; console.warn('[Lumen carta]', e); } });
+      ficha.append(va, boton('Ver otra ciudad', () => { ciudad = null; elegido = null; todas(); }));
     }
-    for (const [t, f] of [['+', () => acerca(2, c.clientWidth / 2, c.clientHeight / 2)], ['−', () => acerca(.5, c.clientWidth / 2, c.clientHeight / 2)], ['◎', () => { [cx, cz] = estado().yo; ancho = 46; elegido = D.hex(cx, cz); detalle(); pide(); }], ...(D.amplio(mapas) ? [['Continente', () => { const [, w, h] = lienzo(c); cx = 768 * D.ESCALA - 80 * D.ESCALA; cz = 512 * D.ESCALA - 72 * D.ESCALA; ancho = min(w / 1536, h / 1024) * D.HEX_M / D.ESCALA; elegido = null; detalle(); pide(); }]] : [])]) { const b = el(doc, 'button', '', t); b.type = 'button'; b.onclick = f; zoom.append(b); }
+    function mira(k) { ciudad = k; ancho = max(ancho, 9); elegido = D.hex(...k.pos); const [, w] = lienzo(c); [cx, cz] = k.pos; cx -= (w > 520 ? 90 : 60) / s(); escoge(); pide(); }
+    function todas() {
+      const xs = inicio.ciudades.map(k => k.pos[0]), zs = inicio.ciudades.map(k => k.pos[1]), [, w, h] = lienzo(c), lista = min(270, w * .46) + 80, botones = 110, libre = w - lista - botones;
+      ancho = max(.3, min(libre / (max(...xs) - min(...xs) || 1), (h - 120) / (max(...zs) - min(...zs) || 1)) * D.HEX_M);
+      cx = (max(...xs) + min(...xs)) / 2 - (lista - botones) / 2 / s(); cz = (max(...zs) + min(...zs)) / 2; escoge(); pide();
+    }
+    function acerca(k, px, py) {
+      const [, w, h] = lienzo(c), nuevo = min(120, max(inicio ? .3 : .7, ancho * k)), mx = cx + (px - w / 2) / s(), mz = cz + (py - h / 2) / s(); ancho = nuevo; cx = mx - (px - w / 2) / s(); cz = mz - (py - h / 2) / s(); pide();
+    }
+    for (const [t, f] of [['+', () => acerca(2, c.clientWidth / 2, c.clientHeight / 2)], ['−', () => acerca(.5, c.clientWidth / 2, c.clientHeight / 2)], ['◎', () => { if (inicio) { ciudad = null; elegido = null; return todas(); } [cx, cz] = estado().yo; ancho = 46; elegido = D.hex(cx, cz); detalle(); pide(); }], ...(D.amplio(mapas) && !inicio ? [['Continente', () => { const [, w, h] = lienzo(c); cx = 768 * D.ESCALA - 80 * D.ESCALA; cz = 512 * D.ESCALA - 72 * D.ESCALA; ancho = min(w / 1536, h / 1024) * D.HEX_M / D.ESCALA; elegido = null; detalle(); pide(); }]] : [])]) { const b = el(doc, 'button', '', t); b.type = 'button'; b.onclick = f; zoom.append(b); }
     const dedos = new Map(); let movido = 0;
     const local = e => { const b = c.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
     c.onpointerdown = e => { c.setPointerCapture(e.pointerId); dedos.set(e.pointerId, local(e)); if (dedos.size === 1) movido = 0; };
@@ -141,12 +160,14 @@
     };
     c.onpointerup = c.onpointercancel = e => {
       if (!dedos.delete(e.pointerId) || dedos.size || movido > 8 || e.type !== 'pointerup') return;
-      const [px, py] = local(e); elegido = D.hex(cx + (px - c.clientWidth / 2) / s(), cz + (py - c.clientHeight / 2) / s()); detalle(); pide();
+      const [px, py] = local(e);
+      if (inicio) { const lejos = k => hypot((k.pos[0] - cx) * s() + c.clientWidth / 2 - px, (k.pos[1] - cz) * s() + c.clientHeight / 2 - py), k = [...inicio.ciudades].sort((a, b) => lejos(a) - lejos(b))[0]; if (lejos(k) < 30) mira(k); return; }
+      elegido = D.hex(cx + (px - c.clientWidth / 2) / s(), cz + (py - c.clientHeight / 2) / s()); detalle(); pide();
     };
     c.onwheel = e => { e.preventDefault(); acerca(e.deltaY < 0 ? 1.25 : .8, ...local(e)); };
     const quita = () => { root.cancelAnimationFrame(pendiente); caja.remove(); };
     x.type = 'button'; x.onclick = () => { quita(); cerrar?.(); };
-    detalle(); dibuja();
+    if (inicio) todas(); else detalle(); dibuja();
     return {quita, dibuja, acerca};
   }
 

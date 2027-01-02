@@ -123,5 +123,18 @@
   }
   const mapa = (store = globalThis.localStorage) => motor ? ventana(motor, posicion(store, inicio), obra) : null;
 
-  return {ventana, vida, carga, mapa, poblados, cercano, sitio, posicion, recuerda, LADO, BORDE, DONDE};
+  /* Dónde empieza la aventura: una de las ciudades principales, dentro de sus calles, con el mapa de su zona. */
+  const INICIO = 'lumen.mundo.inicio', MAPAS = 'lumen.mundo.mapas', PRINCIPAL = {metropolis: 0, ciudad_grande: 1, ciudad_chica: 2};
+  const ciudades = (carta_ = carta) => [...new Map([...carta_.sitios.values()].filter(v => v.tipo in PRINCIPAL).map(v => [v.id, v])).values()].sort((a, b) => PRINCIPAL[a.tipo] - PRINCIPAL[b.tipo] || a.nombre.localeCompare(b.nombre));
+  async function empieza(id, store = globalThis.localStorage) {
+    const p = lista.find(v => v.id === id); if (!p) throw new Error('No hay ciudad ' + id);
+    await cambio(p.ancla);
+    const s = obra?.id === id ? obra.lugar.spawn : null, en = s ? [p.ancla[0] + s[0], p.ancla[1] + s[1]] : p.ancla, [q, r] = D.hex(...en);
+    recuerda(store, en);
+    try { store.setItem(INICIO, id); store.setItem(MAPAS, JSON.stringify([{tipo: 'mapa', zona: {q, r, radio: 6}}])); } catch { /* sin almacén dura la sesión */ }
+  }
+  const mapas = (store = globalThis.localStorage) => { try { const v = JSON.parse(store.getItem(MAPAS) || '[]'); return Array.isArray(v) ? v : []; } catch { return []; } };
+  const datos = () => carta;
+
+  return {INICIO, ciudades, empieza, mapas, datos, ventana, vida, carga, mapa, poblados, cercano, sitio, posicion, recuerda, LADO, BORDE, DONDE};
 });
