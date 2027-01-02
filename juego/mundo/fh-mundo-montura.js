@@ -60,7 +60,7 @@
    function near(me){
      if(!me||me.mode!=='ground'||me.prone>.05||me.lying||me.wet>.2||me.task||me.bench||me.work||me.cast||me.draw>.15)return null;
      let best=null,d=Infinity;
-     for(const h of list)if(h.rideable&&!h.ridden&&abs(me.pos[1]-h.y)<.5){
+     for(const h of list)if(h.rideable&&!h.ridden&&abs(me.pos[1]-h.y)<.5&&!(h.jineteMax&&(me.height||1.75)>h.jineteMax)){
        const dx=me.pos[0]-h.x,dz=me.pos[2]-h.z,c=cos(h.yaw),s=sin(h.yaw),u=dx*c-dz*s,v=dx*s+dz*c;
        const len=hypot(dx,dz);if(abs(u)>.56&&abs(u)<1.55&&abs(v)<1.12&&len<d){
          const ray=space.ray([me.pos[0],me.pos[1]+.9,me.pos[2]],[-dx/(len||1),0,-dz/(len||1)],len,{want:want(h)});
@@ -178,13 +178,13 @@
      sync(me,0);return true;
    }
    function sync(me,bob,saddle=null){
-     const r=ride,h=r.h,even=t=>t*.6+smooth(t)*.4,p=r.phase==='montando'?even(r.t):r.phase==='desmontando'?1-even(r.t):1;
-     const origin=r.phase==='desmontando'?r.end.pos:r.origin,dy=SEAT.y-(me.height||1.75)*.50;
-     const [x,z]=offset(h,0,SEAT.z);
+     const r=ride,h=r.h,talla=h.talla||1,even=t=>t*.6+smooth(t)*.4,p=r.phase==='montando'?even(r.t):r.phase==='desmontando'?1-even(r.t):1;
+     const origin=r.phase==='desmontando'?r.end.pos:r.origin,dy=SEAT.y*talla-(me.height||1.75)*.50;
+     const [x,z]=offset(h,0,SEAT.z*talla);
      const k=r.phase==='montando'?smooth((r.t-.15)/.85):r.phase==='desmontando'?1-smooth(r.t/.87):1;
      me.pos=[mix(origin[0],x,k),mix(origin[1],h.y+dy+bob,p),mix(origin[2],z,k)];me.yaw=r.phase==='montando'?r.yaw+turn(r.yaw,h.yaw)*smooth(r.t/.6):h.yaw;
      me.speed=abs(r.speed);me.vel=[sin(h.yaw)*r.speed,0,cos(h.yaw)*r.speed];me.mode='mounted';me.floor={y:h.y,n:[0,1,0],s:null};me.lift=0;me.offer=null;
-     me.mount={blend:p,seatY:h.y+SEAT.y+bob,seatZ:SEAT.z,horseScale:SCALE,horseY:h.y+bob,center:[h.x,h.z],yaw:h.yaw,gait:r.speed<-.03?'paso':GAITS[r.gear].id,speed:abs(r.speed),reversing:r.speed<-.03,phase:r.phase,side:r.side,...saddle,from:r.phase==='montando'?{pos:r.origin,yaw:r.yaw}:r.phase==='desmontando'?r.end:null};
+     me.mount={blend:p,seatY:h.y+SEAT.y*talla+bob,seatZ:SEAT.z*talla,horseScale:SCALE*talla,horseY:h.y+bob,center:[h.x,h.z],yaw:h.yaw,gait:r.speed<-.03?'paso':GAITS[r.gear].id,speed:abs(r.speed),reversing:r.speed<-.03,phase:r.phase,side:r.side,...saddle,from:r.phase==='montando'?{pos:r.origin,yaw:r.yaw}:r.phase==='desmontando'?r.end:null};
    }
    function stop(me){
      if(!ride||ride.who!==me||ride.phase!=='montado')return {ok:false,why:'Espera a terminar de montar.'};
@@ -210,7 +210,7 @@
      const back=l>.07&&(alignment<-.63||r.speed<-.03&&alignment<-.26);
      const aim=heading+(back?PI:0),dyaw=l>.07?turn(h.yaw,aim):0;
      const rate=mix(2.7,1.2,clamp(abs(r.speed)/5.5,0,1)),yaw=h.yaw+clamp(dyaw,-dt*rate,dt*rate);
-     let ask=l>.07?(back?-REVERSE:gaits[r.gear].speed)*l*max(0,cos(turn(yaw,aim))):0;
+     let ask=l>.07?(back?-REVERSE:gaits[r.gear].speed*(h.paso||1))*l*max(0,cos(turn(yaw,aim))):0;
      // Antes de invertir el sentido, frenar; la marcha atrás siempre es paso.
      if(ask*r.speed<0)ask=0;
      const delta=ask-r.speed,accel=abs(ask)>abs(r.speed)?3.4:7;
@@ -241,7 +241,9 @@
    function pose(me,bob,saddle){if(ride&&ride.who===me)sync(me,bob,saddle);}
    function save(){return Object.fromEntries(list.map(h=>[h.id,{x:+h.x.toFixed(3),y:+h.y.toFixed(3),z:+h.z.toFixed(3),yaw:+h.yaw.toFixed(4)}]));}
    function safePlayer(me){return ride?.who===me?(landing(ride.h,me)?.pos||ride.lastSafe):null;}
-   return {near,recoveryNear,mountedRecovery,action,recover,cartBodies,start,stop,change,update,pose,save,safePlayer,get current(){return ride;},get gait(){return ride?gaits[ride.gear]:null;}};
+   // Un caballo que llega después de armado el lugar (recién comprado, o tuyo de otra parte).
+   function adopta(h){h.solids=[];list.push(h);apply(h,{x:h.x,y:h.y,z:h.z,yaw:h.yaw});h.rideable=true;h.ridden=false;homes.set(h.id,{x:h.x,y:h.y,z:h.z,yaw:h.yaw});return h;}
+   return {adopta,near,recoveryNear,mountedRecovery,action,recover,cartBodies,start,stop,change,update,pose,save,safePlayer,get current(){return ride;},get gait(){return ride?gaits[ride.gear]:null;}};
  }
  return {create,GAITS,REVERSE,SEAT,solid,offset};
 });

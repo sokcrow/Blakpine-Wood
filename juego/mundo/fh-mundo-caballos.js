@@ -35,5 +35,17 @@
   const oferta = (semilla, {guerra = false} = {}) => ['monta', 'monta', 'tiro', 'poni', ...(guerra ? ['guerra'] : [])].map((raza, i) => animal(raza, semilla + '.' + i));
   // Cuánto más corre (o menos) que un caballo de 60 pies: multiplica paso, trote y galope.
   const paso = a => a.vel / 60;
-  return {RAZAS, PELAJES, animal, oferta, paso};
+  /* Los que ya son tuyos, con dónde quedó cada uno en metros del mundo. */
+  const STORE = 'lumen.caballos';
+  const propios = store => { try { const v = JSON.parse(store?.getItem(STORE) || '[]'); return Array.isArray(v) ? v.filter(a => RAZAS[a?.raza] && PELAJES[a.pelaje] && Array.isArray(a.en) && a.en.every(Number.isFinite)) : []; } catch { return []; } };
+  const escribe = (store, l) => { try { store?.setItem(STORE, JSON.stringify(l)); } catch { /* sin almacén dura la sesión */ } };
+  const compra = (store, a, en) => escribe(store, [...propios(store).filter(b => b.id !== a.id), {...a, en}]);
+  // Lo que se pone en el lugar: origen es dónde queda en el mundo su (0, 0).
+  const montura = (a, [ox, oz], y) => ({id: a.id, x: a.en[0] - ox, y, z: a.en[1] - oz, yaw: a.en[2] || 0, talla: a.talla, pelaje: PELAJES[a.pelaje], paso: paso(a), jineteMax: a.raza === 'poni' ? 1.4 : null});
+  function guarda(store, animales, [ox, oz]) {
+    const l = propios(store); if (!l.length) return;
+    for (const a of l) { const h = animales.find(v => v.id === a.id); if (h) a.en = [Math.round((h.x + ox) * 100) / 100, Math.round((h.z + oz) * 100) / 100, Math.round(h.yaw * 100) / 100]; }
+    escribe(store, l);
+  }
+  return {RAZAS, PELAJES, STORE, animal, oferta, paso, propios, compra, montura, guarda};
 });

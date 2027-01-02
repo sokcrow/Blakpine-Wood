@@ -13,3 +13,18 @@ test('las carretas del camino se levantan', () => {
   const L = require('../juego/mundo/fh-mundo-lugar.js');
   for (const k of ['carreta_abasto', 'carromato', 'coche_noble', 'carro_militar']) assert.ok(L.things[k]({x: 0, z: 0, y: 0, horse: false}).length > 20, k);
 });
+
+test('el comprado espera donde quedó, en metros del mundo, y corre a su paso', () => {
+  const m = new Map(), st = {getItem: k => m.get(k) ?? null, setItem: (k, v) => m.set(k, v)}, a = C.animal('monta', 3);
+  C.compra(st, a, [5000, 6000, 1]);
+  const h = C.montura(C.propios(st)[0], [4800, 5800], 2);
+  assert.deepEqual([h.x, h.z, h.paso], [200, 200, a.vel / 60]);
+  C.guarda(st, [{...h, x: 210}], [4800, 5800]);
+  assert.deepEqual(C.propios(st)[0].en, [5010, 6000, 1]);
+});
+
+test('el poblado dice dónde están sus establos', () => {
+  const S = require('../juego/mundo/fh-mundo-poblado-sitio.js'), sitio = {id: 'x', name: 'X', type: 'pueblo', seed: 7, cells: [[0, 0]], suelo: 'colinas', clima: 'templado'};
+  const p = S.arma(S.traza(sitio), sitio, 0).lugar.poblado;
+  assert.ok(p.establos.length > 0); assert.ok(p.establos.every(q => Number.isFinite(q.x) && Number.isFinite(q.z)));
+});
