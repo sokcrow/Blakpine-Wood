@@ -101,7 +101,7 @@
   }
   // Los cuerpos de las criaturas de cueva pesan: se piden hasta que una va a aparecer.
   const BEAST_FILE = {'giant-spider': 'aranas', 'gelatinous-cube': 'cienos', 'ochre-jelly': 'cienos', 'black-pudding': 'cienos', mimic: 'mimico', 'giant-rat': 'cuadrupedos', 'black-bear': 'cuadrupedos', 'brown-bear': 'cuadrupedos', 'giant-crab': 'insectos', 'swarm-of-rats': 'enjambres', 'swarm-of-bats': 'enjambres'}, beastLoads = new Map();
-  function beastFile(file) { if (!beastLoads.has(file)) beastLoads.set(file, loadWorldScript(`fh-mundo-bestias-${file}.js?v=20270101-hex8`).catch(error => { beastLoads.delete(file); throw error; })); return beastLoads.get(file); }
+  function beastFile(file) { if (!beastLoads.has(file)) beastLoads.set(file, loadWorldScript(`fh-mundo-bestias-${file}.js?v=20270101-hex9`).catch(error => { beastLoads.delete(file); throw error; })); return beastLoads.get(file); }
   // Solo se baja el archivo de la criatura que toca; los de láminas son los demás.
   const loadBeastBodies = kind => beastFile('cuerpo').then(() => Promise.all([beastFile('juego'), beastFile(BEAST_FILE[kind] || 'laminas')]));
   let localHexModules;
