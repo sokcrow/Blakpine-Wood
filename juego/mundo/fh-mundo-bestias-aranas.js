@@ -17,9 +17,6 @@
   };
 
   // Araña lobo: Mediana, más baja, parda y peluda, con dos ojazos.
-  const HUNTER = {...GIANT, skin: '#8a5a30', dark: '#33221a', leg: '#6e4526', band: '#e9b458', mark: '#f2cf7a', eye: '#a6f23c', fang: '#fff0cc', huge: true, fuzz: true};
-
-  // Las dos mallas (cerca y lejos) se hacen una sola vez y las comparten todas.
   const stock = new Map();
   function models(D) {
     if (stock.has(D)) return stock.get(D);
@@ -31,7 +28,7 @@
       legs.push({m, i, ids: [a, b, c], hip: hip.clone(), foot: foot.clone(), knee: J.knee, ankle: J.ankle});
     });
     const build = fine => {
-      const M = B.builder({sober: D === HUNTER}), n = fine ? 10 : 6, ln = fine ? 6 : 3;
+      const M = B.builder(), n = fine ? 10 : 6, ln = fine ? 6 : 3;
       // cabeza y pecho
       M.loft(torax, [[0, .58, -.24, .14, .11], [0, .62, -.08, .30, .20], [0, .64, .14, .34, .23], [0, .65, .34, .27, .22], [0, .64, .50, .20, .17], [0, .62, .58, .10, .09]], n, D.skin, {paint: p => p[1] > .78 && abs(p[0]) < .10 ? D.dark : D.skin});
       // panza: grande, alta y con galones
@@ -139,6 +136,5 @@
     caer: {T: 1.8, hit: 0, stays: true, at: (u, t) => { const hurt = arc(u, 0, .35), over = ease(.18, .62, u); return {roll: PI * over + .06 * sin(t * 30) * hurt, y: .25 * arc(u, .18, .62) - .10 * hurt, pitch: -.25 * hurt, curl: ease(.25, .85, u), twitch: arc(u, .45, 1), claws: .5 * hurt, fang: .35 * ease(.3, .7, u), tail: .22 * over}; }}
   };
 
-  B.register('giant-wolf-spider', {name: 'Araña lobo gigante', height: .68, radius: .8, speed: 2.4, view: 5.2, actions: ACTIONS, make: o => make(HUNTER, {...o, size: (o.size || 1) * .58})});
   B.register('giant-spider', {name: 'Araña gigante', height: 1.18, radius: 1.3, actions: ACTIONS, make: o => make(GIANT, o)});
 });

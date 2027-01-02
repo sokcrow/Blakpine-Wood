@@ -34,41 +34,6 @@
     coat: {fur: '#6d5a50', dark: '#463833', belly: '#9c877a', muzzle: '#8d7368', nose: '#d98b88', eye: '#d9362c', claw: '#efe2c8', ear: '#d99a92', tongue: '#b0525a', tail: '#cf9a92', paw: '#d49f94'}
   };
 
-  const WOLF = {
-    pelvis: [0, .66, -.40], spine: [0, .69, -.12], chest: [0, .72, .18], neck: [0, .80, .42], head: [0, .94, .58], jaw: [0, .87, .66],
-    body: [[-.64, .66, .06, .07], [-.56, .67, .17, .19], [-.40, .67, .20, .22], [-.16, .67, .16, .17], [.06, .70, .24, .28], [.24, .74, .29, .34], [.40, .78, .23, .27], [.52, .84, .17, .19]],
-    skull: [[.46, .84, .17, .19], [.58, .95, .20, .19], [.70, .96, .18, .16], [.79, .92, .11, .095], [.86, .89, .075, .065], [1.02, .85, .050, .040]], snout: 3,
-    lower: [[.64, .82, .12, .05], [.84, .78, .075, .032], [1.00, .79, .034, .018]], nose: [1.04, .87, .048], eye: [.100, 1.00, .80, .024], ear: [.135, 1.18, .62, .085, .20],
-    teeth: [.95, .83, .038, .065], mane: [[.06, .99, .11], [.20, 1.09, .15], [.34, 1.11, .16], [.46, 1.05, .12]],
-    front: [[.17, .66, .24], [.20, .36, .16], [.19, .11, .27], [.19, .045, .42]], hind: [[.16, .64, -.40], [.21, .40, -.24], [.19, .13, -.53], [.19, .045, -.35]],
-    legs: [.14, .085, .062, .075], claw: .055, tail: [[0, .74, -.60], [0, .74, -.78], [0, .68, -.94], [0, .56, -1.06], [0, .45, -1.14]], tailR: [.14, .03],
-    gait: {stride: 1.0, duty: .55, lift: .12, far: .42}, phase: [.5, 0, 0, .5], side: 1.45, swipe: false, brush: true,
-    coat: {fur: '#596275', dark: '#2a3042', belly: '#b9c0cc', muzzle: '#c9cdd6', nose: '#15121a', eye: '#ffd028', claw: '#f6ecd4', ear: '#c8868c', tongue: '#d4485c', tail: '#454d62', paw: '#3a4154'}
-  };
-  // el lagarto lleva las patas abiertas, con los codos hacia fuera
-  const LIZARD = {
-    pelvis: [0, .42, -.42], spine: [0, .44, -.06], chest: [0, .45, .32], neck: [0, .50, .60], head: [0, .54, .80], jaw: [0, .46, .86],
-    body: [[-.74, .39, .12, .11], [-.58, .42, .25, .20], [-.40, .43, .30, .24], [-.10, .42, .32, .23], [.20, .46, .38, .29], [.40, .47, .30, .24], [.58, .50, .22, .19], [.68, .52, .20, .18]],
-    skull: [[.62, .52, .21, .18], [.78, .58, .31, .20], [.94, .57, .29, .17], [1.08, .53, .21, .11], [1.18, .50, .16, .08], [1.38, .47, .09, .045]], snout: 4,
-    lower: [[.82, .43, .24, .07], [1.10, .40, .15, .045], [1.34, .42, .07, .025]], nose: [1.39, .49, .038], eye: [.225, .70, .92, .048], ear: null,
-    teeth: [1.28, .46, .05, .065], mane: [[-.60, .58, .12], [-.42, .66, .15], [-.22, .66, .17], [-.02, .67, .18], [.18, .74, .18], [.38, .70, .15], [.55, .68, .12]],
-    front: [[.25, .42, .32], [.58, .40, .24], [.66, .10, .42], [.70, .04, .62]], hind: [[.24, .40, -.42], [.60, .40, -.50], [.68, .11, -.72], [.74, .04, -.52]],
-    legs: [.16, .11, .08, .11], claw: .08, tail: [[0, .40, -.70], [0, .30, -.98], [0, .18, -1.26], [0, .11, -1.54], [0, .07, -1.80], [0, .06, -2.04]], tailR: [.17, .015],
-    gait: {stride: .90, duty: .68, lift: .11, far: .36}, phase: [.5, 0, 0, .5], side: 2.9, swipe: false, brush: true, pole: [1, .9, -.15],
-    coat: {fur: '#3f9b62', dark: '#d9632a', belly: '#e8d38a', muzzle: '#5cb874', nose: '#16341f', eye: '#ffc021', claw: '#fff0cc', ear: '#3f9b62', tongue: '#d4485c', tail: '#2f7d55', paw: '#2c6a45'}
-  };
-  const FROG = {
-    pelvis: [0, .34, -.30], spine: [0, .40, -.12], chest: [0, .46, .08], neck: [0, .50, .22], head: [0, .54, .32], jaw: [0, .44, .30],
-    body: [[-.50, .30, .10, .09], [-.40, .33, .25, .20], [-.24, .38, .34, .27], [-.04, .43, .38, .30], [.14, .47, .36, .27], [.28, .51, .33, .21], [.36, .53, .31, .18]],
-    skull: [[.28, .52, .34, .19], [.40, .56, .42, .18], [.52, .55, .41, .15], [.62, .54, .34, .11], [.69, .53, .24, .075], [.73, .52, .12, .045]], snout: 9,
-    lower: [[.28, .38, .33, .12], [.52, .39, .37, .085], [.70, .45, .17, .045]], nose: [.74, .56, .03], eye: [.235, .74, .46, .085], ear: null,
-    teeth: null, spots: true, tongue: 1.15,
-    front: [[.27, .38, .16], [.46, .22, .10], [.42, .07, .28], [.44, .03, .46]], hind: [[.25, .32, -.30], [.60, .36, -.04], [.52, .08, -.44], [.62, .03, -.14]],
-    legs: [.17, .095, .065, .11], claw: .045, tail: [[0, .30, -.44], [0, .27, -.50], [0, .25, -.53]], tailR: [.07, .02],
-    gait: {stride: .80, duty: .50, lift: .16, far: .34}, phase: [0, .05, .5, .55], side: 2.9, swipe: false, hop: .16, pole: [1, .35, .5],
-    coat: {fur: '#5fae3c', dark: '#2f6b2a', belly: '#f0d878', muzzle: '#f0d878', nose: '#1d3a18', eye: '#ffb21c', claw: '#bfe27a', ear: '#5fae3c', tongue: '#e0506e', tail: '#4c9132', paw: '#e79a3c'}
-  };
-
   const stock = new Map();
   function models(D) {
     if (stock.has(D)) return stock.get(D);
@@ -172,18 +137,6 @@
     golpe: hit(RAT), caer: fall(RAT)
   };
 
-  // el salto a morder, al tamaño de cada quien (k: 1 es la rata)
-  const leap = k => ({T: 1.05, hit: .52, at: u => { const crouch = ease(0, .30, u) * (1 - ease(.40, .52, u)), jump = ease(.38, .52, u) * (1 - ease(.66, 1, u)); return {y: (-.06 * crouch + .10 * jump) * k, z: (-.08 * crouch + .34 * jump) * k, pitch: .14 * crouch - .10 * jump, neck: .18 * crouch - .22 * jump, head: -.15 * jump, jaw: .65 * ease(.25, .42, u) * (1 - ease(.52, .6, u)), ears: .7, tail: .25 * jump}; }});
-  const WOLF_ACTS = {atacar: leap(2.1), golpe: hit(WOLF), caer: fall(WOLF)};
-  const LIZARD_ACTS = {atacar: leap(1.5), golpe: hit(LIZARD), caer: fall(LIZARD)};
-  const FROG_ACTS = {
-    atacar: {T: 1.15, hit: .52, at: u => { const back = ease(0, .30, u) * (1 - ease(.40, .52, u)), out = ease(.40, .52, u) * (1 - ease(.62, .82, u)); return {y: -.06 * back + .03 * out, z: -.08 * back + .14 * out, head: -.22 * back - .05 * out, jaw: .75 * ease(.22, .42, u) * (1 - ease(.74, .9, u)), tongue: out}; }},
-    golpe: hit(FROG), caer: fall(FROG)
-  };
-
-  B.register('wolf', {name: 'Lobo', height: 1.1, radius: .8, speed: 2.4, view: 6, actions: WOLF_ACTS, make: o => make(WOLF, o)});
-  B.register('giant-lizard', {name: 'Lagarto gigante', height: .82, radius: 1.5, speed: 1.5, view: 8, actions: LIZARD_ACTS, make: o => make(LIZARD, o)});
-  B.register('giant-frog', {name: 'Rana gigante', height: .9, radius: .75, speed: 1.4, view: 5.6, actions: FROG_ACTS, make: o => make(FROG, o)});
   B.register('giant-rat', {name: 'Rata gigante', height: .52, radius: .6, speed: 1.5, view: 4.8, actions: RAT_ACTS, make: o => make(RAT, o)});
   B.register('brown-bear', {name: 'Oso pardo', height: 1.5, radius: 1.3, speed: 2, actions: BEAR_ACTS, make: o => make(BEAR, o)});
   B.register('black-bear', {name: 'Oso negro', height: 1.02, radius: .9, speed: 2, view: 6.4, actions: BEAR_ACTS, make: o => make(BLACK, {...o, size: (o.size || 1) * .68})});

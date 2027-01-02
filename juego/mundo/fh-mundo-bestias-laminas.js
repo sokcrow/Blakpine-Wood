@@ -5,7 +5,8 @@
 (function (root, factory) {
   'use strict';
   const node = typeof module === 'object' && module.exports;
-  factory(node ? require('../assets/vendor/three.min.js') : root.THREE, node ? require('./fh-mundo-bestias-cuerpo.js') : root.FHMundoBestiasCuerpo);
+  const api = factory(node ? require('../assets/vendor/three.min.js') : root.THREE, node ? require('./fh-mundo-bestias-cuerpo.js') : root.FHMundoBestiasCuerpo);
+  if (node) module.exports = api; else root.FHMundoBestiasLaminas = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (THREE, B) {
   'use strict';
   const {sin, cos, abs, min, max, hypot, atan2, sqrt, PI} = Math, TAU = PI * 2, {clamp, ease, mix, arc, V} = B;
@@ -31,7 +32,7 @@
   const round = rows => rows.flatMap((r, i) => i === rows.length - 1 ? [r] : [r, r.map((v, c) => { if (typeof v !== 'number') return v; const a = rows[max(0, i - 1)][c] ?? v, d = rows[min(rows.length - 1, i + 2)][c] ?? rows[i + 1][c]; return (9 * (v + rows[i + 1][c]) - a - d) / 16; })]);
 
   function kit(M, k, fine, soft) {
-    const where = [], m = p => [p[0] * k, p[1] * k, p[2] * k], vert = (p, c, bone, ink = 1) => { const id = M.vert(m(p), c, bone, ink); where[id] = p; return id; }, tri = M.tri;
+    const where = [], m = p => [p[0] * k, p[1] * k, p[2] * k], off = [0, 0, 0], shift = (v = [0, 0, 0]) => off.splice(0, 3, ...v), vert = (p, c, bone, ink = 1) => { const id = M.vert(m([p[0] + off[0], p[1] + off[1], p[2] + off[2]]), c, bone, ink); where[id] = p; return id; }, tri = M.tri;
     // triángulo de una sola cara que mira hacia dir
     const facing = (a, b, c, dir) => { const A = where[a], n = cross(add(where[b], A, -1), add(where[c], A, -1)); n[0] * dir[0] + n[1] * dir[1] + n[2] * dir[2] >= 0 ? tri(a, b, c) : tri(a, c, b); };
     const quad = (a, b, c, d, dir) => { facing(a, b, d, dir); facing(a, d, c, dir); };
@@ -39,7 +40,7 @@
     const tube = (bone, rings, sides, color, {ink = 1, paint = null, flatBelow = 1} = {}) => {
       const of = (i, p) => typeof bone === 'function' ? bone(i, p) : bone, ids = []; let sideways = null; if (!fine && sides > 3) sides = max(3, sides - (sides > 5 ? 2 : 1));
       let src = i => i;
-      if (soft && fine) { if (sides > 4) sides = Math.round(sides * 1.4); if (rings.length > 2 && rings.length < 10) { rings = round(rings); src = i => i >> 1; } }
+      if (soft && fine) { if (sides > 4) sides = Math.round(sides * 1.4); if (rings.length > 2 && rings.length < 10) { let tall = false; rings = round(rings.map(r => { if (r.length > 4) tall = true; return tall && r.length === 4 ? [...r, r[3]] : r; })); src = i => i >> 1; } }
       const dirAt = i => unit(add(rings[min(rings.length - 1, i + 1)], rings[max(0, i - 1)], -1));
       rings.forEach((r, i) => {
         const d = dirAt(i); if (!sideways) sideways = abs(d[0]) > .9 ? [0, 0, 1] : [1, 0, 0];
@@ -76,7 +77,7 @@
     };
     // franja de una cara entre dos hileras de puntos, mirando hacia out(i)
     const band = (bone, a, b, color, out, ink = 1, sharp = false) => { let src = i => i; if (soft && fine && !sharp && a.length > 2) { a = round(a); b = round(b); src = i => i >> 1; } const of = i => typeof bone === 'function' ? bone(src(i)) : bone, col = i => typeof color === 'function' ? color(src(i)) : color, p = a.map((v, i) => vert(v, col(i), of(i), ink)), q = b.map((v, i) => vert(v, col(i), of(i), ink)); for (let i = 0; i + 1 < a.length; i++) quad(p[i], p[i + 1], q[i], q[i + 1], out(src(i))); };
-    return {k, fine, vert, tri, facing, quad, band, tube, cone, rock, plate, disc, eye, ribbon};
+    return {shift, k, fine, vert, tri, facing, quad, band, tube, cone, rock, plate, disc, eye, ribbon};
   }
 
   /* Placa de caparazón en cúpula. F y R: [z, medio ancho, alto del lomo, alto del borde] delante y atrás.
@@ -144,11 +145,13 @@
           const ankle = L.pts[2], foot = V(L.px, L.py + ankle.y * size + L.lift, L.pz).applyMatrix4(inv);
           let pole = L.pole;
           if (dead) {
-            if (D.curl) { const out = Math.sign(ankle.x) || 1; foot.lerp(L.hip.clone().add(V(out * L.l1 * .6 + .03 * sin(t * 21 + L.i) * (g.twitch || 0), -L.l1 * .45, .03 * sin(t * 17 + L.i * 2) * (g.twitch || 0))), dead); }
+            // loose: las patas se aflojan y acompañan al cuerpo que se tumba
+            if (D.loose) foot.lerp(L.hip.clone().add(ankle.clone().sub(L.pts[0]).multiply(V(...D.loose))), ease(0, 1, dead));
+            else if (D.curl) { const out = Math.sign(ankle.x) || 1; foot.lerp(L.hip.clone().add(V(out * L.l1 * .6 + .03 * sin(t * 21 + L.i) * (g.twitch || 0), -L.l1 * .45, .03 * sin(t * 17 + L.i * 2) * (g.twitch || 0))), dead); }
             else { const out = V(ankle.x * 1.35, 0, ankle.z * 1.35).applyMatrix4(rig.group.matrixWorld); out.y = floorAt(out.x, out.z) + ankle.y * size; foot.lerp(out.applyMatrix4(inv), ease(0, 1, dead)); pole = L.pole.clone().lerp(V(ankle.x, .12, ankle.z * .5), dead * .8); }
           }
           const pts = B.ik(L.hip, foot, L.l1, L.l2, pole), paw = L.pts[3].clone().sub(ankle);
-          L.chain([...pts, pts[2].clone().add(D.curl && dead > .5 ? paw : paw.applyQuaternion(level))]);
+          L.chain([...pts, pts[2].clone().add((D.curl || D.loose) && dead > .5 ? paw : paw.applyQuaternion(level))]);
         }
       }
       const ground = floorAt(s.x, s.z);
@@ -808,4 +811,5 @@
   reg('darkmantle', DARKMANTLE, 'Manto oscuro', 2.0, .6, 1.5, 4.4, MANTLE_ACTS);
   reg('grick', GRICK, 'Grick', 1.35, .9, 1.2, 5.4, GRICK_ACTS);
   reg('cloaker', CLOAK, 'Capa acechante', 2.3, 1.5, 2.4, 9, CLOAK_ACTS);
+  return {kit, make, along, reg, limb, SIDE, add, lerp, unit, cross, hash};
 });

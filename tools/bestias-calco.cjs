@@ -24,7 +24,7 @@ const [kind, out = kind + '.png', ref] = process.argv.slice(2);
   });
   const sheet = await browser.newPage({viewport: {width: ref ? 1536 : 768, height: 100}});
   const grid = '<div style="display:grid;grid-template-columns:repeat(2,384px);align-content:start">' + shots.map(s => `<img src="${s}" width=384 height=256>`).join('') + '</div>';
-  await sheet.setContent('<body style="margin:0;display:flex;background:#222">' + (ref ? `<img src="data:image/png;base64,${fs.readFileSync(ref).toString('base64')}" width=768 height=512>` : '') + grid);
+  await sheet.setContent('<body style="margin:0;display:flex;background:#222">' + (ref ? `<img src="data:image/png;base64,${fs.readFileSync(ref).toString('base64')}" width=768 style="align-self:flex-start">` : '') + grid);
   await sheet.screenshot({path: out, fullPage: true}); await browser.close();
   if (errors.length) { console.error(errors.join('\n')); process.exit(1); }
 })();

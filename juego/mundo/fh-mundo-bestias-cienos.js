@@ -196,7 +196,6 @@
     golpe: {T: .7, hit: 0, at: (u, t) => ({jolt: arc(u, 0, 1) * (1 - u * .4), joltT: t})},
     caer: {T: 2.2, hit: 0, stays: true, at: (u, t) => ({jolt: arc(u, 0, .4), joltT: t, melt: ease(.2, 1, u)})}
   };
-  B.register('gray-ooze', {name: 'Cieno gris', height: .55, radius: .9, speed: .5, view: 5, actions: OOZE_ACTS, make: ooze});
   B.register('ochre-jelly', {name: 'Gelatina ocre', height: 1.0, radius: 1.4, speed: .7, view: 7, actions: OOZE_ACTS, make: o => ooze(o, OCHRE)});
   B.register('black-pudding', {name: 'Pudín negro', height: 1.3, radius: 1.5, speed: 1, view: 7.6, actions: OOZE_ACTS, make: o => ooze(o, PUDDING)});
 
