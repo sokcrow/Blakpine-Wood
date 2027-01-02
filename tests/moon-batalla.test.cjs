@@ -21,3 +21,14 @@ test('la moneda irrompible perdida se agrieta y pega después con poder de moned
   } }
   assert.ok(perdio > 0 && gano > 0);
 });
+test('el escudo de la guardia dura todo el turno y se quita al empezar el siguiente', () => {
+  let varios = 0;
+  for (let s = 1; s <= 300; s++) { const e = nueva(s), m = B.de(e, 'mazo'); for (const u of e.unidades) u.velocidad = 3; e.planes = {mazo: {accion: 'defensa', meta: 'bruna'}};
+    const o = B.resuelve(e, {bruna: {accion: 0, meta: 'mazo'}, korgan: {accion: 0, meta: 'mazo'}});
+    const g = o.eventos.filter(x => x.e === 'guardia' && x.id === 'mazo'); assert.equal(g.length, 1);
+    const golpes = o.eventos.filter(x => x.e === 'golpe' && x.a === 'mazo'); assert.equal(golpes.reduce((n, x) => n + x.tapa, 0), Math.min(g[0].escudo, golpes.reduce((n, x) => n + x.tapa + x.dano, 0)));
+    if (golpes.some(x => x.de === 'korgan' && x.tapa) && golpes.some(x => x.de === 'bruna' && x.tapa)) varios++;
+    assert.ok(!B.de(o.estado, 'mazo').escudo); }
+  assert.ok(varios > 0);
+});
+test('con la sanidad baja avisa antes del pánico', () => { const e = nueva(2); B.de(e, 'bruna').sp = -35; const o = B.resuelve(e, {bruna: {accion: 'defensa', meta: 'mazo'}}), u = B.de(o.estado, 'bruna'); if (u.sp <= -30 && u.sp > -45) assert.ok(o.eventos.some(x => x.e === 'desanimo' && x.id === 'bruna')); assert.equal(B.REGLAS.desanimo, -30); });

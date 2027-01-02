@@ -16,6 +16,12 @@ Iconos. Salen del repo de Luminos (`Assets/Icons` y `Assets/Images/Buttons`), ac
 
 Dónde va cada uno, según `combat-v073-live.html`: el heptágono de la skill lleva el color y el sello de su pecado; junto al nombre, el tipo de daño; a la derecha, monedas y cuánto suma cada una; en los estados, potencia a la izquierda del icono y cuenta a la derecha; en el choque, el poder va dentro del heptágono y abajo se dice qué moneda pega y qué deja. Letra: Bebas Kai (Dharma Type, licencia SIL OFL 1.1).
 
+## Guardia, pronóstico y sanidad baja
+
+- El escudo de la guardia se gasta con cualquier ataque del turno (y con la quemadura) y se quita al empezar el siguiente.
+- Pronóstico: Dominante desde 90 %, Favorable desde 60, Parejo desde 40, Difícil desde 10 y Perdido por debajo.
+- Baja moral: aviso desde -30 de sanidad, sin penalización. El pánico sigue en -45. El -30 es nuestro: la wiki dice que cambia según la unidad.
+
 ## Los iconos que da Sok
 
 Cada uno es un archivo en `iconos/suyos/`, `.webp` o `.png` y sin fondo, con este nombre:

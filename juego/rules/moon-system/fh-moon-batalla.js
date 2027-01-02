@@ -17,7 +17,7 @@
   const REGLAS = Object.freeze({
     vida: .05, guardVigor: 2, spTemple: 2, estadoIngenio: 3, spPresencia: 3, velocidad: [1, 4],
     guard: [8, 10], evade: [8, 8],
-    ganar: 10, porChoque: .2, inversaGana: -15, derribar: 10, aliadoDerriba: 5, caeAliado: -10, panico: -45,
+    ganar: 10, porChoque: .2, inversaGana: -15, derribar: 10, aliadoDerriba: 5, caeAliado: -10, panico: -45, desanimo: -30,
     tope: 99, baraja: [1, 1, 1, 2, 2, 3], critico: .2, umbrales: [65, 35]
   });
   // Skills de 3 niveles: [base, poder por cara, monedas].
@@ -75,7 +75,7 @@
   function lanza(u, s, n, r, extra = 0) { const caras = []; let poder = poderEn(u, s) + extra; for (let i = 0; i < n; i++) { const c = r() < cara(u); caras.push(c); if (c) poder += s.cara; } return {caras, poder: max(0, poder)}; }
 
   /* Qué tan probable es ganar ese choque: se juega muchas veces en la cabeza, sin tocar el combate. */
-  const NOTAS = [[.8, 'Dominante'], [.6, 'Favorable'], [.4, 'Parejo'], [.2, 'Difícil'], [-1, 'Perdido']], recuerdo = new Map();
+  const NOTAS = [[.9, 'Dominante'], [.6, 'Favorable'], [.4, 'Parejo'], [.1, 'Difícil'], [-1, 'Perdido']], recuerdo = new Map();
   function ventaja(a, sa, b, sb) {
     const clave = [a.id, a.sp, sa.id, a.estados.charge?.c || 0, b.id, b.sp, sb.id, b.estados.charge?.c || 0].join(); if (recuerdo.has(clave)) return recuerdo.get(clave);
     const r = azar({semilla: 77}), A = nivelBono(a.of, b.of), B = nivelBono(b.of, a.of); let gana = 0; const N = 240;
@@ -97,12 +97,12 @@
   // ---- el turno
   function resuelve(antes, planesHeroes) {
     const e = copia(antes), r = azar(e), ev = [], planes = {...e.planes, ...copia(planesHeroes)}, usados = new Set();
-    const foto = ids => Object.fromEntries([...new Set(ids)].map(id => { const u = de(e, id); return [id, {hp: u.hp, sp: u.sp, estados: copia(u.estados), aturde: u.aturde, subido: u.subido, cruzados: u.cruzados}]; })), dice = (tipo, datos, ids = []) => ev.push({e: tipo, ...datos, u: foto(ids)});
+    const foto = ids => Object.fromEntries([...new Set(ids)].map(id => { const u = de(e, id); return [id, {hp: u.hp, sp: u.sp, estados: copia(u.estados), aturde: u.aturde, subido: u.subido, cruzados: u.cruzados, escudo: u.escudo || 0}]; })), dice = (tipo, datos, ids = []) => ev.push({e: tipo, ...datos, u: foto(ids)});
     const sp = (u, d, por) => { const v = max(-45, min(45, u.sp + d)); if (v === u.sp) return; d = v - u.sp; u.sp = v; dice('sp', {id: u.id, d, por}, [u.id]); };
     function quita(u, n) { const d = min(u.hp, max(0, round(n))); u.hp -= d; return d; }
     function umbral(u) { let nuevo = false; while (u.cruzados < u.umbrales.length && u.hp <= u.maxHp * u.umbrales[u.cruzados] / 100 + u.subido && u.hp > 0) { u.cruzados++; nuevo = true; } if (nuevo) { u.aturde = 2; dice('aturde', {id: u.id, nivel: u.cruzados}, [u.id]); } }
     function cae(u, por) {
-      if (u.hp > 0 || u.cae) return; u.cae = true; u.estados = {}; dice('cae', {id: u.id, por: por?.id}, [u.id]);
+      if (u.hp > 0 || u.cae) return; u.cae = true; u.estados = {}; u.escudo = 0; dice('cae', {id: u.id, por: por?.id}, [u.id]);
       if (por && por.lado !== u.lado && viva(por)) { sp(por, REGLAS.derribar, 'derribar'); for (const o of lado(e, por.lado)) if (o !== por) sp(o, REGLAS.aliadoDerriba, 'derribar'); } for (const o of lado(e, u.lado)) sp(o, REGLAS.caeAliado, 'caeAliado');
     }
     function efecto(u, m, [id, p, c, aQuien]) { const t = aQuien === 'yo' ? u : m; if (!viva(t)) return; if (id === 'explota') { const s = t.estados.tremor; if (s) { t.subido += s.p; dice('tiembla', {id: t.id, p: s.p}, [t.id]); gasta(t, 'tremor'); umbral(t); } return; }
@@ -113,13 +113,13 @@
      * Irrompibles (s.irrompible): al perder una vuelta del choque no se destruyen, se agrietan. Van primero y su poder de moneda queda en 1. */
     function pega(u, s, m, enteras, choques, poder0, rotas = 0) {
       const n = enteras + rotas;
-      let poder = poder0; const escudo = {v: 0}, dm = planes[m.id], def = dm && dm.accion === 'defensa' && puede(m) && !usados.has(m.id) ? skillDe(m, dm) : null; let huye = false;
-      if (def) { usa(m, def); const t = lanza(m, def, 1, r, nivelBono(m.df, u.of)); if (def.defensa === 'guard') { escudo.v = t.poder; dice('guardia', {id: m.id, escudo: t.poder, cara: t.caras[0]}, [m.id]); } else huye = true; }
+      let poder = poder0; const dm = planes[m.id], def = dm && dm.accion === 'defensa' && puede(m) && !usados.has(m.id) ? skillDe(m, dm) : null; let huye = false;
+      if (def) { usa(m, def); const t = lanza(m, def, 1, r, nivelBono(m.df, u.of)); if (def.defensa === 'guard') { m.escudo = (m.escudo || 0) + t.poder; /* el escudo aguanta hasta que acaba el turno */ dice('guardia', {id: m.id, escudo: t.poder, cara: t.caras[0]}, [m.id]); } else huye = true; }
       for (let i = 0; i < n && viva(u) && viva(m) && u.aturde < 2; i++) {
         const sale = r() < cara(u), rota = i < rotas; if (sale) poder = max(0, poder + (rota ? Math.sign(s.cara) : s.cara)); const b = u.estados.bleed; let sangra = 0; if (b) { sangra = quita(u, b.p); gasta(u, 'bleed'); }
         if (huye) { const t = lanza(m, def, 1, r, nivelBono(m.df, u.of)), ok = t.poder >= poder; dice('esquiva', {de: u.id, a: m.id, i, n, cara: sale, poder, contra: t.poder, ok, sangra}, [u.id, m.id]); if (sangra) cae(u, null); if (ok) continue; huye = false; }
         const critico = u.estados.poise && r() < min(1, .05 * u.estados.poise.p), d = (u.of - m.df) / (Math.abs(u.of - m.df) + 25), fisica = m.aturde ? .5 + .5 * m.cruzados : resiste(m.res[s.tipo] ?? 1), k = max(.05, 1 + fisica + resiste(m.res[s.pecado] ?? 1) + d + (critico ? REGLAS.critico : 0) + .03 * choques), rup = m.estados.rupture, sink = m.estados.sinking;
-        let dano = max(1, floor(poder * k)); if (rup) { dano += rup.p; gasta(m, 'rupture'); } const tapa = min(escudo.v, dano); escudo.v -= tapa; const real = quita(m, dano - tapa); if (critico) gasta(u, 'poise'); let hunde = 0; if (sink) { hunde = min(m.sp + 45, sink.p); m.sp -= hunde; gasta(m, 'sinking'); }
+        let dano = max(1, floor(poder * k)); if (rup) { dano += rup.p; gasta(m, 'rupture'); } const tapa = min(m.escudo || 0, dano); if (tapa) m.escudo -= tapa; const real = quita(m, dano - tapa); if (critico) gasta(u, 'poise'); let hunde = 0; if (sink) { hunde = min(m.sp + 45, sink.p); m.sp -= hunde; gasta(m, 'sinking'); }
         dice('golpe', {de: u.id, a: m.id, i, n, cara: sale, poder, dano: real, tapa, critico: !!critico, rota, ruptura: rup ? rup.p : 0, hunde, sangra, peso: k > 1.35 ? 'debil' : k < .85 ? 'resiste' : ''}, [u.id, m.id]);
         if (m.hp > 0) { for (const x of s.golpe) efecto(u, m, x); umbral(m); } cae(m, u); if (sangra) cae(u, null);
       }
@@ -143,8 +143,8 @@
       dice('sigue', {a: G.id, b: P.id});
     }
     // ---- cierra el turno
-    for (const u of e.unidades) { if (!viva(u)) continue; delete u.ingenioYa; const f = u.estados.burn; if (f) { const d = quita(u, f.p); gasta(u, 'burn'); dice('arde', {id: u.id, d}, [u.id]); umbral(u); cae(u, null); } if (!viva(u)) continue; for (const id of ['tremor', 'poise', 'charge']) gasta(u, id);
-      if (u.sp <= REGLAS.panico) { u.panico = (u.panico || 0) + 1; if (u.panico > 1) { u.panico = 0; sp(u, 45, 'calma'); } else dice('panico', {id: u.id}, [u.id]); } if (u.aturde && --u.aturde === 0) dice('repone', {id: u.id}, [u.id]); const p = planes[u.id]; if (p && p.accion !== 'defensa' && !usados.has(u.id)) u.mano.splice(p.accion, 1); }
+    for (const u of e.unidades) { if (!viva(u)) continue; delete u.ingenioYa; const f = u.estados.burn; if (f) { const tapa = min(u.escudo || 0, f.p); if (tapa) u.escudo -= tapa; const d = quita(u, f.p - tapa); gasta(u, 'burn'); dice('arde', {id: u.id, d}, [u.id]); umbral(u); cae(u, null); } if (!viva(u)) continue; for (const id of ['tremor', 'poise', 'charge']) gasta(u, id);
+      if (u.sp <= REGLAS.panico) { u.panico = (u.panico || 0) + 1; if (u.panico > 1) { u.panico = 0; sp(u, 45, 'calma'); } else dice('panico', {id: u.id}, [u.id]); } else if (u.sp <= REGLAS.desanimo) dice('desanimo', {id: u.id}, [u.id]); delete u.escudo; if (u.aturde && --u.aturde === 0) dice('repone', {id: u.id}, [u.id]); const p = planes[u.id]; if (p && p.accion !== 'defensa' && !usados.has(u.id)) u.mano.splice(p.accion, 1); }
     const H = lado(e, 'heroe').length, R = lado(e, 'rival').length; e.fin = !R ? 'gana' : !H ? 'pierde' : null; if (!e.fin) empieza(e); dice('finTurno', {turno: antes.turno, fin: e.fin}, e.unidades.map(u => u.id)); return {estado: e, eventos: ev};
   }
   // Para comprobar que dos pantallas acabaron igual.

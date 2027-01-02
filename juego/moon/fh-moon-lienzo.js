@@ -16,6 +16,8 @@
 
     const sinSombra = () => { g.shadowColor = 'transparent'; g.shadowBlur = g.shadowOffsetX = g.shadowOffsetY = 0; };
 
+    // Lo que se lee junto al nombre: lo más urgente.
+    const aviso = v => v.aturde ? ['Aturdido', '#ffd400'] : v.escudo > 0 ? ['Escudo ' + v.escudo, '#a6ecff'] : v.sp <= reglas.REGLAS.desanimo ? ['Baja moral', '#9db4ff'] : null;
     // ---- monedas
     function moneda(x, y, r, m) { // m: {v: 'gira'|'cara'|'cruz'|'lista', t0, t1, rota, irr, grieta}
       const T = escena.reloj, inv = m.inv; let ancho = 1, cara = m.v !== 'cruz', a = 1, dy = 0; if (m.rota !== undefined) { const k = (T - m.rota) / .42; if (k >= 1) return false; a = 1 - k; dy = k * k * 26; } else if (m.t1 !== undefined && T < m.t1) { const w = cos((T - (m.t0 || 0)) * 26 + x); ancho = max(.1, abs(w)); cara = w > 0; } else if (m.v === 'lista') { const w = cos(ahora * .006 + x * .05); ancho = .82 + .18 * abs(w); cara = true; }
@@ -66,7 +68,7 @@
       const par = modo === 'accion' && tablero ? tablero.par : null, propio = modo === 'plan' && vista !== 'todos', meta = activo && planes[activo]?.meta, lista = [...escena.actores.values()].filter(a => a.visto && !(a.vela < .5) && !a.visto.cae && !(a.cae && a.b.group.visible === false)).map(a => ({a, p: escena.pantalla(a.id, 0, W, H)})).filter(o => o.p && o.p.z < 1 && o.p.x > -30 && o.p.x < W + 30 && o.p.y > 0 && o.p.y < H + 60).sort((x, y) => x.p.y - y.p.y), puestos = estorbos(propio), suelta = 1 - exp(-min(80, max(0, ahora - antes)) / 90); antes = ahora; cabezas = [];
       for (const o of lista) { // medidas de cada quien, desde sus pies
         const {a, p} = o, v = a.visto; o.mio = a.id === activo && propio; o.ajeno = par && !par.includes(a.id); const r = o.r = clamp(p.m * .6, 25, o.ajeno ? 30 : o.mio ? parado ? 76 : 70 : propio ? 47 : parado ? 60 : 66); o.num = clamp(r * .56, 16, 40); o.sr = clamp(r * .2, 9, 15); o.t = o.mio ? 16 : r > 44 ? 15 : 13; o.nombre = !o.ajeno && (o.mio || par || r > 44); o.est = o.ajeno ? [] : renglones(v, o.t, max(r * 2.5, 116)); o.filas = altoFicha(o.t) + 3;
-        const ae = max(0, ...o.est.map(l => l.reduce((s, e) => s + e[3] + 3, -3))), base = r * PLANO; o.caja = [-max(r * 1.12, ae / 2), min(-r * .14, base - (o.nombre ? o.num * .62 + 13 : o.num * .5)) , max(r * .95 + o.sr, ae / 2, v.aturde ? (o.nombre ? mide(v.nombre, 13) + 18 : 0) + mide('Aturdido', 15) - r * 1.12 : 0), base + o.num * .55 + 3 + o.est.length * o.filas]; o.rango = o.mio ? 3 : par?.includes(a.id) ? 2.5 : a.id === meta ? 2 : o.ajeno ? 0 : 1;
+        const ae = max(0, ...o.est.map(l => l.reduce((s, e) => s + e[3] + 3, -3))), base = r * PLANO; o.caja = [-max(r * 1.12, ae / 2), min(-r * .14, base - (o.nombre ? o.num * .62 + 13 : o.num * .5)) , max(r * .95 + o.sr, ae / 2, aviso(v) ? (o.nombre ? mide(v.nombre, 13) + 18 : 0) + mide(aviso(v)[0], 15) - r * 1.12 : 0), base + o.num * .55 + 3 + o.est.length * o.filas]; o.rango = o.mio ? 3 : par?.includes(a.id) ? 2.5 : a.id === meta ? 2 : o.ajeno ? 0 : 1;
       }
       for (const o of [...lista].sort((x, y) => y.rango - x.rango || y.p.y - x.p.y)) {
         const {a, p, caja: c} = o, dx0 = clamp(p.x, 5 - c[0], W - 5 - c[2]) - p.x, en_ = (dx, dy) => [p.x + c[0] + dx, p.y + c[1] + dy, p.x + c[2] + dx, p.y + c[3] + dy], tapa = q => puestos.reduce((s, b) => s + encima(q, b) * (b[4] || 1), 0); let ant = corrido.get(a.id), va = [dx0, 0];
@@ -88,7 +90,7 @@
         escribe(String(v.hp), lx, base + num * .12, num, '#ff6a42', {f: TIT, orilla: max(3, num * .14)});
         const sp = v.sp, sc = sp > 0 ? '#79c8ff' : sp < 0 ? '#ff7a6b' : '#e6dfd3'; g.beginPath(); g.arc(sx, sy, sr, 0, PI * 2); g.fillStyle = '#17121a'; g.fill(); g.lineWidth = 2.4; g.strokeStyle = sp > 0 ? '#2f6f9e' : sp < 0 ? '#8c2f28' : '#3b2c20'; g.stroke(); escribe(String(sp), sx, sy + 1, sr * 1.2, sc, {f: TIT, al: 'center'});
         est.forEach((l, f) => { const total = l.reduce((s, e) => s + e[3] + 3, -3); let X = clamp(x - total / 2, 4, max(4, W - total - 4)); for (const [k, pot, cta, w] of l) { ficha(X, base + num * .55 + 3 + filas * (f + .5), k, pot, cta, t); X += w + 3; } });
-        if (v.aturde) escribe('Aturdido', lx + (nombre ? mide(v.nombre, 13) + 18 : 0), base - num * .62 - 5, 15, '#ffd400', {f: TIT, orilla: 4});
+        if (aviso(v)) escribe(aviso(v)[0], lx + (nombre ? mide(v.nombre, 13) + 18 : 0), base - num * .62 - 5, 15, aviso(v)[1], {f: TIT, orilla: 4});
         if (modo === 'plan') cabeza(a, p, propio, mio); g.restore();
       }
     }
