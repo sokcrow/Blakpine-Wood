@@ -1,5 +1,6 @@
 /* Lumen · mundo sin cuadrícula — el combate por turnos, solo reglas: iniciativa, acciones, tiradas y daño. Aquí no se dibuja ni se camina.
  * Las hojas salen del SRD 5.1 (CC-BY-4.0); una prueba las compara con el bestiario completo, que no se carga en el teléfono.
+ * Esqueleto, zombi, ghoul y momia traen la ficha del Motor de personajes, del SRD 5.2.1 (Wizards of the Coast LLC, CC-BY-4.0, https://www.dndbeyond.com/srd), traducida y adaptada.
  * Crítico de la casa, igual que en Blakpine: los dados al máximo, más una tirada, más el modificador una vez. */
 (function (root, factory) {
   'use strict';
@@ -23,9 +24,11 @@
     // Los de las cuevas, con los números de sus hojas de 5e (2014).
     kobold: {hp: 5, ac: 12, dex: 15, con: 9, int: 8, cr: .125, xp: 25, pack: true, attacks: [arm('daga', 'Daga', 4, 1, 4, 2, 'perforante'), arm('honda', 'Honda', 4, 1, 4, 2, 'contundente', {ranged: true, reach: 30, far: 120})]},
     goblin: {hp: 7, ac: 15, dex: 14, con: 10, int: 10, cr: .25, xp: 50, attacks: [arm('cimitarra', 'Cimitarra', 4, 1, 6, 2, 'cortante'), arm('arco', 'Arco corto', 4, 1, 6, 2, 'perforante', {ranged: true, reach: 80, far: 320})]},
-    skeleton: {hp: 13, ac: 13, dex: 14, con: 15, int: 6, cr: .25, xp: 50, attacks: [arm('espada', 'Espada corta', 4, 1, 6, 2, 'perforante'), arm('arco', 'Arco corto', 4, 1, 6, 2, 'perforante', {ranged: true, reach: 80, far: 320})]},
-    zombie: {hp: 22, ac: 8, dex: 6, con: 16, int: 3, cr: .25, xp: 50, attacks: [arm('golpe', 'Golpe', 3, 1, 6, 1, 'contundente')]},
-    ghoul: {hp: 22, ac: 12, dex: 15, con: 10, int: 7, cr: 1, xp: 200, attacks: [arm('garras', 'Garras', 4, 2, 4, 2, 'cortante')]},
+    // Los muertos del motor. weak: le duele el doble; immune: no le hace nada; grit: fortaleza de muerto viviente.
+    skeleton: {hp: 13, ac: 14, str: 10, dex: 16, con: 15, int: 6, wis: 8, cha: 5, cr: .25, xp: 50, weak: ['contundente'], immune: ['veneno'], attacks: [arm('espada', 'Espada corta', 5, 1, 6, 3, 'perforante'), arm('arco', 'Arco corto', 5, 1, 6, 3, 'perforante', {ranged: true, reach: 80, far: 320})]},
+    zombie: {hp: 15, ac: 8, str: 13, dex: 6, con: 16, int: 3, wis: 6, cha: 5, cr: .25, xp: 50, speed: 20, immune: ['veneno'], grit: true, attacks: [arm('golpe', 'Golpe', 3, 1, 8, 1, 'contundente')]},
+    ghoul: {hp: 22, ac: 12, str: 13, dex: 15, con: 10, int: 7, wis: 10, cha: 6, cr: 1, xp: 200, immune: ['veneno'], attacks: [arm('mordisco', 'Mordisco', 4, 1, 6, 2, 'perforante', {times: 2, also: [1, 6, 'necrótico']}), arm('garra', 'Garra', 4, 1, 4, 2, 'cortante')]},
+    mummy: {hp: 58, ac: 11, str: 16, dex: 8, con: 15, int: 6, wis: 12, cha: 12, cr: 3, xp: 700, speed: 20, saves: ['wis'], weak: ['fuego'], immune: ['necrótico', 'veneno'], attacks: [arm('puno', 'Puño putrefacto', 5, 1, 10, 3, 'contundente', {times: 2, also: [3, 6, 'necrótico']})]},
     bugbear: {hp: 27, ac: 16, dex: 14, con: 13, int: 8, cr: 1, xp: 200, attacks: [arm('lucero', 'Lucero del alba', 4, 2, 8, 2, 'perforante')]},
     hobgoblin: {hp: 11, ac: 18, dex: 12, con: 12, int: 10, cr: .5, xp: 100, attacks: [arm('espada', 'Espada larga', 3, 1, 8, 1, 'cortante'), arm('arco', 'Arco largo', 3, 1, 8, 1, 'perforante', {ranged: true, reach: 150, far: 600})]},
     drow: {hp: 13, ac: 15, dex: 14, con: 10, int: 11, cr: .25, xp: 50, attacks: [arm('espada', 'Espada corta', 4, 1, 6, 2, 'perforante'), arm('ballesta', 'Ballesta de mano', 4, 1, 6, 2, 'perforante', {ranged: true, reach: 30, far: 120})]},
@@ -173,11 +176,13 @@
       if (k.save && !b.out) { const v = k.save; r.save = me.save(b, v.stat, v.dc); const m = harm(v.count, v.die, 0, false); r.damage += me.hurt(b, r.save.ok ? v.half ? floor(m / 2) : 0 : m, v.type); } return r;
     };
     me.hurt = (b, n, type, crit = false) => {
-      if (b.rage && ['cortante', 'perforante', 'contundente'].includes(type)) n = floor(n / 2); if ((b.resist || []).includes(type)) n = floor(n / 2); n = max(0, floor(n)); b.guarded = 0; if (!n) return 0;
+      if (b.rage && ['cortante', 'perforante', 'contundente'].includes(type)) n = floor(n / 2); if (b.immune?.includes(type)) n = 0; if ((b.resist || []).includes(type)) n = floor(n / 2); if (b.weak?.includes(type)) n = floor(n) * 2; n = max(0, floor(n)); b.guarded = 0; if (!n) return 0;
       // El resguardo de su armadura: gasta la reacción y una sola vez. No se usa en un rasguño.
       if (b.guard === type && !b.out && b.reaction > 0 && (n >= 4 || n >= b.hp)) { const k = ceil(n / 2); b.guard = null; b.reaction = 0; b.guarded = k; n -= k; if (!n) return 0; }
       if (b.out === 'estable') { b.out = 'muriendo'; b.deaths = {ok: 0, bad: 0}; }
-      if (b.out === 'muriendo') { b.deaths.bad += crit ? 2 : 1; if (b.deaths.bad >= 3 || n >= b.max) b.out = 'muerto'; return n; } const left = b.hp - n; b.hp = max(0, left); if (!b.hp) b.out = -left >= b.max ? 'muerto' : 'muriendo'; if (b.out) { b.rage = false; b.deaths = {ok: 0, bad: b.out === 'muerto' ? 3 : 0}; }
+      if (b.out === 'muriendo') { b.deaths.bad += crit ? 2 : 1; if (b.deaths.bad >= 3 || n >= b.max) b.out = 'muerto'; return n; } let left = b.hp - n;
+      // Un zombi al que tumban puede seguir de pie con 1 PG, salvo que el golpe sea crítico o radiante.
+      if (left <= 0 && b.grit && !crit && type !== 'radiante' && me.save(b, 'con', 5 + n).ok) { left = 1; b.stood = true; } b.hp = max(0, left); if (!b.hp) b.out = -left >= b.max ? 'muerto' : 'muriendo'; if (b.out) { b.rage = false; b.deaths = {ok: 0, bad: b.out === 'muerto' ? 3 : 0}; }
       if (!b.out && b.splits?.includes(type) && b.hp >= 10 && b.reaction > 0 && me.bud(b)) { b.reaction = 0; b.parted = true; } return n;
     };
     /* Lo que se divide: con 10 PG o más, un corte o un relámpago lo parte en dos más chicos con la mitad de lo que le quedaba, y gasta su reacción.

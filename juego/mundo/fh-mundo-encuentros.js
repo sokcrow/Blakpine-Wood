@@ -13,14 +13,14 @@
   const WIDE = new Set(['gelatinous-cube', 'otyugh', 'giant-bat', 'chuul', 'roper', 'cloaker', 'xorn', 'black-pudding', 'brown-bear', 'giant-spider', 'ochre-jelly', 'troll']);
   // Experiencia del SRD y nombre en español. tall: cuánto techo pide.
   const BEINGS = Object.freeze({
-    skeleton: ['Esqueleto', 50], zombie: ['Zombi', 50], ghoul: ['Necrófago', 200], ghast: ['Ghast', 450], shadow: ['Sombra', 100], specter: ['Espectro', 200], wight: ['Tumulario', 700],
+    skeleton: ['Esqueleto', 50], zombie: ['Zombi', 50], ghoul: ['Ghoul', 200], mummy: ['Momia', 700], ghast: ['Ghast', 450], shadow: ['Sombra', 100], specter: ['Espectro', 200], wight: ['Tumulario', 700],
     goblin: ['Goblin', 50], hobgoblin: ['Hobgoblin', 100], bugbear: ['Osgo', 200], kobold: ['Kobold', 25], orc: ['Orco', 100], drow: ['Drow', 50], duergar: ['Duergar', 200], grimlock: ['Grimlock', 50],
     lizardfolk: ['Hombre lagarto', 100], cultist: ['Sectario', 25], 'cult-fanatic': ['Fanático', 450], bandit: ['Bandido', 25], 'bandit-captain': ['Cabecilla', 450], ogre: ['Ogro', 450, 3.7], troll: ['Trol', 1800, 3.7], minotaur: ['Minotauro', 700, 3.7], gargoyle: ['Gárgola', 450, 3.2],
     'giant-rat': ['Rata gigante', 25], 'swarm-of-rats': ['Enjambre de ratas', 50], 'swarm-of-bats': ['Enjambre de murciélagos', 50], 'giant-bat': ['Murciélago gigante', 50], 'giant-centipede': ['Ciempiés gigante', 50], 'giant-spider': ['Araña gigante', 200], 'giant-wolf-spider': ['Araña lobo gigante', 50], stirge: ['Estirge', 25], 'giant-fire-beetle': ['Escarabajo de fuego', 10], 'giant-lizard': ['Lagarto gigante', 50], 'giant-frog': ['Rana gigante', 50], 'giant-crab': ['Cangrejo gigante', 25],
     'black-bear': ['Oso negro', 100], 'brown-bear': ['Oso pardo', 200], wolf: ['Lobo', 50], darkmantle: ['Manto oscuro', 100, 3], 'rust-monster': ['Monstruo de óxido', 100], grick: ['Grick', 450], mimic: ['Mímico', 450], roper: ['Roper', 1800, 3.3], 'violet-fungus': ['Hongo violeta', 50], 'gray-ooze': ['Cieno gris', 100], 'ochre-jelly': ['Gelatina ocre', 450], 'black-pudding': ['Pudín negro', 1100], 'gelatinous-cube': ['Cubo gelatinoso', 450, 3.3],
     'gibbering-mouther': ['Farfullador', 450], otyugh: ['Otyugh', 1800, 2.9], chuul: ['Chuul', 1100], cloaker: ['Capa acechante', 3900, 3.3], xorn: ['Xorn', 1800]
   });
-  const BODIES = new Set('skeleton zombie ghoul ghast shadow specter wight goblin hobgoblin bugbear kobold orc drow duergar grimlock lizardfolk cultist cult-fanatic bandit bandit-captain ogre troll minotaur gargoyle giant-spider gelatinous-cube mimic otyugh chuul cloaker xorn rust-monster roper gibbering-mouther darkmantle grick giant-rat giant-crab swarm-of-rats swarm-of-bats black-bear brown-bear ochre-jelly black-pudding wolf giant-bat stirge violet-fungus gray-ooze giant-lizard giant-frog giant-wolf-spider giant-fire-beetle giant-centipede'.split(' '));
+  const BODIES = new Set('skeleton zombie ghoul mummy ghast shadow specter wight goblin hobgoblin bugbear kobold orc drow duergar grimlock lizardfolk cultist cult-fanatic bandit bandit-captain ogre troll minotaur gargoyle giant-spider gelatinous-cube mimic otyugh chuul cloaker xorn rust-monster roper gibbering-mouther darkmantle grick giant-rat giant-crab swarm-of-rats swarm-of-bats black-bear brown-bear ochre-jelly black-pudding wolf giant-bat stirge violet-fungus gray-ooze giant-lizard giant-frog giant-wolf-spider giant-fire-beetle giant-centipede'.split(' '));
   // Las que traen cuerpo de bestia (fh-mundo-bestias-*). Sumar una: aquí, en BODIES y su hoja en fh-mundo-duelo.
   const BEASTS = new Set(['giant-spider', 'gelatinous-cube', 'mimic', 'otyugh', 'chuul', 'cloaker', 'xorn', 'rust-monster', 'roper', 'gibbering-mouther', 'darkmantle', 'grick', 'giant-rat', 'giant-crab', 'swarm-of-rats', 'swarm-of-bats', 'black-bear', 'brown-bear', 'ochre-jelly', 'black-pudding', 'wolf', 'giant-bat', 'stirge', 'violet-fungus', 'gray-ooze', 'giant-lizard', 'giant-frog', 'giant-wolf-spider', 'giant-fire-beetle', 'giant-centipede']);
   // Las que se hacen pasar por otra cosa: a cuántos metros saltan y qué Percepción pasiva las descubre.
@@ -62,6 +62,7 @@
       row('ogro', 'La guarida de un ogro', [0, 3, 6], [['ogre', [, '1', '1d2']]], 'bruto', ['huesos', 'fogata']),
       row('minotauro', 'El dueño del laberinto', [0, 0, 4], [['minotaur', [, , '1']]], 'bruto', ['huesos', 'huesos'], {size: 'grande'}),
       row('trol', 'La guarida de un trol', [0, 0, 3], [['troll', [, , '1']]], 'bruto', ['huesos', 'huesos']),
+      row('momias', 'Lo que envolvieron con cuidado', [0, 2, 3], [['mummy', [, '1', '1']], ['zombie', [, , '1d3']]], 'tumba', ['altar', 'brasero'], {bajo: true}),
       row('tumulario', 'Una tumba que alguien guarda', [0, 0, 3], [['wight', [, , '1']], ['skeleton', [, , '1d2']]], 'tumba', ['altar', 'brasero']),
       row('aranas', 'Un nido de arañas', [6, 7, 7], [['giant-wolf-spider', ['1d2', '1d3', '1d3']], ['giant-spider', [, '1', '1d3']]], 'bestia', ['huesos']),
       row('osos', 'La cueva de un oso', [5, 5, 3], [['black-bear', ['1', , ]], ['brown-bear', [, '1', '1d2']]], 'bestia', ['huesos']),
@@ -106,8 +107,9 @@
   function dice(text) { const m = /^(?:(\d+)d(\d+))?(?:\+?(\d+))?$/.exec(text || ''); if (!m || !text) throw new RangeError('Tirada inválida: ' + text); const n = +(m[1] || 0), d = +(m[2] || 0), k = +(m[3] || 0); return {n, d, k, min: n + k, max: n * d + k, roll: r => { let sum = k; for (let i = 0; i < n; i++) sum += 1 + floor(r() * d); return sum; }}; }
   const ready = (e, t, bodies) => e.who.some(([b, l]) => l[t] && bodies.has(b));
   // Los renglones que pueden salir, con su porcentaje ya repartido a 100.
-  function chances(id, {level = 1, water = false, size, bodies = BODIES, all = false} = {}) {
-    const t = tier(level), list = TABLES[id].filter(e => e.odds[t] > 0 && (water || !e.water) && (!size || !e.size || e.size === size) && (all || ready(e, t, bodies))), sum = list.reduce((a, e) => a + e.odds[t], 0);
+  // bajo: solo en los recintos bajo tierra, para que las cuevas que ya existen no cambien de habitantes.
+  function chances(id, {level = 1, water = false, bajo = false, size, bodies = BODIES, all = false} = {}) {
+    const t = tier(level), list = TABLES[id].filter(e => e.odds[t] > 0 && (water || !e.water) && (bajo || !e.bajo) && (!size || !e.size || e.size === size) && (all || ready(e, t, bodies))), sum = list.reduce((a, e) => a + e.odds[t], 0);
     return list.map(e => ({...e, percent: e.odds[t] / sum * 100}));
   }
   function crew(r, e, t) { const list = []; for (const [being, l] of e.who) if (l[t] && BODIES.has(being)) { const n = dice(l[t]).roll(r), [name, xp, tall] = BEINGS[being]; for (let i = 0; i < n; i++) list.push({being, name, xp, tall, wide: WIDE.has(being)}); } return list.sort((a, b) => b.xp - a.xp); }

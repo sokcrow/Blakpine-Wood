@@ -6,7 +6,18 @@ const duel = (roll, foe = 'tribal-warrior') => { const s = D.hero(HERO); return 
 
 test('las criaturas del duelo traen los números del bestiario SRD', () => {
   const book = require(R + '/juego/rules/dnd/fh-dnd-content-2014.js').monsters;
-  for (const id in D.FOES) { const m = book[id], f = D.foe(id); assert.ok(m, id); assert.equal(f.hp, m.hp, id + ' PG'); assert.equal(f.ac, m.armorClass, id + ' CA'); for (const k of ['dex', 'con', 'int']) assert.equal(f[k], m.abilities[k], `${id} ${k}`); for (const a of f.attacks) assert.ok(m.actions.some(x => x.attack_bonus === a.bonus && (!x.damage.length || x.damage.some(d => new RegExp(`^${a.count}d${a.die}`).test(d.dice)))), `${id} ${a.name}`); }
+  for (const id in D.FOES) { if (MUERTOS[id]) continue; const m = book[id], f = D.foe(id); assert.ok(m, id); assert.equal(f.hp, m.hp, id + ' PG'); assert.equal(f.ac, m.armorClass, id + ' CA'); for (const k of ['dex', 'con', 'int']) assert.equal(f[k], m.abilities[k], `${id} ${k}`); for (const a of f.attacks) assert.ok(m.actions.some(x => x.attack_bonus === a.bonus && (!x.damage.length || x.damage.some(d => new RegExp(`^${a.count}d${a.die}`).test(d.dice)))), `${id} ${a.name}`); }
+});
+const MUERTOS = {skeleton: 'esqueleto', zombie: 'zombi', ghoul: 'ghoul', mummy: 'momia'};
+test('los cuatro muertos del motor pelean con su propia ficha', () => {
+  const F = new Function(require('node:fs').readFileSync(R + '/juego/personajes/motor/fichas.js', 'utf8').replace(/^export /gm, '') + '; return FICHAS;')();
+  for (const id in MUERTOS) { const m = F[MUERTOS[id]], f = D.foe(id), c = m.caracteristicas; assert.deepEqual([f.hp, f.ac, f.speed || 30, f.xp], [m.pg, m.ca, m.velocidad_pies, m.px], id); assert.deepEqual([f.str, f.dex, f.con, f.int, f.wis, f.cha], [c.fue, c.des, c.con, c.int, c.sab, c.car], id); assert.deepEqual([f.weak || [], f.immune || []], [m.vulnerabilidades, m.inmunidades], id); assert.equal(!!f.grit, m.rasgos.some(r => r.id === 'fortaleza_muerto_viviente'), id);
+    for (const a of f.attacks) { const x = m.acciones.find(x => x.nombre === a.name), many = m.acciones.find(x => x.tipo === 'multiple')?.hace.find(h => h.accion === a.name)?.veces || 1; assert.equal(x.ataque, a.bonus, id); assert.deepEqual(x.dano, [{dados: `${a.count}d${a.die}+${a.mod}`, tipo: a.type}, ...(a.also ? [{dados: `${a.also[0]}d${a.also[1]}`, tipo: a.also[2]}] : [])], id); assert.equal(a.times || 1, many, id); } }
+});
+test('vulnerable, inmune y el zombi que no quiere caer', () => {
+  const hit = (foe, n, type, roll = 10, crit = false) => { const d = duel(() => roll, foe), e = d.by('e'), k = d.hurt(e, n, type, crit); return [k, e.hp, e.out]; };
+  assert.deepEqual(hit('skeleton', 4, 'contundente').slice(0, 2), [8, 5]); assert.deepEqual(hit('skeleton', 4, 'cortante').slice(0, 2), [4, 9]); assert.deepEqual(hit('mummy', 30, 'necrótico').slice(0, 2), [0, 58]); assert.deepEqual(hit('mummy', 5, 'fuego').slice(0, 2), [10, 48]); assert.deepEqual(hit('ghoul', 9, 'veneno').slice(0, 2), [0, 22]);
+  assert.deepEqual(hit('zombie', 15, 'cortante', 20).slice(1), [1, '']); assert.equal(hit('zombie', 15, 'cortante', 16)[1], 0, 'CD 20 con +3: un 16 no basta'); assert.equal(hit('zombie', 15, 'radiante', 20)[1], 0); assert.equal(hit('zombie', 15, 'cortante', 20, true)[1], 0);
 });
 test('iniciativa, una acción por turno y pies que se gastan', () => {
   const d = duel(dice([10, 12, 5, 9, 4])); d.begin([]); assert.equal(d.order.length, 3); let u; do u = d.next(); while (u.id !== 'yo'); const e = d.by('e'), k = u.attacks[0]; assert.ok(d.canSwing(u)); d.attack(u, e, k, {far: 1.4}); let more = 1; while (d.canSwing(u) && more < 9) { d.attack(u, d.by('f'), k, {far: 1.4}); more++; } assert.equal(more, k.times); d.walk(u, 10); assert.equal(u.move, u.speed - 10);
