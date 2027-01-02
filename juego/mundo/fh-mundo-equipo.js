@@ -27,12 +27,14 @@
   // Cómo se ve cada juego en la ficha del Motor: casco, piernas, guantes, botas. Y cómo se dice.
   const LOOK = {
     padded: ['capucha', 'cuero', 'cuero', 'cuero', 'de tela acolchada'], leather: ['capucha', 'cuero', 'cuero', 'cuero', 'de cuero'], 'studded-leather': ['nasal', 'cuero', 'cuero', 'cuero', 'de cuero tachonado'], hide: ['gorro_piel', 'pieles', 'pieles', 'piel', 'de pieles'],
-    'chain-shirt': ['cofia_malla', 'malla', 'cuero', 'cuero', 'de malla ligera'], 'scale-mail': ['capellina', 'cuero', 'cuero', 'cuero', 'de escamas'], breastplate: ['barbuta', 'cuero', 'cuero', 'cuero', 'de coraza'], 'half-plate': ['barbuta', 'placas', 'placas', 'placas', 'de media armadura'],
-    'ring-mail': ['nasal', 'cuero', 'cuero', 'cuero', 'de anillas'], 'chain-mail': ['cofia_malla', 'malla', 'malla', 'cuero', 'de malla'], splint: ['capellina', 'malla', 'placas', 'cuero', 'de bandas'], plate: ['visera', 'placas', 'placas', 'placas', 'de placas']
+    'chain-shirt': ['capellina', 'malla', 'cuero', 'cuero', 'de malla ligera'], 'scale-mail': ['capellina', 'cuero', 'cuero', 'cuero', 'de escamas'], breastplate: ['barbuta', 'cuero', 'cuero', 'cuero', 'de coraza'], 'half-plate': ['barbuta', 'placas', 'placas', 'placas', 'de media armadura'],
+    'ring-mail': ['nasal', 'cuero', 'cuero', 'cuero', 'de anillas'], 'chain-mail': ['nasal', 'malla', 'malla', 'cuero', 'de malla'], splint: ['capellina', 'malla', 'placas', 'cuero', 'de bandas'], plate: ['visera', 'placas', 'placas', 'placas', 'de placas']
   }, DICE = {pecho: 'Peto', casco: 'Casco', piernas: 'Perneras', guantes: 'Guantes', botas: 'Botas'}, own_ = (o, k) => typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k);
   const PIEZAS = Object.freeze(Object.fromEntries(LUGARES.map((s, i) => [s, Object.freeze(Object.fromEntries(Object.keys(PUNTOS).map(id => [id, Object.freeze([ARMOR[id][0], `${DICE[s]} ${LOOK[id][4]}`, LOOK[id][i]])])))]))), RANGO = {ninguna: 0, ligera: 1, media: 2, pesada: 3};
   // La armadura de la que es una pieza, sin su conjunto, y si existe.
   const base = Sets.base, known = id => own_(PUNTOS, base(id)), called = (slot, id) => Sets.get(id) ? `${DICE[slot]} ${Sets.get(id).short}` : own_(PUNTOS, id) ? `${DICE[slot]} ${LOOK[id][4]}` : '';
+  // Las mallas salen con casco abierto. La capucha de malla es solo del conjunto hecho para el frío.
+  const PROPIO = Object.freeze({casco: Object.freeze({'chain-mail.ventisca': 'cofia_malla'})}), forma = (slot, id) => own_(PROPIO[slot] || {}, id) ? PROPIO[slot][id] : PIEZAS[slot][base(id)][2];
   const snow = (slot, id) => COPOS[base(id)]?.[ORDEN.indexOf(slot)] || 0;
   // Se guardan con dos letras, para que quepan en lo que viaja entre aparatos. VIEJAS: los nombres de antes.
   const LETRAS = {padded: 'ac', leather: 'cu', 'studded-leather': 'ta', hide: 'pi', 'chain-shirt': 'cm', 'scale-mail': 'es', breastplate: 'co', 'half-plate': 'me', 'ring-mail': 'an', 'chain-mail': 'ma', splint: 'ba', plate: 'pl'}, VIEJAS = {nasal: 'ring-mail', capellina: 'scale-mail', malla: 'chain-mail', barbuta: 'half-plate', yelmo: 'plate', cuero: 'leather', placas: 'plate'}, LEE = {...VIEJAS, ...Object.fromEntries(Object.entries(LETRAS).map(([k, v]) => [v, k]))};
@@ -127,7 +129,7 @@
   /* Las piezas van encima de lo demás. spec.arnes: las que trae puestas; sin eso se ve como salió de la ficha. debajo: lo que tapan, que sigue abrigando. */
   const STEEL = '#b4bac2', HIDE = '#6a4630', HAND = /^(guantes|manoplas|vendas|guantelete|brazales)$/;
   function cover(s) {
-    const p = s?.arnes; if (!p) return s; const a = {...s.armor}, own = (a.chest || 'ninguno') !== 'ninguno', out = {...s, armor: a, debajo: {shoes: s.shoes, accessories: s.accessories, armor: s.armor}}, look = k => p[k] ? PIEZAS[k][base(p[k])][2] : null, legs = look('piernas'), arms = look('guantes'), feet = look('botas'), steel = [legs, arms, feet].some(v => /malla|placas/.test(v || '')) || /visera|barbuta|nasal|capellina|malla/.test(look('casco') || '');
+    const p = s?.arnes; if (!p) return s; const a = {...s.armor}, own = (a.chest || 'ninguno') !== 'ninguno', out = {...s, armor: a, debajo: {shoes: s.shoes, accessories: s.accessories, armor: s.armor}}, look = k => p[k] ? forma(k, p[k]) : null, legs = look('piernas'), arms = look('guantes'), feet = look('botas'), steel = [legs, arms, feet].some(v => /malla|placas/.test(v || '')) || /visera|barbuta|nasal|capellina|malla/.test(look('casco') || '');
     a.legs = legs || 'ninguno'; a.arms = arms || 'ninguno'; if (p.casco && !p.sin) a.helmet = look('casco'); else if (own && !p.sin) a.helmet = 'ninguno';
     // Todo el metal comparte color con el pecho; sin pecho, el de cada material.
     if (!p.pecho && !own && (p.casco || p.piernas || p.guantes)) Object.assign(a, steel ? {color: STEEL, color2: '#5a3d2c', color3: '#c9ccd0'} : {color: HIDE, color2: '#3a2519', color3: '#d8b25a'});
@@ -151,5 +153,5 @@
     const chest = on.includes('pecho'), full = outfit(spec, {level: 'todo', ...o}, wear), less = outfit(spec, {level: chest ? 'media' : 'nada', ...o}, wear), s = structuredClone(less), A = s.armor = {...less.armor}; const keep = k => { if (full.armor?.[k] !== undefined) A[k] = full.armor[k]; };
     if (on.includes('casco')) keep('helmet'); if (on.includes('guantes')) keep('arms'); if (on.includes('piernas')) { keep('legs'); keep('hips'); } if (on.includes('botas') && full.shoes) s.shoes = {...full.shoes}; if (chest) keep('shoulders'); return s;
   }
-  return {marks, mark, partes, LUGARES, ORDEN, PIEZAS, PUNTOS, RANGO, base, chest, wearing, called, snow, pieces, join, suit, cover, beneath, PARTS, TYPES, ARMOR, WHERE, MODES, create, outfit, CLOTHES, SHIRTS, PANTS, clothes, garments, armored, own, kindOf};
+  return {PROPIO, marks, mark, partes, LUGARES, ORDEN, PIEZAS, PUNTOS, RANGO, base, chest, wearing, called, snow, pieces, join, suit, cover, beneath, PARTS, TYPES, ARMOR, WHERE, MODES, create, outfit, CLOTHES, SHIRTS, PANTS, clothes, garments, armored, own, kindOf};
 });
