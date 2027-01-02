@@ -30,7 +30,7 @@ test('cada bioma se puede armar como lugar del juego', () => {
 test('el bosque tiene más árboles que la pradera y junto a un pueblo hay tala', () => {
   const arboles = p => { const [i, j] = indice(p); let n = 0; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) n += motor.zona(i + a, j + b).things.filter(t => t.kind === 'tree').length; return n; };
   assert.ok(arboles(donde.bosque) > arboles(donde.pradera) * 3);
-  const pueblo = [...carta.sitios.values()].find(v => v.tipo === 'villa'), [x, z] = D.centro(...pueblo.celdas[0]);
+  const pueblo = [...carta.sitios.values()].find(v => v.tipo === 'villa'), [x, z] = pueblo.pos;
   assert.equal(arboles([x, z]) < 12, true);
 });
 

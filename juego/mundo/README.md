@@ -6,7 +6,7 @@ Prueba en vivo: `juego/mundo/index.html`. Todo se mide en metros. Lo que se ve, 
 |---|---|
 | `fh-mundo-carta-datos.js` y `fh-mundo-carta.js` | La carta: se consulta solo con un mapa en el inventario. Lo no andado queda en negro; el HEX de junto, al 50 % y sin poblados. El geológico suma biomas; el de locaciones, ciudades y pueblos; quien dirige puede revelar zonas. Especies en `data/worlds/eirden/especies.json`. Aún sin conectar al juego |
 | `fh-mundo-bioma.js` | Relieve, agua, plantas y caminos de cada bioma desde los datos de Eirden; `zona(i, j)` da un cuadro de 96 m y `dato(q, r)` lo que sabrán las criaturas. Aún sin conectar al juego |
-| `fh-mundo-abierto.js` | El mundo a pie (`?mapa=mundo`): una ventana de 4 km que se llena alrededor de quien juega y se rearma al alejarse 1.5 km de su centro. Guarda la posición en metros del mundo (`lumen.mundo.pos`). Aún sin poblados |
+| `fh-mundo-abierto.js` | El mundo a pie (`?mapa=mundo`): una ventana de 4 km que se llena alrededor de quien juega y se rearma al alejarse 1.5 km de su centro. Guarda la posición en metros del mundo (`lumen.mundo.pos`). El poblado que quede a menos de 1 km entra completo, donde marca su nodo; sin drenaje todavía |
 | `fh-mundo-campamento.js` | Una fogata por grupo y una casa de campaña por jugador (menú de Descanso, al aire libre). Montar no descansa: hay que dormirse |
 | `fh-mundo-forma.js` | Piezas sólidas (caja, poste, viga, roca, prisma), espacio, rayos, suelo, techo y empujes |
 | `fh-mundo-paso.js` | Caminar, saltar, pasar, trepar, colgarse, escalar, escaleras de mano, ventanas, puertas, agacharse, equilibrio y sigilo |

@@ -47,7 +47,7 @@
       for (let i = 1; i < pts.length; i++) guarda(rios, pts[i - 1], pts[i], r.widthM / 2 + 200, {a: pts[i - 1], b: pts[i], w: r.widthM, na: niveles[i - 1], nb: niveles[i]});
     }
     for (const r of carta.vectores.roads || []) { const pts = r.pts.map(p => D.metro(...p)); for (let i = 1; i < pts.length; i++) guarda(caminos, pts[i - 1], pts[i], 200, {a: pts[i - 1], b: pts[i]}); }
-    const pueblos = []; for (const v of new Set(carta.sitios.values())) for (const c of v.celdas) pueblos.push({p: D.centro(...c), sitio: v, r: {villa: 180, pueblo: 260, puerto: 260, fortaleza: 120}[v.tipo] || 420});
+    const pueblos = []; for (const v of new Set(carta.sitios.values())) pueblos.push({p: v.pos.map(m => round(m / LADO) * LADO), sitio: v, r: {villa: 180, pueblo: 260, puerto: 260, fortaleza: 120}[v.tipo] || 420});
 
     const serpea = (x, z) => [x + (ruido(x / 700, z / 700, s + 11) - .5) * 260, z + (ruido(x / 700, z / 700, s + 12) - .5) * 260];
     function rio(x, z) {

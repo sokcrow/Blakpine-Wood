@@ -1,6 +1,6 @@
 /* Lumen · el mundo abierto a pie. Una ventana de 4 km que se llena sola alrededor de quien juega: primero el suelo
  * y después lo que crece encima, un cuadro de 96 m cada vez, sin pantallas de carga. Lo lejano se suelta.
- * Lo que se guarda va en metros del mundo, no de la ventana. Todavía no levanta poblados. */
+ * Lo que se guarda va en metros del mundo, no de la ventana. Los poblados entran completos cuando quedan a menos de 1 km. */
 (function (root, factory) {
   'use strict';
   const node = typeof module === 'object' && module.exports, en = (n, f) => node ? require(f) : root[n];
@@ -16,21 +16,47 @@
   const posicion = (store, si) => { try { const v = JSON.parse(store?.getItem(DONDE) || 'null'); if (Array.isArray(v) && v.length === 2 && v.every(Number.isFinite)) return v; } catch { /* se empieza de nuevo */ } return si; };
   const recuerda = (store, p) => { try { store?.setItem(DONDE, JSON.stringify(p.map(v => round(v * 100) / 100))); } catch { /* sin almacén */ } };
 
-  /* La ventana alrededor de un punto del mundo, lista para FHMundoLugar.place. */
-  function ventana(motor, [x, z]) {
-    const i0 = round(x / C) - CUADROS / 2, j0 = round(z / C) - CUADROS / 2, cx = (i0 + CUADROS / 2) * C, cz = (j0 + CUADROS / 2) * C;
-    const Y = new Float32Array(N * N).fill(max(0, motor.punto(x, z).y)), tone = new Uint8Array(N * N), llenos = new Map();
+  /* Los poblados: cada uno se levanta donde marca su nodo, redondeado a la reja de cuadros para no mover ni una pieza. */
+  const CERCA = 1000, ANCLA = 1300, FALDA = 200;
+  const poblados = carta => [...new Set(carta.sitios.values())].filter(v => !['fortaleza', 'posta'].includes(v.tipo)).map(v => ({id: v.id, ancla: v.pos.map(m => round(m / C) * C)}));
+  const cercano = (lista, [x, z], r) => { let mejor = null, d = r; for (const p of lista) { const e = hypot(p.ancla[0] - x, p.ancla[1] - z); if (e < d) { mejor = p; d = e; } } return mejor; };
+  /* Lo que fh-mundo-poblado-sitio necesita para saber qué sitio es; el mismo trazo que ya tenía en el viaje. */
+  function sitio(carta, S, id) {
+    const celda = v => { const c = carta.pueblos[v.id]?.cells; return c ? {q: c[0][0], r: c[0][1]} : {q: 1e7 + carta.nodos.indexOf(v), r: 0}; };
+    return S.busca(carta.nodos, carta.pueblos, celda(carta.nodos.find(v => v.id === id)), celda);
+  }
+
+  /* La ventana alrededor de un punto del mundo, lista para FHMundoLugar.place. obra: un poblado ya armado
+   * ({id, ancla, lugar, piezas}); la ventana se centra en él y su suelo manda donde está. */
+  function ventana(motor, [x, z], obra = null) {
+    const [ax, az] = obra ? obra.ancla : [x, z];
+    const i0 = round(ax / C) - CUADROS / 2, j0 = round(az / C) - CUADROS / 2, cx = (i0 + CUADROS / 2) * C, cz = (j0 + CUADROS / 2) * C;
+    let mar = false; for (let a = -8; a <= 8 && !mar; a++) for (let b = -8; b <= 8 && !mar; b++) mar = motor.base(cx + a * LADO / 16, cz + b * LADO / 16) < 0;
+    // El poblado trae sus alturas desde su propio cero: el campo de alrededor se baja hasta él (la costa ya coincide).
+    const t = obra?.lugar.land, medio = t ? t.size / 2 : 0, nt = t ? round(t.size / t.step) + 1 : 0;
+    const enPueblo = (px, pz) => { const u = min(nt - 1.001, max(0, (px + medio) / t.step)), v = min(nt - 1.001, max(0, (pz + medio) / t.step)), i = floor(u), j = floor(v), a = u - i, b = v - j, k = j * nt + i, h = t.malla.Y; return [(h[k] * (1 - a) + h[k + 1] * a) * (1 - b) + (h[k + nt] * (1 - a) + h[k + nt + 1] * a) * b, t.malla.tone[round(v) * nt + round(u)]]; };
+    const baja = t && !mar ? max(0, motor.punto(cx, cz).y - enPueblo(0, 0)[0]) : 0;
+    const Y = new Float32Array(N * N).fill(max(0, motor.punto(x, z).y - baja)), tone = new Uint8Array(N * N), llenos = new Map();
     const llena = (i, j) => {
       const k = i + ',' + j; if (llenos.has(k)) return llenos.get(k);
       const q = motor.zona(i, j), a = (i - i0) * POR, b = (j - j0) * POR;
-      for (let v = 0; v <= POR; v++) for (let u = 0; u <= POR; u++) { const d = (b + v) * N + a + u, o = v * (POR + 1) + u; Y[d] = q.land.malla.Y[o]; tone[d] = q.land.malla.tone[o]; }
-      llenos.set(k, q.things); return q.things;
+      for (let v = 0; v <= POR; v++) for (let u = 0; u <= POR; u++) {
+        const d = (b + v) * N + a + u, o = v * (POR + 1) + u; let y = q.land.malla.Y[o] - baja, tono = q.land.malla.tone[o];
+        if (t) { const px = (a + u) * PASO - LADO / 2, pz = (b + v) * PASO - LADO / 2, f = max(abs(px), abs(pz)) - medio; if (f < FALDA) { const [h, tp] = enPueblo(px, pz), w = f <= 0 ? 1 : 1 - (f / FALDA) ** 2 * (3 - 2 * f / FALDA); y = h * w + y * (1 - w); if (f <= 0) tono = tp; } }
+        Y[d] = y; tone[d] = tono;
+      }
+      // Dentro del poblado crece solo lo que él planta.
+      const cosas = t ? q.things.filter(o => max(abs(i * C + C / 2 + o.x - cx), abs(j * C + C / 2 + o.z - cz)) > medio) : q.things;
+      llenos.set(k, cosas); return cosas;
     };
     for (const [i, j] of alrededor(x, z, SUELO)) llena(i, j);
-    let mar = false; for (let a = -8; a <= 8 && !mar; a++) for (let b = -8; b <= 8 && !mar; b++) mar = motor.base(cx + a * LADO / 16, cz + b * LADO / 16) < 0;
-    const spec = {id: 'mundo', name: 'Eirden', spawn: [x - cx, z - cz], land: {size: LADO, step: PASO, seed: 1, wave: 0, porVista: true, marks: motor.marcas(cx, cz, LADO / 2, mar), malla: {Y, tone}}, things: [], signs: [], people: [], spots: {}, shops: {}, routeExits: []};
+    let marks = motor.marcas(cx, cz, LADO / 2, mar).map(m => baja && m.levels ? {...m, levels: m.levels.map(h => h - baja)} : m);
+    // Los ríos del campo no cruzan el poblado: ahí manda su agua.
+    if (t) marks = [...marks.filter(m => !m.points || !m.points.some(p => max(abs(p[0]), abs(p[1])) < medio + FALDA)), ...t.marks];
+    const spec = {id: 'mundo', name: obra ? obra.lugar.name : 'Eirden', spawn: [x - cx, z - cz], land: {size: LADO, step: PASO, seed: 1, wave: 0, porVista: true, marks, malla: {Y, tone}}, things: [], signs: [], people: [], spots: {}, shops: {}, routeExits: []};
+    if (obra) Object.assign(spec, {poblado: obra.lugar.poblado, piezas: obra.piezas});
     // No se enumera: es la maquinaria de la ventana, no parte del mapa.
-    Object.defineProperty(spec, 'abierto', {value: {origen: [cx, cz], llena, llenos, motor}});
+    Object.defineProperty(spec, 'abierto', {value: {origen: [cx, cz], llena, llenos, motor, ancla: obra?.id || null}});
     return spec;
   }
   function alrededor(x, z, r) {
@@ -52,8 +78,8 @@
   }
 
   /* Quien llama a paso en cada cuadro de dibujo hace como mucho un trabajo por vez. */
-  function vida({spec, place, view, store}) {
-    const {origen: [cx, cz], llena, llenos} = spec.abierto, puestas = new Map(), Y = place.land.Y, tone = place.land.tone;
+  function vida({spec, place, view, store, prepara = cambio}) {
+    const {origen: [cx, cz], llena, llenos, ancla} = spec.abierto, puestas = new Map(), Y = place.land.Y, tone = place.land.tone;
     // El lugar copió la malla: lo que se llene después se pasa a la suya.
     const pasa = (i, j) => { const a = (i - floor(cx / C) + CUADROS / 2) * POR, b = (j - floor(cz / C) + CUADROS / 2) * POR, m = spec.land.malla; for (let v = 0; v <= POR; v++) { const d = (b + v) * N + a; Y.set(m.Y.subarray(d, d + POR + 1), d); tone.set(m.tone.subarray(d, d + POR + 1), d); } };
     const dentro = i => abs(i * C + C / 2 - cx) < LADO / 2, fuera = (i, j, x, z) => hypot(i * C + C / 2 - x, j * C + C / 2 - z);
@@ -70,18 +96,32 @@
       for (const [k, v] of puestas) if (fuera(v.i, v.j, wx, wz) > SUELTA) { for (const rec of v.recs) { view?.quita(rec); place.tumba(rec); } puestas.delete(k); return 'suelta'; }
       return null;
     }
-    return {paso, guarda: (x, z) => recuerda(store, [x + cx, z + cz]), lejos: (x, z) => abs(x) > BORDE || abs(z) > BORDE, get cuenta() { return puestas.size; }, origen: [cx, cz]};
+    // Hace falta otra ventana: se avisa solo cuando ya está todo listo para armarla.
+    let pedida = false, lista = false;
+    function lejos(x, z) {
+      if (!pedida && (abs(x) > BORDE || abs(z) > BORDE || toca([x + cx, z + cz], ancla))) { pedida = true; prepara([x + cx, z + cz]).then(() => lista = true, e => { pedida = false; console.warn('[Lumen mundo]', e); }); }
+      return lista;
+    }
+    return {paso, lejos, guarda: (x, z) => recuerda(store, [x + cx, z + cz]), get cuenta() { return puestas.size; }, origen: [cx, cz]};
   }
 
-  /* Trae los datos de Eirden y deja el motor listo. mapa() arma la ventana donde se quedó quien juega. */
-  let motor = null, inicio = [0, 0];
-  async function carga(base, carta_ = globalThis.FHMundoCarta) {
-    const carta = await carta_.carga(base); motor = B.crea(carta);
-    // La primera vez se empieza a un lado de Beinn Odhar, o del primer asentamiento que haya.
-    const s = carta.sitios.values().next().value; if (s) { const p = D.centro(...s.celdas[0]); inicio = [p[0] + 900, p[1] + 200]; }
-    return motor;
+  /* Trae los datos de Eirden y deja el motor listo. El poblado que toca se traza aparte, en el obrero. */
+  let motor = null, carta = null, lista = [], base = null, obra = null, inicio = [0, 0];
+  const toca = (p, ancla) => { const c = cercano(lista, p, CERCA); if (!c || c.id === ancla) return false; const a = lista.find(v => v.id === ancla); return !a || hypot(a.ancla[0] - p[0], a.ancla[1] - p[1]) > hypot(c.ancla[0] - p[0], c.ancla[1] - p[1]) + FALDA; };
+  async function cambio(p) {
+    const c = cercano(lista, p, ANCLA); if (!c) { obra = null; return; } if (obra?.id === c.id) return;
+    // El motor de poblados se baja hasta que hace falta; lo demás lo carga su obrero.
+    if (!globalThis.FHMundoPobladoSitio) await new Promise((ok, no) => { const e = globalThis.document.createElement('script'); e.src = new URL('fh-mundo-poblado-sitio.js', base).href; e.onload = ok; e.onerror = () => no(new Error('No se pudo cargar el motor de poblados')); globalThis.document.head.append(e); });
+    const S = globalThis.FHMundoPobladoSitio, d = await S.abre(sitio(carta, S, c.id), 0, base);
+    obra = {...c, ...d};
   }
-  const mapa = (store = globalThis.localStorage) => motor ? ventana(motor, posicion(store, inicio)) : null;
+  async function carga(datos, modulos, carta_ = globalThis.FHMundoCarta, store = globalThis.localStorage) {
+    carta = await carta_.carga(datos); motor = B.crea(carta); lista = poblados(carta); base = modulos;
+    // La primera vez se empieza a un lado del primer asentamiento.
+    const s = lista[0]; if (s) inicio = [s.ancla[0] + 900, s.ancla[1] + 200];
+    await cambio(posicion(store, inicio)); return motor;
+  }
+  const mapa = (store = globalThis.localStorage) => motor ? ventana(motor, posicion(store, inicio), obra) : null;
 
-  return {ventana, vida, carga, mapa, posicion, recuerda, LADO, BORDE, DONDE};
+  return {ventana, vida, carga, mapa, poblados, cercano, sitio, posicion, recuerda, LADO, BORDE, DONDE};
 });

@@ -51,7 +51,7 @@
     const sitios = new Map(), nombres = new Map(facciones.map(f => [f.id, f.name]));
     for (const n of nodos) {
       if (n.type === 'posta' || !Number.isFinite(n.x)) continue;
-      const celdas = pueblos[n.id]?.cells || [hex(...metro(n.x, n.y))], s = {id: n.id, nombre: n.name, tipo: pueblos[n.id]?.size || n.type, reino: nombres.get(n.factionId) || null, especies: especies[n.id] || [], celdas};
+      const celdas = pueblos[n.id]?.cells || [hex(...metro(n.x, n.y))], s = {id: n.id, nombre: n.name, tipo: pueblos[n.id]?.size || n.type, reino: nombres.get(n.factionId) || null, especies: especies[n.id] || [], celdas, pos: metro(n.x, n.y)};
       for (const c of celdas) sitios.set(clave(...c), s);
     }
     // El bioma de una celda del atlas, con sus vecinas: lo usan la carta y el terreno.
@@ -73,7 +73,7 @@
       const cerca = sitio || VECINOS.map(([a, b]) => sitios.get(clave(q + a, r + b))).find(Boolean) || null;
       return {q, r, bioma: tipo, nombre: c.lago ? 'Lago' : BIOMAS[tipo], altura: round(c.alto), temperatura: temp, lluvia, clima: clima(temp, lluvia), agua, camino: caminos.has(k), asentamiento: sitio, huella: cerca && tipo !== 'agua' ? cerca.nombre : null};
     }
-    return {info, celda, suelo, sitios, vectores};
+    return {info, celda, suelo, sitios, vectores, nodos, pueblos};
   }
 
   /* Lo explorado: 2 = pisado (o revelado por quien dirige), 1 = el HEX de junto: solo su terreno. */

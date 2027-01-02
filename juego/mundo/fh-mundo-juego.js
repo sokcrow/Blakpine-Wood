@@ -3083,7 +3083,7 @@
         return;
       }
       if (hexContext.enter && near2(map.lugar.cueva.at, 1.1)) return hexContext.enter();
-      if (map.poblado) { // la orilla de un poblado es la de sus casillas; el terreno sigue un poco más para que se vea
+      if (map.poblado && !map.abierto) { // la orilla de un poblado es la de sus casillas; el terreno sigue un poco más para que se vea
         const fuera = !root.FHMundoPobladoSitio.barrio(map.poblado, me.pos[0], me.pos[2]); if (fuera && !atEdge) say(`Aquí termina ${map.name}. Toca Mapa para seguir tu viaje.`, 'ya', {short:'Orilla de ' + map.name}); atEdge = fuera; return;
       }
       const near = max(abs(me.pos[0]), abs(me.pos[2])) > place.bound - 2;
