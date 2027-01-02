@@ -2,11 +2,11 @@
  * Solo reglas. Los diez conjuros del campo se quedan como estaban; aquí entran los demás. Lo que deja estados (paralizar, dormir) o zonas todavía no. */
 (function (root, factory) {
   'use strict';
-  const node = typeof module === 'object' && module.exports, deps = node ? [require('./fh-mundo-duelo.js'), require('./fh-mundo-efectos.js'), require('../rules/dnd/fh-dnd-content-2014.js'), require('../rules/dnd/fh-dnd-spell-rules.js'), require('../rules/dnd/fh-dnd-content-strings.js')] : [root.FHMundoDuelo, root.FHMundoEfectos, root.FHDndContent2014, root.FHDndSpellRules, root.FH_DND_CONTENT_TEXT];
+  const node = typeof module === 'object' && module.exports, deps = node ? [require('./fh-mundo-duelo.js'), require('./fh-mundo-efectos.js'), require('../rules/dnd/fh-dnd-subclasses.js'), require('../rules/dnd/fh-dnd-content-2014.js'), require('../rules/dnd/fh-dnd-spell-rules.js'), require('../rules/dnd/fh-dnd-content-strings.js')] : [root.FHMundoDuelo, root.FHMundoEfectos, root.FHDndSubclasses, root.FHDndContent2014, root.FHDndSpellRules, root.FH_DND_CONTENT_TEXT];
   const api = Object.freeze(factory(...deps));
   if (node) module.exports = api;
   root.FHMundoSaber = api;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function (D, E, C, R, Text) {
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (D, E, Sub, C, R, Text) {
   'use strict';
   const {max, min, floor} = Math, FT = D.FT;
   const TYPE = {acid: 'ácido', bludgeoning: 'contundente', cold: 'frío', fire: 'fuego', force: 'fuerza', lightning: 'relámpago', necrotic: 'necrótico', piercing: 'perforante', poison: 'veneno', psychic: 'psíquico', radiant: 'radiante', slashing: 'cortante', thunder: 'trueno'};
@@ -33,9 +33,24 @@
     return o;
   }
   const spells = Object.values(C.spells).map(spell).filter(Boolean);
-  // Cómo se ve cada uno: con las formas que ya sabe dibujar fh-mundo-efectos.
-  const effects = spells.map(s => { const d = C.spells[s.id], area = d.area_of_effect; return Object.freeze({id: s.id, name: s.name, ...E.plan({damage: d.damage?.[0]?.type, area: s.heal ? null : area?.type, size: area ? area.type === 'cube' ? area.size / 2 : area.size : 20, attack: !!s.hit, heal: !!s.heal, self: d.range === 'Self'})}); });
+  // Cómo se ve cada uno. De partida, las formas que saca fh-mundo-efectos del daño y el área; aquí, los que piden la suya.
+  const R_ = n => ({shape: 'onda', radius: n}), BOLA = (radius, arc = 0) => ({shape: 'bola', radius, ...(arc && {arc})}), HAZ = {shape: 'rayo'}, MANO = {shape: 'mano'}, CAE = {shape: 'cae'}, MENTE = {shape: 'mente'};
+  const LOOK = {
+    'fire-bolt': BOLA(.7), 'produce-flame': BOLA(.5, 1), 'chromatic-orb': BOLA(1, 1), catapult: BOLA(.6, 1), 'meteor-swarm': BOLA(12, 1), 'ice-storm': CAE, 'flame-strike': CAE, sunburst: CAE,
+    'scorching-ray': {shape: 'dardos', count: 3}, 'acid-arrow': {shape: 'dardos', count: 1}, disintegrate: HAZ, 'finger-of-death': HAZ, 'chain-lightning': HAZ, 'xge-agotamiento': HAZ, 'lightning-lure': HAZ,
+    'poison-spray': {shape: 'cono', reach: 10 * FT}, 'thorn-whip': {shape: 'linea', reach: 30 * FT}, 'conjure-barrage': {shape: 'cono', reach: 60 * FT}, 'conjure-volley': CAE,
+    infestation: {shape: 'nube', radius: 1.5}, 'xge-marchitamiento-horrible-de-abi-dalzim': {shape: 'nube', radius: 5}, 'arms-of-hadar': R_(10 * FT),
+    'spiritual-weapon': CAE, 'arcane-sword': CAE, 'faithful-hound': CAE, 'xge-tanido-por-los-muertos': CAE, 'xge-inmolacion': CAE,
+    'shocking-grasp': MANO, 'inflict-wounds': MANO, 'vampiric-touch': MANO, harm: MANO, blight: MANO, frostbite: MANO, 'heat-metal': MANO, 'primal-savagery': MANO, 'xge-inundacion-de-energia-negativa': MANO,
+    'vicious-mockery': MENTE, 'dissonant-whispers': MENTE
+  };
+  // El gesto del cuerpo: toque, las dos manos, el brazo al cielo, la voz o el brazo tendido (el de siempre).
+  const WORDS = new Set(['vicious-mockery', 'dissonant-whispers', 'healing-word', 'mass-healing-word', 'xge-grito-psiquico', 'misty-step', 'xge-tanido-por-los-muertos']);
+  const gesture = (id, shape, touch) => WORDS.has(id) || shape === 'mente' ? 'voz' : touch ? 'toque' : shape === 'cono' || shape === 'linea' ? 'dos' : shape === 'cae' || shape === 'onda' || shape === 'nube' ? 'cielo' : 'lanza';
+  const effects = spells.map(s => { const d = C.spells[s.id], area = d.area_of_effect, plain = E.plan({damage: d.damage?.[0]?.type, area: s.heal ? null : area?.type, size: area ? area.type === 'cube' ? area.size / 2 : area.size : 20, attack: !!s.hit, heal: !!s.heal, self: d.range === 'Self'}), look = {...plain, ...LOOK[s.id]}; return Object.freeze({id: s.id, name: s.name, ...look, gesture: gesture(s.id, look.shape, d.range === 'Touch')}); });
   D.learn(Object.fromEntries(spells.map(s => [s.id, s])));
+  // Dominios, juramentos y demás: sus conjuros llegan con el nivel que dice el arquetipo.
+  D.grant((sub, level) => { const s = Sub.catalog[sub]; return [...(s?.bonusSpells || []), ...(s?.expandedSpells || [])].filter(v => v.level <= level).map(v => SAME[v.id] || v.id); });
 
   // ---- criaturas: la hoja del bestiario, en la forma que entiende el duelo
   const NAMES = {Bite: 'Mordisco', Claw: 'Garra', Claws: 'Garras', Dagger: 'Daga', Shortsword: 'Espada corta', Longsword: 'Espada larga', Greatsword: 'Mandoble', Scimitar: 'Cimitarra', Spear: 'Lanza', Javelin: 'Jabalina', Club: 'Garrote', Greatclub: 'Clava', Mace: 'Maza', Greataxe: 'Gran hacha', Battleaxe: 'Hacha', Slam: 'Golpetazo', Fist: 'Puño', Gore: 'Cornada', Hooves: 'Cascos', Tail: 'Coletazo', Sting: 'Aguijón', Longbow: 'Arco largo', Shortbow: 'Arco corto', 'Light Crossbow': 'Ballesta ligera', 'Heavy Crossbow': 'Ballesta pesada', Sling: 'Honda', Rock: 'Piedra', Warhammer: 'Martillo', Maul: 'Mazo', Morningstar: 'Lucero del alba', Quarterstaff: 'Bastón', Tentacle: 'Tentáculo', Beak: 'Pico', Talons: 'Espolones'};
@@ -52,5 +67,5 @@
     made.set(id, out); return out;
   }
   D.lookup(creature);
-  return {spells, effects, creature, parse, SAME};
+  return {spells, effects, creature, parse, gesture, SAME};
 });

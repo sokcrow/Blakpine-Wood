@@ -44,3 +44,25 @@ test('las 334 criaturas tienen hoja para pelear', () => {
 test('las páginas cargan el contenido antes del saber', () => {
   for (const page of ['index.html', 'mesa.html', 'juntos.html']) { const html = fs.readFileSync(R + page, 'utf8'), at = f => { const i = html.indexOf(f + '.js'); assert.ok(i > 0, page + ' ' + f); return i; }; const order = ['fh-dnd-content-2014', 'fh-dnd-extra-spell-data', 'fh-dnd-spell-rules', 'fh-dnd-content-strings', 'fh-mundo-duelo', 'fh-mundo-saber', 'fh-mundo-grimorio']; order.reduce((last, f) => { assert.ok(at(f) > last, page + ' ' + f); return at(f); }, 0); }
 });
+
+test('los espacios son los del manual, clase por clase y nivel por nivel', () => {
+  for (const [id, levels] of Object.entries(C.levels)) for (const row of Object.values(levels)) {
+    const want = [1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => row.casting?.['spell_slots_level_' + n] || 0), got = D.slotsOf(id, row.level);
+    assert.deepEqual(want.map((_, i) => got[i] || 0), want, id + ' ' + row.level);
+  }
+  for (const [c, sub] of [['fighter', 'eldritch-knight'], ['rogue', 'arcane-trickster']]) {
+    assert.deepEqual(D.slotsOf(c, 2, sub), []); assert.deepEqual(D.slotsOf(c, 3, sub), [2]); assert.deepEqual(D.slotsOf(c, 7, sub), [4, 2]); assert.deepEqual(D.slotsOf(c, 19, sub), [4, 3, 3, 1]);
+  }
+});
+
+test('los arquetipos: dos lanzan con la lista del mago y otros regalan conjuros', () => {
+  const knight = {...hero('fighter', 3), subclassId: 'eldritch-knight'};
+  assert.deepEqual(D.spellsOf(hero('fighter', 3)), []); assert.ok(D.spellsOf(knight).includes('fire-bolt') && D.spellsOf(knight).includes('misil')); assert.equal(D.hero(knight).spell.key, 'int'); assert.ok(G.of(knight).some(s => s.id === 'mano'));
+  assert.ok(!D.spellsOf(hero('cleric', 5)).includes('bola')); assert.ok(D.spellsOf({...hero('cleric', 5), subclassId: 'light-domain'}).includes('bola'));
+  assert.ok(D.spellsOf({...hero('warlock', 1), progression: {subclassId: 'fiend'}}).includes('cono'));
+});
+
+test('cada conjuro tiene su efecto y su gesto, y todos se pueden dibujar', () => {
+  for (const e of S.effects) { assert.ok(['rayo', 'dardos', 'bola', 'linea', 'cono', 'onda', 'cae', 'nube', 'mano', 'mente', 'curar'].includes(e.shape), e.id); assert.ok(['lanza', 'toque', 'dos', 'cielo', 'voz'].includes(e.gesture), e.id); }
+  const of = id => S.effects.find(e => e.id === id); assert.equal(of('scorching-ray').count, 3); assert.equal(of('inflict-wounds').gesture, 'toque'); assert.equal(of('healing-word').gesture, 'voz'); assert.equal(of('cone-of-cold').gesture, 'dos'); assert.equal(of('flame-strike').gesture, 'cielo');
+});

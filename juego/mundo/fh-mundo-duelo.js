@@ -50,17 +50,19 @@
   // ---- quien juega
   const TYPES = {slashing: 'cortante', piercing: 'perforante', bludgeoning: 'contundente'}, FULL = new Set(['bard', 'cleric', 'druid', 'sorcerer', 'wizard']), HALF = new Set(['paladin', 'ranger', 'artificer']), TWICE = new Set(['fighter', 'barbarian', 'paladin', 'ranger', 'monk']);
   const CAST = {wizard: 'int', artificer: 'int', cleric: 'wis', druid: 'wis', ranger: 'wis', bard: 'cha', sorcerer: 'cha', warlock: 'cha', paladin: 'cha'};
-  const SLOTS = [[2], [3], [4, 2], [4, 3], [4, 3, 2], [4, 3, 3], [4, 3, 3, 1], [4, 3, 3, 2], [4, 3, 3, 3, 1], [4, 3, 3, 3, 2]];
+  const SLOTS = [[2], [3], [4, 2], [4, 3], [4, 3, 2], [4, 3, 3], [4, 3, 3, 1], [4, 3, 3, 2], [4, 3, 3, 3, 1], [4, 3, 3, 3, 2], [4, 3, 3, 3, 2, 1], [4, 3, 3, 3, 2, 1], [4, 3, 3, 3, 2, 1, 1], [4, 3, 3, 3, 2, 1, 1], [4, 3, 3, 3, 2, 1, 1, 1], [4, 3, 3, 3, 2, 1, 1, 1], [4, 3, 3, 3, 2, 1, 1, 1, 1], [4, 3, 3, 3, 3, 1, 1, 1, 1], [4, 3, 3, 3, 3, 2, 1, 1, 1], [4, 3, 3, 3, 3, 2, 2, 1, 1]];
   // El nivel sale de la ficha; las de prueba solo traen su bono de competencia.
   const levelOf = h => max(1, min(20, h.level || ({2: 1, 3: 5, 4: 9, 5: 13, 6: 17})[h.prof || 2] || 1));
-  function slotsOf(classId, level) { if (FULL.has(classId)) return SLOTS[min(level, 10) - 1].slice(); if (HALF.has(classId)) return level < 2 && classId !== 'artificer' ? [] : SLOTS[min(ceil(level / 2), 10) - 1].slice(); if (classId === 'warlock') { const s = Array(min(5, ceil(level / 2))).fill(0); s[s.length - 1] = level < 2 ? 1 : level < 11 ? 2 : 3; return s; } return []; }
+  // Quién lanza: completos, medios (paladín y explorador desde el 2), el brujo con su pacto y dos arquetipos desde el 3 con la lista del mago.
+  const subOf = h => h.subclassId || h.progression?.subclassId || '', third = (classId, sub) => classId === 'fighter' && sub === 'eldritch-knight' || classId === 'rogue' && sub === 'arcane-trickster', listOf = h => third(h.classId, subOf(h)) ? 'wizard' : h.classId;
+  function slotsOf(classId, level, sub = '') { if (FULL.has(classId)) return SLOTS[level - 1].slice(); if (HALF.has(classId)) return level < 2 && classId !== 'artificer' ? [] : SLOTS[ceil(level / 2) - 1].slice(); if (third(classId, sub)) return level < 3 ? [] : SLOTS[ceil(level / 3) - 1].slice(); if (classId === 'warlock') { const s = Array(min(5, ceil(level / 2))).fill(0); s[s.length - 1] = level < 2 ? 1 : level < 11 ? 2 : level < 17 ? 3 : 4; return s; } return []; }
   /* La hoja de combate de un personaje: PG, ataques y lo que su clase sabe hacer peleando. */
   function hero(h) {
     const level = levelOf(h), cls = Rules.classes[h.classId] || Rules.classes.fighter, con = h.con ?? 14, C = mod(con), prof = h.prof || Rules.proficiency(level), S = mod(h.str), D = mod(h.dex), half = floor(cls.hitDie / 2) + 1;
     const w = Gear.weapons[h.weaponId] || {die: 1, ability: 'str', type: 'bludgeoning', range: 5, bare: true}, A = w.ability === 'dex' ? D : w.ability === 'finesse' ? max(S, D) : S, ranged = w.range > 10, monk = h.classId === 'monk', die = w.bare && monk ? [4, 6, 8, 10][floor((level + 1) / 6)] || 10 : w.die;
     const attacks = [arm('arma', w.bare ? 'Puño' : 'Arma', (w.bare && monk ? max(S, D) : A) + prof, w.count || 1, die, w.bare && monk ? max(S, D) : A, TYPES[w.type] || 'contundente', {reach: w.range || 5, ranged, ...(ranged && {far: w.range * 4}), str: w.ability === 'str' || w.ability === 'finesse' && S > D, fine: w.ability === 'finesse' || ranged, times: TWICE.has(h.classId) && level >= 5 ? h.classId === 'fighter' && level >= 11 ? 3 : 2 : 1})];
-    const key = CAST[h.classId], K = mod(h[key] ?? 14);
-    return {level, prof, max: max(1, cls.hitDie + C + (level - 1) * max(1, half + C)), hitDie: cls.hitDie, con, dex: h.dex ?? 10, int: h.int ?? 10, str: h.str ?? 10, wis: h.wis ?? 10, speed: h.speed || 30, attacks, saves: cls.saves, slots: slotsOf(h.classId, level), spell: key ? {key, mod: K, bonus: K + prof, dc: 8 + K + prof} : null,
+    const key = third(h.classId, subOf(h)) ? 'int' : CAST[h.classId], K = mod(h[key] ?? 14);
+    return {level, prof, max: max(1, cls.hitDie + C + (level - 1) * max(1, half + C)), hitDie: cls.hitDie, con, dex: h.dex ?? 10, int: h.int ?? 10, str: h.str ?? 10, wis: h.wis ?? 10, speed: h.speed || 30, attacks, saves: cls.saves, slots: slotsOf(h.classId, level, subOf(h)), spell: key ? {key, mod: K, bonus: K + prof, dc: 8 + K + prof} : null,
       sneak: h.classId === 'rogue' ? ceil(level / 2) : 0, bare: h.classId === 'barbarian' ? 10 + D + C : monk ? 10 + D + mod(h.wis) : 10 + D, powers: Object.keys(POWERS).filter(k => POWERS[k].who === h.classId && level >= (POWERS[k].from || 1))};
   }
   // Lo que cada clase hace con su acción adicional, y cuántas veces. rest: 'corto' o 'largo', cuándo vuelve.
@@ -79,7 +81,9 @@
     bola: {level: 3, save: 'dex', half: true, dice: [8, 6], type: 'fuego', reach: 150, area: 20 * FT, who: ['wizard', 'sorcerer']}, relampago: {level: 3, save: 'dex', half: true, dice: [8, 6], type: 'relámpago', reach: 100, line: 100, who: ['wizard', 'sorcerer']}
   };
   const learn = more => { for (const [k, v] of Object.entries(more)) if (!SPELLS[k]) SPELLS[k] = Object.freeze(v); };
-  const spellsOf = h => Object.keys(SPELLS).filter(k => SPELLS[k].who.includes(h.classId) && (!SPELLS[k].level || slotsOf(h.classId, levelOf(h)).length >= SPELLS[k].level)), beams = level => level >= 17 ? 4 : level >= 11 ? 3 : level >= 5 ? 2 : 1;
+  let granted = () => []; const grant = f => { granted = f; };
+  // Los de su lista y los que regala su arquetipo, hasta el nivel de espacio que alcanza.
+  const spellsOf = h => { const level = levelOf(h), top = slotsOf(h.classId, level, subOf(h)).length, list = listOf(h); if (!top && !third(h.classId, subOf(h)) && !FULL.has(h.classId) && h.classId !== 'warlock' && h.classId !== 'artificer') return []; const extra = new Set(granted(subOf(h), level)); return Object.keys(SPELLS).filter(k => (SPELLS[k].who.includes(list) || extra.has(k)) && (!SPELLS[k].level || top >= SPELLS[k].level)); }, beams = level => level >= 17 ? 4 : level >= 11 ? 3 : level >= 5 ? 2 : 1;
 
   /* El cuerpo entre pelea y pelea: PG, espacios de conjuro, usos y dados de golpe. Se guarda con la partida. */
   function vida(h, saved = null) {
@@ -170,5 +174,5 @@
   }
   // La hoja de una criatura, lista para pelear.
   let find = () => null; const lookup = f => { find = f; }, known = id => FOES[id] || find(id), foe = (id, more = {}) => ({...(known(id) || FOES.commoner), prof: 2, ...more});
-  return {learn, lookup, known, improvised, OUTS, sound, share, FOES, POWERS, SPELLS, FT, SLACK, touch, stepIn, create, hero, vida, foe, gap, inReach, spellsOf, slotsOf, levelOf, mod};
+  return {grant, subOf, listOf, learn, lookup, known, improvised, OUTS, sound, share, FOES, POWERS, SPELLS, FT, SLACK, touch, stepIn, create, hero, vida, foe, gap, inReach, spellsOf, slotsOf, levelOf, mod};
 });

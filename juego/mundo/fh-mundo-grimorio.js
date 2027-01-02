@@ -31,8 +31,8 @@
   }
   // Los conjuros que tiene esta ficha, trucos primero.
   function of(h) {
-    const level = D.levelOf(h), slots = D.slotsOf(h.classId, level).length;
-    const own = Object.keys(OWN).filter(k => { const s = OWN[k]; if (k === 'palabra' && D.SPELLS['healing-word']) return false; return s.race?.includes(h.speciesId) || s.who.includes(h.classId) && (!s.level || slots >= s.level); });
+    const level = D.levelOf(h), slots = D.slotsOf(h.classId, level, D.subOf(h)).length;
+    const own = Object.keys(OWN).filter(k => { const s = OWN[k]; if (k === 'palabra' && D.SPELLS['healing-word']) return false; return s.race?.includes(h.speciesId) || s.who.includes(D.listOf(h)) && (!s.level || slots >= s.level); });
     return [...D.spellsOf(h), ...own].map(entry).sort((a, b) => a.level - b.level);
   }
   /* A quiénes alcanza un conjuro lanzado desde «from» (pies del lanzador) hacia «to». people: [{pos, who}]. Los de área no distinguen. */
