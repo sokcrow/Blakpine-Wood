@@ -26,11 +26,12 @@
   // La primera vez, la bolsa, la carga y la hora se copian de donde estaba; lo que el mundo a pie ya tenga se queda.
   function pasaAlMundo(s, storage) {
     try {
-      const de = storage.getItem(WHERE), pon = (que, v) => { if (v && storage.getItem('lumen.mundo.' + que) === null) storage.setItem('lumen.mundo.' + que, v); };
+      const de = storage.getItem(WHERE) || 'odhar', pon = (que, v) => { if (v && storage.getItem('lumen.mundo.' + que) === null) storage.setItem('lumen.mundo.' + que, v); };
       const suya = de && de !== 'mundo' ? k => storage.getItem(`lumen.${de}.${k}`) : () => null;
       pon('mercado', s.traveler ? JSON.stringify(s.traveler) : suya('mercado')); pon('carga', suya('carga')); pon('cielo', suya('cielo'));
     } catch (error) { console.warn('[Lumen] No se pudo copiar la bolsa al mundo a pie', error); }
   }
+  let aBordo = null; // si la ventana se rehace contigo en la carreta, sigues arriba
   function chosen() { let id = new URLSearchParams(root.location.search).get('mapa'); if (!id && viajeViejo()) id = 'mundo'; try { id ||= root.localStorage.getItem(WHERE); } catch {} return id && mapOf(id) || MAPS.odhar() || root.FHMundoCampo; }
   const rehearsalPlacement=new WeakMap();
   function visit(id, options = {}) {
@@ -1402,7 +1403,7 @@
     })) routeStore.setItem(key,JSON.stringify(value));
     const SAVED = `lumen.${tag}.partida`, open_ = k => { try { return JSON.parse(sceneStorage().getItem(k)); } catch { return null; } }, estado = PT.place(open_(SAVED)), bodies = (v => v && typeof v === 'object' && !Array.isArray(v) ? v : {})(open_('lumen.vida')); let vida_ = null, blackout = 0, combate = null, lanzar = null;
     const life = () => { const k = [hero.name, hero.classId, D.levelOf(hero), hero.str, hero.dex, hero.con, hero.int, hero.wis, hero.cha, hero.weaponId].join(); if (vida_?.key !== k) { if (vida_) bodies[vida_.name] = vida_.save(); vida_ = D.vida(hero, bodies[hero.name]); vida_.key = k; vida_.name = hero.name; } return vida_; }, die = s => 1 + floor(Math.random() * s);
-    function preserve() { if (hexLocalLocked || aparte || (arrivalStore && !committed) || !alive || !me) return; if (!mudando) abierto?.guarda(me.pos[0], me.pos[2]); if (['ground', 'rest'].includes(me.mode) && !combate?.on && !maker) { const p = me.rest?.from || me.pos; estado.at = p.map(v => +v.toFixed(2)); estado.yaw = +me.yaw.toFixed(2); } if(riding.current){const safe=riding.safePlayer(me);if(safe){estado.at=safe.map(v=>+v.toFixed(2));estado.yaw=+me.yaw.toFixed(2);}} if (bienes) estado.bienes = bienes.save(); bodies[life().name] = life().save(); try { (arrivalStore || root.localStorage).setItem(RIDE,JSON.stringify(riding.save())); (arrivalStore || root.localStorage).setItem(SAVED, JSON.stringify(estado.save())); (arrivalStore || root.localStorage).setItem('lumen.vida', JSON.stringify(bodies)); } catch {} }
+    function preserve() { if (hexLocalLocked || aparte || (arrivalStore && !committed) || !alive || !me) return; if (abierto && !mudando) { const p = riding.current && riding.safePlayer(me) || enCarro()?.junto(1) || me.pos; for (const k of carretas) k.guarda(root.localStorage); abierto.guarda(p[0], p[2]); Cab.guarda(root.localStorage, place.animals, map.abierto.origen); } if (['ground', 'rest'].includes(me.mode) && !combate?.on && !maker) { const p = me.rest?.from || me.pos; estado.at = p.map(v => +v.toFixed(2)); estado.yaw = +me.yaw.toFixed(2); } if(riding.current){const safe=riding.safePlayer(me);if(safe){estado.at=safe.map(v=>+v.toFixed(2));estado.yaw=+me.yaw.toFixed(2);}} if (bienes) estado.bienes = bienes.save(); bodies[life().name] = life().save(); try { (arrivalStore || root.localStorage).setItem(RIDE,JSON.stringify(riding.save())); (arrivalStore || root.localStorage).setItem(SAVED, JSON.stringify(estado.save())); (arrivalStore || root.localStorage).setItem('lumen.vida', JSON.stringify(bodies)); } catch {} }
     const party = aparte ? null : root.FHMundoJuntos?.session_ || null, allies = new Map(); let hero = {...READY[0], ...(who || read() || {})}, sheet, me, body = null, limbs = null, shade = view.blob(), asked = 0, alive = true;
     const I = root.FHMundoMarco, sobre = root.FHMundoCabeza.create({doc, hud, screen: p => view.screen(p), now: () => root.performance.now(), icon: id => I.icon(doc, id)}), crown = () => [me.pos[0], me.pos[1] - (me.lift || 0) + body.height * (1 - .3 * (me.crouch || 0) - .6 * (me.prone || 0)) + .14, me.pos[2]], {say, log} = I.teller({doc, note, dice: d => { if (!me || !body || sueno?.asleep) return false; sobre.check(d, crown); return true; }, now: () => root.performance.now(), timer: (f, t) => root.setTimeout(f, t), clock: () => sky?.view?.clock || ''});
     function told(e) {
@@ -1655,6 +1656,12 @@
     let dockCargo = null,dockKey=null, vehicle = null, targetVehicle = null, vehiclePlan = null, escortWalk=null, escortMoving=0, escortNotified=null, escortFollow=false, escortSide=0;
     const Trans = root.FHMundoTransporte, horses=Trans.animals(view,root.FHMundoCosas,place.animals||[],(x,z,h)=>place.space.floorAt(x,z,h.y+.27,s=>!s.ghost&&!h.solids?.includes(s)),p=>!paved(p)),
       RIDE='lumen.'+tag+'.monturas', riding=root.FHMundoMontura.create(place,open_(RIDE)||{},{quick:()=>!!alcoba?.fx()?.mount});
+    // En el mundo a pie tus caballos esperan donde los dejaste.
+    const Cab = map.abierto ? root.FHMundoCaballos : null, adopta = a => { const o = map.abierto.origen; if (max(abs(a.en[0] - o[0]), abs(a.en[1] - o[1])) < place.bound - 2) riding.adopta(Cab.montura(a, o, place.land.ground(a.en[0] - o[0], a.en[1] - o[1]).y)); };
+    if (Cab) for (const a of Cab.propios(root.localStorage)) adopta(a);
+    // Tus carretas, donde las dejaste.
+    const Carro = map.abierto ? root.FHMundoCarreta : null;
+    if (Carro) place.animals ||= [];
     const disallowRide=()=>say('Desmonta primero para hacer eso.','ya',{short:'Desmonta primero'});
     const rideAllowed=()=>me&&me.mode==='ground'&&!combate?.on&&!sueno.asleep&&!sky.view.moving&&!maker&&!ley?.asking&&trato.danger<.5&&drawer.hidden&&life().hp>0;
     // La granja: los animales ven al jugador, a los compañeros y a los vecinos. Jugando juntos la lleva quien entró primero a este lugar.
@@ -2172,6 +2179,7 @@
     let thinkers = 1; function walk(p, dt) {
       // A quien no se ve se le mueve igual, pero con pasos más gruesos.
       p.lag = (p.lag || 0) + dt; if (p.day) { const d = hypot(p.w.pos[0] - me.pos[0], p.w.pos[2] - me.pos[2]); if (p.known ? d > 14 && !p.watch && p.lag < .030 : p.lag < (d > 24 ? .13 : .066)) return; } dt = min(p.lag, .2); p.lag = 0; if (p.mind.asleep) { p.w.gaze = [0, 0]; p.saw = p.spots = false; p.w.step(dt, p.mind.step(dt, {me, seen: false, minutes: sky.game.clock.minutes % 1440, fall: 0, think: .5}) || {}); return; }
+      if (p.aboard) { p.w.step(dt, {}); return; }
       const w = p.w, input = {}, talking = p.chat > 0 || trato.talking === p; p.chat = max(0, (p.chat || 0) - dt); p.stop = max(0, (p.stop || 0) - dt); const mine = [me.pos[0], me.pos[1] + me.height * .85, me.pos[2]], mate = p.mate?.w && !talking ? N.eye(p.mate) : null, eyes = p.alert > 0 || talking || p.wary > 0 && p.saw && (p.watch || Mente.prudent(p, 'mira', {armed: true, stranger: true, busy: !!p.w.work}).ok) ? mine : p.heed ? null : mate; p.look = eyes && eyes !== mate; w.gaze = N.head(p, dt, eyes);
       // Con las manos ocupadas o de camino solo voltea la cabeza. Quien sí gira el cuerpo se queda así mientras atiende: si no, la tarea lo regresa y tiembla.
       const busy = !talking && (!!w.work && w.work !== 'charla' || !!p.mind?.day?.job?.errand || w.speed > .3 && !(p.stop > 0)), minds = p.stop > 0 || p.heed || eyes; p.turned = minds && !busy && (p.behind || p.turned > 0) ? .7 : max(0, (p.turned || 0) - dt); if (busy) p.turned = 0;
@@ -2230,6 +2238,7 @@
     function primary() { if (routeContext) { press.act = true; return; } if (sueno.asleep) return wake('Te despiertas');
       const recover=()=>{const r=riding.recover(me);if(r.ok){preserve();say(r.returned?'El caballo volvió al punto de monturas.':'Caballo liberado. Ya puedes volver a montarlo.','good');}else say(r.why,'ya');press.act=false;};
       if(riding.current&&riding.mountedRecovery(me))return recover();
+      if (!riding.current && me.mode === 'ground' && me.offer?.act !== 'Acostarse' && plain() && establo() && !riding.near(me) && !partner()) { press.act = false; return vende(establo()); }
       if(riding.current){const r=riding.stop(me);if(!r.ok){if(r.why.startsWith('No hay sitio seguro'))return recover();say(r.why,'ya');}else say('Desmontas.','good');press.act=false;return;}
       if(rideAllowed()&&riding.recoveryNear(me))return recover();
       const horse=rideAllowed()&&riding.near(me);
@@ -3196,6 +3205,9 @@ combate = root.FHMundoCombate.create({THREE, view, place, map, people, folk: tod
           } else {
             input = law({x: sueno.asleep ? 0 : x, z: sueno.asleep ? 0 : z, v: guide ? 1 : abs(iz) > .25 ? -iz : 0, run: touch.run || keys.has('run'), crouch: press.crouch, act: press.act, swing, peek: press.peek, look: c.yaw + PI});
           }
+          // Arriba de la carreta el mando no levanta a nadie: si llevas las riendas, la maneja.
+          const carro = enCarro(); if (carro) input = {look: c.yaw + PI};
+          for (const k of carretas) k.paso(STEP, me, k === carro && !sueno.asleep ? {x: ix, y: -iz} : null);
           if (hexContext) hexEdge();
           const checkExit = canExitToRoute();
           const checkArrival = canCompleteRoute();
@@ -3235,6 +3247,7 @@ combate = root.FHMundoCombate.create({THREE, view, place, map, people, folk: tod
       me.warn = !!me.armed && !me.drawn && !me.armed.focus && !me.cast && people.some(p => p.w && !p.lurk && (p.target || p.foe && !combate.lost(p) || p.wary > 0 && p.w.drawn || p.alert > 0) && hypot(p.w.pos[0] - me.pos[0], p.w.pos[2] - me.pos[2]) < 5 && (p.w.pos[0] - me.pos[0]) * sin(me.yaw) + (p.w.pos[2] - me.pos[2]) * cos(me.yaw) > 0); for (const p of people) if (p.w) p.w.warn = p.wary > 0 && !p.w.drawn;
       magic(dt); labor?.step(dt); alcoba?.step(dt); air(dt); tienda?.step(dt); mochila?.step(dt); Gesto.tick(me, dt); pose(body, me, limbs, [me.pos[0], me.pos[1] - me.lift, me.pos[2]], dt, shade); hands_(me, true);
       if(riding.current&&me.mount?.blend>.6){const rig=horses.active.get(riding.current.h.id);if(rig)Trans.reins(rig,[limbs.where('HandR'),limbs.where('HandL')],[limbs.where('FootR'),limbs.where('FootL')]);}
+      carreteo();
       marcha?.step(dt, sky.view.minute || 0, me.pos, sky.view.wind ?? .4); faena.step('yo', me, true, dt, now / 1000); { const L = w => w === me ? limbs : people.find(p => p.w === w)?.limbs; pozos.step(dt, me.pos, w => { const l = L(w); return l && (w === me || people.find(p => p.w === w).known) ? [l.where('HandL'), l.where('HandR')] : null; }); }
       const inView = Gentio.lens(view.camera), cut = Gentio.reach(root.innerHeight || 720, view.camera.fov, aforo.ahorro);
       aiding(dt); for (const p of people) if (p.w?.vest) { root.FHMundoVestir.step(p.w.vest, dt); if (p.w.vest.over) p.w.vest = null; }
@@ -3247,7 +3260,7 @@ combate = root.FHMundoCombate.create({THREE, view, place, map, people, folk: tod
       servicio.step(dt); posadas?.step(dt); vajilla.step(dt, me.pos);
       aside(dt); together(dt, now); if (maker) for (const p of [...people, ...allies.values()]) if (p.b) p.b.group.visible = p.shade.visible = false; weather(dt); feel(dt); burn(dt); if (mochila?.paint(dt)) return; const npc = !maker && !alcoba?.trying && trato.interlocutor;
       const dialogue = npc ? {id:npc.id, hero:N.eye({w:me}), npc:N.eye(npc)} : null;
-      if (abierto && me) { abierto.paso(me.pos[0], me.pos[2]); anota(); if (abierto.lejos(me.pos[0], me.pos[2]) && me.mode === 'ground' && !combate?.on) { abierto.guarda(me.pos[0], me.pos[2]); root.setTimeout(() => visit('mundo'), 0); } }
+      if (abierto && me) { abierto.paso(me.pos[0], me.pos[2]); anota(); if (abierto.lejos(me.pos[0], me.pos[2]) && (me.mode === 'ground' || me.mode === 'mounted' || enCarro()) && !combate?.on) { const k = enCarro(); aBordo = k ? {i: k.gente.de(me).i} : null; preserve(); root.setTimeout(() => visit('mundo'), 0); } }
       poblado?.paso(dt, me.pos[0], me.pos[2], [sin(view.cam.yaw + PI), cos(view.cam.yaw + PI)]);
       view.frame({now, dt, me, dialogue, playerFixedCamera: !maker && !riding.current && !view.flat && !(mesa?.dirige && !mesa.solo) && !alcoba?.trying && !combate.on, height: body.height, air: map.cave ? buried(sky.view) : sky.view, lamps: lamps(), warm: sky.view.snow > .005 ? fires().filter(q => q.melt).map(q => [q.p[0], q.p[2], Calor.reach(q, sky.view.snow), q.p[1]]) : [], dark: sight_().darkvision, passive: wits(hero).passive, int: wits(hero).int, blurred: rules.blurred, fog: rules.range});
       announceLocation(now);
@@ -3258,7 +3271,7 @@ combate = root.FHMundoCombate.create({THREE, view, place, map, people, folk: tod
         const n = alarm[i] ||= sobre.eye(), sly = furtive() || bare() && !focus(), on = p.w && p.known && !combate.on && !combate.lost(p), guard_ = (p.watch || p.foe) && (sly || p.mind.chasing), look = on ? root.FHMundoCabeza.gaze({seen: guard_ ? p.seen : 0, sure: guard_ && p.sure, chase: p.mind.chasing || p.mind.want === 'persigue', heard: p.heed?.t > .4 && p.stop > 0, missed: guard_ && p.rolled?.ok && !p.sure}) : null;
         if (look) worst = max(worst, {nada: 1, oye: 2, nota: 3, vio: 4, caza: 5}[look.id]); p.eyed = !!look; sobre.eyes(n, look, p.w && [p.w.pos[0], p.w.pos[1] + p.b.height + .16, p.w.pos[2]], mine_);
       }); hidden_(worst);
-      const calm = me.mode === 'ground' && plain(), pal = calm && partner(), horseAct=(riding.current||rideAllowed())&&riding.action(me), o = horseAct ? {act:horseAct} : calm && mochila?.urge() ? mochila.urge() : calm && !pal && cofre() ? {act:'Abrir'} : calm && !pal && registro() ? {act:hexContext.baja ? 'Bajar' : 'Subir'} : me.mode === 'ground' && browse() && tienda?.wins(pal) ? {act: 'Elegir'} : pal ? {act: 'Hablar'} : me.mode === 'ground' && browse() && mochila?.near() ? {act: 'Recoger'} : calm && tienda?.larder() ? {act: 'Mirar'} : gripping() ? {act: 'Arrastra'} : me.offer; { const act = ley && o?.dc && (o.door || o.shutter) ? 'Abrir' : o?.act || '', why = o?.dc !== undefined ? (o.dc <= 10 + (o.mod ?? sheet.athletics) ? '' : `CD ${o.dc}`) : '', w = act ? I.word(act) : ''; I.face(doc, actBtn, act ? I.forAct(act) : 'mano', act || 'Nada que hacer aquí', 'Espacio', w); if (actWhy.textContent !== why) actWhy.textContent = why; if (actWhy.parentNode !== actBtn) actBtn.append(actWhy); if (actBtn.dataset.luz !== String(!!act && act !== 'Saltar')) actBtn.dataset.luz = String(!!act && act !== 'Saltar'); } actBtn.disabled = !o && !press.held;
+      const calm = me.mode === 'ground' && plain(), pal = calm && partner(), horseAct=(riding.current||rideAllowed())&&riding.action(me), o = horseAct ? {act:horseAct} : calm && mochila?.urge() ? mochila.urge() : calm && !pal && cofre() ? {act:'Abrir'} : calm && !pal && registro() ? {act:hexContext.baja ? 'Bajar' : 'Subir'} : calm && !pal && establo() && !riding.near(me) ? {act:'Comprar'} : me.mode === 'ground' && browse() && tienda?.wins(pal) ? {act: 'Elegir'} : pal ? {act: 'Hablar'} : me.mode === 'ground' && browse() && mochila?.near() ? {act: 'Recoger'} : calm && tienda?.larder() ? {act: 'Mirar'} : gripping() ? {act: 'Arrastra'} : me.offer; { const act = ley && o?.dc && (o.door || o.shutter) ? 'Abrir' : o?.act || '', why = o?.dc !== undefined ? (o.dc <= 10 + (o.mod ?? sheet.athletics) ? '' : `CD ${o.dc}`) : '', w = act ? I.word(act) : ''; I.face(doc, actBtn, act ? I.forAct(act) : 'mano', act || 'Nada que hacer aquí', 'Espacio', w); if (actWhy.textContent !== why) actWhy.textContent = why; if (actWhy.parentNode !== actBtn) actBtn.append(actWhy); if (actBtn.dataset.luz !== String(!!act && act !== 'Saltar')) actBtn.dataset.luz = String(!!act && act !== 'Saltar'); } actBtn.disabled = !o && !press.held;
       if (tick % 30 === 0) for (const w of place.pools || []) if (w.why && !w.told && hypot(me.pos[0] - w.x, me.pos[2] - w.z) < w.r + 1.7) { w.told = true; say(w.why); }
       if (tick % 10 === 0) {
         const g = people.find(p => p.watch && p.w), seen = g?.known, n = me.lean > .5 ? me.nook : null, eye = seen ? [g.w.pos[0], g.w.pos[1] + 1.6, g.w.pos[2]] : n ? [me.pos[0] + n.dir[0] * 7, me.pos[1] + 1.6, me.pos[2] + n.dir[2] * 7] : null;
@@ -3282,6 +3295,43 @@ combate = root.FHMundoCombate.create({THREE, view, place, map, people, folk: tod
     const emptied = new Set();
     function cofre() { return map.cave && me?.mode === 'ground' && !combate?.on ? map.cave.chests.find(c => !emptied.has(c.id) && abs(me.pos[1] - c.y) < 1 && hypot(me.pos[0] - c.x, me.pos[2] - c.z) < 1.5) || null : null; }
     // Los registros del drenaje: desde la calle se baja, desde abajo se sube.
+    // Oro de prueba para comprar caballos y carretas: 1000 po, una sola vez por partida y sobre lo que ya traigas.
+    if (Cab && market && !aparte && !root.localStorage.getItem('lumen.mundo.regalo')) {
+      root.setTimeout(() => { if (!alive || root.localStorage.getItem('lumen.mundo.regalo')) return; market.purse += 100000; stow(); try { root.localStorage.setItem('lumen.mundo.regalo', '1'); } catch {} say('Traes 1000 po de prueba para caballos y carretas.', 'good'); }, 0);
+    }
+    const carretas = [], enCarro = () => me && carretas.find(k => k.gente.de(me)) || null;
+    function ponCarreta(datos) {
+      const o = map.abierto.origen; if (max(abs(datos.en[0] - o[0]), abs(datos.en[1] - o[1])) > place.bound - 8) return;
+      carretas.push(Carro.crea({place, view, doc, hud, datos, origen: o, say: t => say(t)}));
+    }
+    // Alguien del lugar, visto como quien puede subir: se queda sentado hasta que lo bajen.
+    const pasajero = p => p.pasaje ||= {nombre: String(p.name || 'quien pasa').split(',')[0], get pos() { return p.w.pos; }, get rest() { return p.w.rest; }, get mode() { return p.w.mode; }, get limbs() { return p.limbs; }, sit: s => p.w.sit(s), rise: () => p.w.rise(), alSubir: () => { p.aboard = true; }, alBajar: () => { p.aboard = false; }};
+    const vecinos_ = () => people.filter(p => p.w && (p.aboard || p.w.mode === 'ground')).map(pasajero);
+    function carreteo() {
+      if (!Carro || !me) return;
+      if (carretas.pendiente) { carretas.pendiente = false; for (const d of Carro.guardadas(root.localStorage)) ponCarreta(d); const k = aBordo && carretas.find(k => k.gente.van.length === 0 && Math.hypot(k.estado.x - me.pos[0], k.estado.z - me.pos[2]) < 6); if (k) k.sube(me, aBordo.i); aBordo = null; }
+      for (const k of carretas) {
+        const quien = k.gente.riendas, rig = quien && horses.active.get(k.caballo.id), l = quien === me ? limbs : quien?.limbs;
+        if (rig && l && (quien === me ? me.mode : quien.mode) === 'rest') Trans.reins(rig, [l.where('HandR'), l.where('HandL')]);
+        k.botones(me, vecinos_);
+      }
+    }
+    carretas.pendiente = true;
+    function establo() { return Cab && tienda && me?.mode === 'ground' && !combate?.on ? map.poblado?.establos?.find(q => hypot(me.pos[0] - q.x, me.pos[2] - q.z) < 3) || null : null; }
+    // Lo que hay hoy en el establo: cada quien con sus estadísticas, y de ellas el precio.
+    function vende(q) {
+      const mios = new Set(Cab.propios(root.localStorage).map(a => a.id)), hay = Cab.oferta(`${map.poblado.sitio.id}.${Math.round(q.x)}`, {guerra: q.guardia}).filter(a => !mios.has(a.id));
+      tienda.sheet(q.nombre || 'Establo', [el('p', 'm-words', `Traes ${T.coins(market.purse)}.`), ...hay.map(a => el('p', 'm-words', `${a.nombre} ${Cab.PELAJES[a.pelaje].nombre.toLowerCase()}: velocidad ${a.vel} pies, ${a.pg} PG, fuerza ${a.fue}, carga ${a.carga} lb. ${a.precio} po.`))],
+        hay.map(a => [`${a.nombre.replace('Caballo de ', '')} · ${a.precio} po`, () => {
+          const cp = a.precio * 100; if (market.purse < cp) return say('No te alcanza.', 'ya');
+          market.purse -= cp; stow(); // Sale frente a la puerta, a lo largo de la pared.
+          const en = [q.x + q.frente[0] * 3.4 + map.abierto.origen[0], q.z + q.frente[1] * 3.4 + map.abierto.origen[1], Math.atan2(q.lado[0], q.lado[1])]; Cab.compra(root.localStorage, a, en); adopta({...a, en}); drawer.hidden = true; say('Es tuyo. Te espera afuera del establo.', 'good');
+        }]).concat(Object.entries(Carro.VENTA).filter(([t]) => t !== 'militar' || q.guardia).map(([tipo, [nombre, po]]) => [`${nombre} · ${po} po`, () => {
+          const cp = po * 100; if (market.purse < cp) return say('No te alcanza.', 'ya');
+          market.purse -= cp; stow(); const en = [q.x + q.frente[0] * 7 + map.abierto.origen[0], q.z + q.frente[1] * 7 + map.abierto.origen[1], Math.atan2(q.lado[0], q.lado[1])];
+          ponCarreta(Carro.compra(root.localStorage, en, tipo)); drawer.hidden = true; say('Es tuya. Te espera frente al establo.', 'good');
+        }])));
+    }
     function registro() { return (hexContext?.baja || hexContext?.sube) && me?.mode === 'ground' && !combate?.on ? map.poblado?.registros?.find(q => hypot(me.pos[0] - q.x, me.pos[2] - q.z) < 1.3) || null : null; }
     function openChest(c) {
       reach([c.x, c.y + .5, c.z], {grab: () => { if (emptied.has(c.id)) return; emptied.add(c.id); market.purse += c.purse; for (const g in c.bag) market.bag[g] = (market.bag[g] || 0) + c.bag[g]; mochila?.gather && stow(); const got = [c.purse && T.coins(c.purse), ...Object.keys(c.bag).map(g => `${T.GOODS[g].name.toLowerCase()}${c.bag[g] > 1 ? ' ×' + c.bag[g] : ''}`)].filter(Boolean).join(', '), rest = c.look === 'restos'; say(`${rest ? 'Entre los restos hay' : 'En el cofre hay'} ${got || 'puro polvo'}.`, 'good', {short: `${rest ? 'Restos' : 'Cofre'} · ${c.purse ? T.coins(c.purse) : 'cosas'}`}); }});
@@ -3312,7 +3362,7 @@ combate = root.FHMundoCombate.create({THREE, view, place, map, people, folk: tod
         catch (error) { console.warn('[Lumen atlas] cerrar restauración', error); }
         finally { for (const node of locked) node.inert = false; }
       }
-      asked++; dropVehicle(); horses.dispose(); if(dockCargo){view.unmodel(dockCargo);dockCargo=null;} combate.dispose(); lanzar?.dispose(); resguardo?.dispose(); ley?.dispose(); vajilla.dispose(); servicio.dispose(); ends.abort(); sound?.dispose(); for (const y of yards) y.stop(); pozos.dispose(); marcha?.dispose(); arado?.dispose(); rebano?.dispose(); doblez?.dispose(); view.dispose(); }}; const go = !hexLocalLocked && !aparte && new URLSearchParams(root.location.search).get('zona'); if (go) { const t = root.setInterval(() => { if (!me) return; root.clearInterval(t); const s = map.signs.find(v => v[0].toLowerCase().startsWith(go.toLowerCase())); if (s) travel(s[1], s[2], s[3]); }, 200); }
+      asked++; dropVehicle(); for (const k of carretas.splice(0)) k.dispose(); horses.dispose(); if(dockCargo){view.unmodel(dockCargo);dockCargo=null;} combate.dispose(); lanzar?.dispose(); resguardo?.dispose(); ley?.dispose(); vajilla.dispose(); servicio.dispose(); ends.abort(); sound?.dispose(); for (const y of yards) y.stop(); pozos.dispose(); marcha?.dispose(); arado?.dispose(); rebano?.dispose(); doblez?.dispose(); view.dispose(); }}; const go = !hexLocalLocked && !aparte && new URLSearchParams(root.location.search).get('zona'); if (go) { const t = root.setInterval(() => { if (!me) return; root.clearInterval(t); const s = map.signs.find(v => v[0].toLowerCase().startsWith(go.toLowerCase())); if (s) travel(s[1], s[2], s[3]); }, 200); }
     if (saved) root.setTimeout(async () => {
       if (!alive || root.FHMundo !== api) return;
       if (taggedRestore) {
@@ -3358,5 +3408,5 @@ combate = root.FHMundoCombate.create({THREE, view, place, map, people, folk: tod
     }, 0);
     return api;
   }
-  root.FHMundoJuego = Object.freeze({viajeViejo, start, visit, visitRoute, cancelRoute, completeRoute, READY, KEY, buildGraphPilotSpec});
+  root.FHMundoJuego = Object.freeze({viajeViejo, pasaAlMundo, start, visit, visitRoute, cancelRoute, completeRoute, READY, KEY, buildGraphPilotSpec});
 })(typeof window !== 'undefined' ? window : globalThis);

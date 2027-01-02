@@ -504,6 +504,30 @@
   // Mismo modelo del catálogo, separado en ocho pivotes para la marcha.
   // En reposo cada pieza vuelve exactamente a su posición original.
   function wagonRig(o={}){const parts=[],body=wagon({...o,loaded:false},parts);return {body,parts,...(o.detail&&o.horse!==false?{hull:horseHull(o.horseTint,o.detail!=='medium')}:null)};}
+  /* Las carretas del camino sobre el mismo carro: cubierta de caravana, coche de nobles y carro militar. */
+  function carromato(o) {
+    const p = wagon({...o, horse: false, loaded: false}), lona = o.tint || '#d8ccae', aro = [[-.86, 1.35], [-.78, 1.95], [-.42, 2.28], [0, 2.38], [.42, 2.28], [.78, 1.95], [.86, 1.35]];
+    for (let i = 0; i + 1 < aro.length; i++) { const [a, ya] = aro[i], [b, yb] = aro[i + 1], q = [[a, ya, -1.25], [b, yb, -1.25], [b, yb, 1.15], [a, ya, 1.15]]; p.push(skin(F.solid([q, [...q].reverse()], {ghost: true, tint: lona}), 'tela')); }
+    for (const z of [-1.25, -.45, .35, 1.15]) for (let i = 0; i + 1 < aro.length; i++) p.push(stick([aro[i][0] * 1.02, aro[i][1] + .02, z], [aro[i + 1][0] * 1.02, aro[i + 1][1] + .02, z], .035, 'mango', {tint: '#6d5236'}));
+    p.push(slab(.55, .42, .5, 'costal', {at: [-.4, .86, -.9], tint: '#e2cfa6'}), slab(.5, .45, .5, 'caja', {at: [.35, .86, -.8]}));
+    return p;
+  }
+  function coche(o) {
+    const p = wagon({...o, horse: false, loaded: false}), laca = o.tint || '#5b1f2c', oro = '#c9a23f';
+    p.push(slab(1.5, 1.35, 1.75, 'caja', {at: [0, .86, -.25], tint: laca}), slab(1.72, .12, 1.98, 'caja', {at: [0, 2.21, -.25], tint: '#2b1c18'}), slab(1.3, .16, 1.5, 'caja', {at: [0, 2.33, -.25], tint: laca}));
+    for (const y of [.9, 1.45, 2.16]) p.push(slab(1.54, .06, 1.79, 'laton', {at: [0, y, -.25], tint: oro}));
+    for (const x of [-.76, .76]) { for (const z of [-.72, .22]) p.push(slab(.03, .5, .42, 'tapa', {at: [x, 1.58, z], tint: '#26333d'})); p.push(slab(.035, .95, .04, 'laton', {at: [x, .98, -.25], tint: oro}), slab(.06, .18, .14, 'laton', {at: [x * 1.04, 1.9, .68], tint: '#ffd98a'})); }
+    p.push(slab(1.3, .14, .45, 'cuero', {at: [0, 1.2, 1.02], tint: '#3a2418'}), slab(1.3, .45, .08, 'caja', {at: [0, .86, 1.24], tint: laca}), slab(1.2, .35, .35, 'cuero', {at: [0, .86, -1.35], tint: '#4a2f1e'}));
+    return p;
+  }
+  function militar(o) {
+    const p = wagon({...o, horse: false, loaded: false}), tabla = '#5e4a34', fierro = '#4b4b50', pano = o.tint || '#7d2f2a';
+    for (const x of [-.86, .86]) { p.push(slab(.12, .62, 2.62, 'caja', {at: [x, .95, 0], tint: tabla})); for (const z of [-1.2, -.4, .4, 1.2]) p.push(slab(.06, .92, .09, 'fierro', {at: [x * 1.09, .74, z], tint: fierro})); for (const z of [-.8, 0, .8]) p.push(slab(.06, .46, .42, 'fierro', {at: [x * 1.09, 1.1, z], tint: pano})); }
+    p.push(slab(1.72, .62, .12, 'caja', {at: [0, .95, -1.3], tint: tabla}), stick([-.72, .9, -1.22], [-.72, 2.9, -1.22], .04, 'mango', {tint: '#5a4027'}), slab(.62, .5, .03, 'tela', {at: [-.4, 2.36, -1.22], tint: pano}));
+    for (const x of [-.25, .15, .55]) p.push(stick([x, .9, -.9], [x * 1.1, 2.55, -1.18], .025, 'mango', {tint: '#8a6a44'}), slab(.07, .22, .03, 'fierro', {at: [x * 1.1, 2.55, -1.18]}));
+    p.push(slab(.5, .6, .5, 'caja', {at: [.45, .86, .65], tint: tabla}), slab(.55, .45, .55, 'fierro', {at: [-.4, .86, .6], tint: fierro}));
+    return p;
+  }
   // Nave mercante de dos mástiles (18 m): casco afinado por cuadernas, cubierta
   // transitable, bordas, castillo de popa, aparejo y velas recogidas en puerto.
   function merchantShip(o) {
@@ -539,6 +563,9 @@
     barco_mercante: o => put(merchantShip(o), at(o)),
     caballo: o => put(draftHorse(o.tint), at(o)),
     carreta_abasto: o => put(wagon(o), at(o)),
+    carromato: o => put(carromato(o), at(o)),
+    coche_noble: o => put(coche(o), at(o)),
+    carro_militar: o => put(militar(o), at(o)),
     barrel: o => put([solid(o.r || .36, o.h || .95), ...barrel(o.r, o.h, o.tipo || pick(here(o), ['cerrado', 'cerrado', 'agua', 'manzanas', 'abierto']), pick(here(o) + 't', ['#ffffff', '#efe0cc', '#e8d2c4']))], at(o)),
     barril_caido: o => put([F.box(0, 0, 0, .7, .7, .95, 0, {mat: 'tabla', hidden: true}), ...put(barrel(.36, .95, 'abierto'), {tip: PI / 2, y: .355, z: -.47})], at(o)),
     crate: o => put(crate(o.s, o.h, o.tipo || pick(here(o), ['caja', 'caja', 'hierro']), pick(here(o) + 't', ['#ffffff', '#f3e2d0', '#e6cdb8'])), at(o)),
