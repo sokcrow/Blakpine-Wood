@@ -45,6 +45,10 @@ Prueba en vivo: `juego/mundo/index.html`. Todo se mide en metros. Lo que se ve, 
 | `fh-mundo-clima.js` | Lluvia, nieve, charcos y luz de faroles, en la tarjeta gráfica |
 | `fh-mundo-taberna.js` | Planos de las tabernas y posadas, su gente, la carta que pides sentado y los cuartos en renta |
 | `fh-mundo-vajilla.js` | Platos con su comida, tazas con su bebida, quién las sirve y cómo se come y se bebe de ellas |
+| `fh-mundo-grimorio.js` | Qué conjuros tiene cada quien (clase, nivel, linaje), para qué sirven fuera de pelea, a quién alcanzan |
+| `fh-mundo-lanzar.js` | Conjurar fuera de pelea: lista, blanco (tocando o «Al frente»), aviso si es ataque, gasto del espacio; luz y puertas |
+| `fh-mundo-alarma.js` | En poblado, cuando atacas a alguien: testigos que ayudan, avisan, huyen o se esconden; la guardia llega caminando y pide que te rindas |
+| `fh-mundo-saber.js` | Trae al duelo los conjuros de daño y curación de `juego/rules/dnd` y las 334 criaturas del bestiario; un `stats` de encuentro puede nombrar cualquiera |
 | `fh-mundo-efectos.js` | Conjuros y golpes: forma y color según el daño, chocan con lo que tocan los cuerpos |
 | `fh-mundo-rutina.js` | El día de cada quien, las calles y el mercado (existencias, caja y precios). Puras cuentas |
 | `fh-mundo-vecinos.js` | Quién vive en las casas, quién entra al pueblo cada día (`crowd`) y a quién le toca cuerpo según dónde andas |
@@ -494,3 +498,13 @@ Solo decide lo que dibuja ese aparato. Peleas, animales, GOAP y rutinas son de q
 ## Bajo la calle
 
 `fh-mundo-drenaje.js` vuelve caminable el drenaje del plano, solo en ciudad chica, ciudad grande y metrópolis: `FHMundoDrenaje.create(plan, {suelo, agua})`. Colectores donde se va de pie, ramales, pasos angostos donde hay que agacharse, una cámara con registro en cada cruce, gradas donde la calle cae y bocas al río o al mar. `cerca(x, z, metros)` dice qué se alcanza andando por los túneles: es lo único que hay que cargar abajo. Sale igual para todos con la misma semilla. Lo cuida `tests/mundo-drenaje.test.cjs`.
+
+dibuja como antes.
+
+## Pelear con quien no era enemigo
+
+Antes de lanzar en pelea se apunta: el círculo, abanico o línea se dibuja en el suelo, dice a quién alcanza (tú incluido) y se mueve tocando; lo de un solo blanco se apunta como un ataque a distancia.
+
+**Caer y morir** (`fh-mundo-duelo`, igual para cualquiera): a 0 PG se cae inconsciente; si el daño que sobra iguala el máximo, muere. Inconsciente tira salvaciones contra la muerte (tres bien: estable; tres mal: muere; 20: se levanta) o lo estabilizan con Medicina CD 10, en su turno o a su lado fuera de pelea. El cuerpo cae como muñeco de trapo (`fh-mundo-trapo`). En poblado, matar se apunta como delito mayor.
+
+Golpear o hechizar a una persona pregunta primero («Mejor no» queda bajo el dedo). Si atacas, empieza una riña por turnos (`combate.brawl`): se puede guardar el arma o alejarse, y se puede matar (abajo, «Caer y morir»). En poblado (`map.city`) responde `fh-mundo-alarma` y el delito se guarda en `fh-mundo-ley`; fuera de poblado no llega nadie.

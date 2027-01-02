@@ -42,6 +42,12 @@
       h.note(p.name + (witness ? ' vio el intento de robo.' : ' encontró un faltante. No conoce al responsable.'));
       h.keep();
     }
+    // Atacar a alguien. witness: quién lo vio o lo sufrió; value: lo grave que fue. Se denuncia como lo demás y no se olvida.
+    function crime(witness, value) { const file = {owner: witness.id, value, witness: true, goods: [], state: 'pendiente', found: now(), kind: 'agresion'}; cases.push(file); h.note(witness.name + ' sabe que atacaste a alguien.'); h.keep(); return file; }
+    // Fue a más: sube la cuenta, y si ya te habían identificado se cobra la diferencia.
+    function worsen(file, value) { if (!file || !(value > file.value) || ['pagado', 'cerrado'].includes(file.state)) return; if (file.state === 'identificado') bienes.charge(value - file.value); file.value = value; h.keep(); }
+    // Un guardia lo sabe de primera mano: ya te identificaron.
+    function identify(file, g) { if (!file || !['pendiente', 'investigando'].includes(file.state)) return false; file.state = 'identificado'; file.guard = g.id; file.filed = now(); const fine = bienes.charge(file.value); h.happen('agresion', 'La guardia sabe que atacaste a alguien. Multa de ' + T.coins(fine) + '.', [g.id]); h.keep(); return true; }
     // Un asalto al viajero también puede denunciarse, sin revelar quién ganó el combate.
     function asalto() {
       cases.push({owner:'viajero', state:'pendiente', found:now()});
@@ -132,8 +138,8 @@
           c.state = 'identificado';
           c.guard = p.watch ? p.id : guard?.id;
           const fine = bienes.charge(c.value);
-          const why = c.proof ? 'Intentaste venderle al dueño su mercancía robada.' : 'Un testigo directo te identificó.';
-          h.happen('robo.visto', why + ' Multa de ' + T.coins(fine) + '.', [p.id]);
+          const why = c.proof ? 'Intentaste venderle al dueño su mercancía robada.' : c.kind === 'agresion' ? 'Un testigo te vio atacar a alguien.' : 'Un testigo directo te identificó.';
+          h.happen(c.kind === 'agresion' ? 'agresion' : 'robo.visto', why + ' Multa de ' + T.coins(fine) + '.', [p.id]);
         } else {
           c.state = 'investigando';
           c.until = minute + plazo;
@@ -195,15 +201,16 @@
       report(p, bienes.worth(list), false, list.map(t => t.good));
     }
     // La guardia te alcanzó: pagas, vas al calabozo o corres.
-    function arrest(g) {
+    function arrest(g, {given = false} = {}) {
+      if (!bienes.fine || ask) return;
       ask = el('section', 'm-panel talk'); const row = el('div', 'm-row'), hot = bienes.stolen(market.bag), names = Object.keys(hot).map(k => T.GOODS[k].name.toLowerCase()).join(', '), done = () => { ask.remove(); ask = null; }, add = (t, ok, f) => { const b = el('button', '', t); b.type = 'button'; b.disabled = !ok; b.onclick = () => { done(); f(); h.keep(); }; row.append(b); }, back = () => { for (const k in hot) { market.bag[k] -= hot[k]; if (!(market.bag[k] > 0)) delete market.bag[k]; } bienes.clear(); h.stow(); };
-      h.still(); add(`Pagar ${T.coins(bienes.fine)}`, market.purse >= bienes.fine, () => { market.purse -= bienes.fine; back(); say('Pagas la multa y devuelves lo ajeno.', 'good', {short: 'Asunto arreglado'}); }); add('Calabozo · 8 h', true, () => { back(); h.jail(480); }); add('Correr', true, () => { calm = 9; }); ask.setAttribute('role', 'dialog'); ask.setAttribute('aria-label', 'La guardia'); ask.append(el('header')); ask.firstChild.append(...[root.FHMundoMarco?.portrait(root.document, g.face)].filter(Boolean), el('h2', '', first(g))); ask.append(...(names ? [el('p', 'm-words', `Quiere de vuelta: ${names}.`)] : []), row); hud.append(ask); h.hold(g, 'Tú. Sabemos lo que hiciste.'); row.querySelector('button:not(:disabled)')?.focus({preventScroll: true});
+      h.still(); add(`Pagar ${T.coins(bienes.fine)}`, market.purse >= bienes.fine, () => { market.purse -= bienes.fine; back(); say(names ? 'Pagas la multa y devuelves lo ajeno.' : 'Pagas la multa.', 'good', {short: 'Asunto arreglado'}); }); add('Calabozo · 8 h', true, () => { back(); h.jail(480); }); if (!given) { add('Correr', true, () => { calm = 9; }); if (h.resist) add('Resistir', true, () => { calm = 9; h.resist(g); }); } ask.setAttribute('role', 'dialog'); ask.setAttribute('aria-label', 'La guardia'); ask.append(el('header')); ask.firstChild.append(...[root.FHMundoMarco?.portrait(root.document, g.face)].filter(Boolean), el('h2', '', first(g))); ask.append(...(names ? [el('p', 'm-words', `Quiere de vuelta: ${names}.`)] : []), row); hud.append(ask); h.hold(g, given ? 'Bien. Así se evita lo peor.' : 'Tú. Sabemos lo que hiciste.'); row.querySelector('button:not(:disabled)')?.focus({preventScroll: true});
     }
     function step(dt) {
       calm = Math.max(0, calm - dt); if ((wait -= dt) > 0) return; wait = .3; draw(); const m = h.me(), minute = now(); investigate(minute);
       if (!bienes.fine || ask || calm > 0 || h.busy()) return; for (const g of people) if (conoce(g) && sees(g) && m.mode === 'ground' && hypot(g.w.pos[0] - m.pos[0], g.w.pos[2] - m.pos[2]) < 2.6) return arrest(g);
     }
-    return {step, lockMenu, investigate, report, reconoce, conoce, asalto, denuncia, chests, chest, peek, food, shelf, noticed, eyes, get asking() { return !!ask; }, get wanted() { return bienes.fine; }, mine: (shop, good) => bienes.loot[shop]?.[good] > 0, dispose() { if (node) view.unmodel(node); }};
+    return {step, lockMenu, investigate, report, crime, worsen, identify, arrest, caught, jail: () => { for (const c of cases) if (c.state === 'identificado') c.state = 'pagado'; bienes.clear(); h.jail(480); }, reconoce, conoce, asalto, denuncia, chests, chest, peek, food, shelf, noticed, eyes, get asking() { return !!ask; }, get wanted() { return bienes.fine; }, mine: (shop, good) => bienes.loot[shop]?.[good] > 0, dispose() { if (node) view.unmodel(node); }};
   }
   root.FHMundoLey = Object.freeze({create});
 })(typeof window !== 'undefined' ? window : globalThis);
