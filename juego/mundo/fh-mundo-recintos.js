@@ -214,12 +214,13 @@
     // ¿De la primera puerta se sigue llegando a las demás? Se tantea el piso cada 30 cm con el ancho de un cuerpo.
     const camina = list => { const bad = (x, z) => ![-.34, .34].every(a => [-.34, .34].every(b => tile(x + a, z + b))) || list.some(s => x > s.x0 - .34 && x < s.x1 + .34 && z > s.z0 - .34 && z < s.z1 + .34), h = .3, o = pasos[0].in, seen = new Set(['0,0']), go = [[0, 0]], left = pasos.slice(1).map(p => p.in), pend = new Set(left); if (bad(...o)) return null;
       for (let n = 0; n < go.length; n++) { const [a, b] = go[n], x = o[0] + a * h, z = o[1] + b * h; for (const p of pend) if (abs(p[0] - x) < .4 && abs(p[1] - z) < .4) pend.delete(p); for (const [u, v] of DIRS) { const k = key(a + u, b + v); if (!seen.has(k) && !bad(x + u * h, z + v * h)) { seen.add(k); go.push([a + u, b + v]); } } } return pend.size ? null : go.map(([a, b]) => [o[0] + a * h, o[1] + b * h]); };
+    let libre0 = null; // el piso de la sala vacía: los muebles nunca dejan fuera más de la mitad
     const pon = (a, b, kind, more = {}) => en(...world(a, b), q0 + (more.giro || 0), kind, more);
     function en(x, z, g, kind, more) {
       const {giro, sep, libre, sobre, y: dy = 0, ...rest} = more, m = medida(kind, more), box = cajaEn(m.todo, x, z, g), quiet = QUIET.has(kind) || libre;
       if (![[box.x0, box.z0], [box.x1, box.z0], [box.x1, box.z1], [box.x0, box.z1]].every(([u, v]) => tile(u + (cx - u > 0 ? .03 : -.03), v + (cz - v > 0 ? .03 : -.03)))) return false;
       if (!(kind === 'llamas' || kind === 'jamones') && (pasos.some(p => choca(box, p)) || !sobre && used.some(u => choca(box, u, quiet ? -.1 : .04)))) { if (!libre) return false; if (used.some(u => choca(box, u))) return false; }
-      if (m.duro && m.duro.h > .35) { const s = cajaEn(m.duro, x, z, g); if (!camina([...solid, s])) return false; solid.push(s); } if (!quiet) used.push(box);
+      if (m.duro && m.duro.h > .35) { const s = cajaEn(m.duro, x, z, g); const va = camina([...solid, s]); if (!va || va.length < (libre0 ??= camina([])?.length || 0) * .5) return false; solid.push(s); } if (!quiet) used.push(box);
       const own = rest.seed || 1 + floor(r() * 98); things.push({kind, ...rest, x: even(x), z: even(z), y: even(y + dy), yaw: [0, PI / 2, PI, -PI / 2][(g % 4 + 4) % 4], seed: own}); return true;
     }
     // Contra un muro: el respaldo (−z del mueble) queda pegado.
