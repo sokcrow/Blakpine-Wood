@@ -171,7 +171,7 @@
 
   /* h: preview(héroe) → ficha dibujada, guide(perfil) → qué ofrece el Motor para esa raza, done(héroe), cancel(), aim(cerca). */
   function open({el, drawer, h, from = null}) {
-    let d = from ? reopen(from) : made(MADE[floor(Math.random() * MADE.length)]), tab = from ? 'raza' : 'listos', pasted = '', guide = null, busy = false, again = false, closed = false, wait = 0; const unfolded = new Set(), body = el('div', 'm-make'), tabs = el('div', 'm-pick m-slim m-steps'), status = el('p', 'm-help'); status.setAttribute('role', 'status');
+    let d = h.start ? tidy(h.start) : from ? reopen(from) : made(MADE[floor(Math.random() * MADE.length)]), tab = from || h.start ? 'raza' : 'listos', pasted = '', guide = null, busy = false, again = false, closed = false, wait = 0; const unfolded = new Set(), body = el('div', 'm-make'), tabs = el('div', 'm-pick m-slim m-steps'), status = el('p', 'm-help'); status.setAttribute('role', 'status');
     const button = (text, go, cls = '', on) => { const b = el('button', cls, text); b.type = 'button'; b.onclick = go; if (on !== undefined) b.setAttribute('aria-pressed', String(!!on)); return b; };
     // Dibujar tarda un poco: si se toca mucho seguido, solo se hace el último.
     const later = (ms = 140) => { root.clearTimeout(wait); wait = root.setTimeout(draw, ms); };
@@ -182,7 +182,7 @@
       busy = false; if (closed) return; status.textContent = fail ? 'No se pudo dibujar ese cambio. Prueba con otro.' : ''; if (again) { again = false; draw(); }
     }
     /* Dados de característica: tres por cada una. Lo de un personaje ya guardado con dados no se vuelve a tirar. */
-    const diceKey = from ? 'pj:' + from.name : 'nuevo', sealed = from?.making?.method === 'dice', pool = () => sealed ? DA.clean(from.making.dice) : DA.clean(DA.box.get(diceKey)), tied = () => sealed || Object.values(pool()).some(DA.locked);
+    const diceKey = from ? 'pj:' + from.name : 'nuevo', prior = from?.making || h.start, sealed = prior?.method === 'dice', pool = () => sealed ? DA.clean(prior.dice) : DA.clean(DA.box.get(diceKey)), tied = () => sealed || Object.values(pool()).some(DA.locked);
     const bound = () => tied() ? {method: 'dice', dice: pool()} : {};
     let rolling = null;
     const most = v => v.level > (h.most || 20) ? {...v, level: h.most} : v;
@@ -245,7 +245,7 @@
         const step = el('div', 'm-level'), less = button('−', () => at(d.level - 1)), more = button('+', () => at(d.level + 1)); less.disabled = d.level <= 1; more.disabled = d.level >= top; less.setAttribute('aria-label', 'Bajar un nivel'); more.setAttribute('aria-label', 'Subir un nivel'); step.append(less, el('strong', '', 'Nivel ' + d.level), more);
         const jump = el('div', 'm-pick m-jump'); jump.setAttribute('role', 'group'); jump.setAttribute('aria-label', 'Niveles de un toque'); for (const n of [1, 3, 5, 10, 20]) { const b = button(String(n), () => at(n), '', n === d.level); b.disabled = n > top; jump.append(b); }
         const out = [step, jump, el('p', 'm-help', `Bono de competencia +${R.proficiency(f.level)}.` + (f.subclassId ? '' : ` La especialización llega en el nivel ${f.subclassAt}.`))];
-        if (top < 20) out.push(el('p', 'm-help', 'Para subir de nivel usa «Subir a nivel» en su hoja, con permiso del director.'));
+        if (top < 20 && h.levelNote) out.push(el('p', 'm-help', h.levelNote));
         const own = folds(f, g => g.tab === 'nivel'); if (own.length) out.push(...own); if (f.tiers?.length) out.push(el('p', 'm-help', 'Si no escoges, cada mejora sube lo que más usa su clase.'));
         if (f.error) out.push(el('p', 'm-help', F.errorText(f.error))); return out;
       },
@@ -288,9 +288,9 @@
       if (!slides.length) for (const b of body.querySelectorAll('.m-slim [aria-pressed=true]')) { const p = b.parentNode; p.scrollLeft = max(0, b.offsetLeft - p.clientWidth / 2); }
     }
     const shut = () => { closed = true; root.clearTimeout(wait); drawer.hidden = true; drawer.className = 'm-panel'; watch.disconnect(); }, back = () => { if (closed) return; shut(); h.cancel(); };
-    const watch = new root.MutationObserver(() => { if (drawer.hidden) back(); }), head = el('header'), x = button('✕', back), foot = el('div', 'm-row m-foot'); x.setAttribute('aria-label', 'Cerrar sin guardar'); head.append(el('h2', '', from ? 'Cambiar a ' + from.name : 'Crear personaje'), x);
-    foot.append(button('Otro aspecto', () => { d = {...d, again: d.again + 1}; fresh({}); }), button(from ? 'Guardar' : from ? 'Guardar cambios' : 'Listo, a jugar', () => { d = tidy({...d, name: field.value}); if (!d.name) { status.textContent = 'Ponle nombre para guardarlo.'; field.focus(); drawer.scrollTop = 0; return; } const missing = d.method === 'dice' ? Object.keys(ABILITY).filter(k => !d.dice[k]) : []; if (missing.length) { tab = 'numeros'; rolling = null; drawer.classList.remove('m-rolling'); paint(); status.textContent = `Falta tirar ${missing.map(k => ABILITY[k]).join(', ')}.`; drawer.scrollTop = 0; return; } const taken = !from || from.name !== d.name ? h.taken?.(d.name) : false; if (taken) { status.textContent = 'Ya hay alguien con ese nombre. Escoge otro.'; field.focus(); drawer.scrollTop = 0; return; } const v = hero(d); shut(); if (d.method === 'dice' && !sealed) DA.box.set(diceKey, null); h.done(v, from); }, 'main'));
-    drawer.className = 'm-panel m-low-panel m-maker'; drawer.setAttribute('aria-label', 'Crear personaje'); drawer.replaceChildren(head, who, status, tabs, body, foot); drawer.hidden = false; drawer.scrollTop = 0; watch.observe(drawer, {attributes: true, attributeFilter: ['hidden']}); d = tidy({...d, ...bound()}); h.aim(false); paint(); draw(); return {close: back};
+    const watch = new root.MutationObserver(() => { if (drawer.hidden) back(); }), head = el('header'), x = button('✕', back), foot = el('div', 'm-row m-foot'); x.setAttribute('aria-label', 'Cerrar sin guardar'); head.append(el('h2', '', h.title || (from ? 'Cambiar a ' + from.name : 'Crear personaje')), x);
+    foot.append(button('Otro aspecto', () => { d = {...d, again: d.again + 1}; fresh({}); }), button(h.label || (from ? 'Guardar' : 'Listo, a jugar'), () => { d = tidy({...d, name: field.value}); if (!d.name) { status.textContent = 'Ponle nombre para guardarlo.'; field.focus(); drawer.scrollTop = 0; return; } const missing = d.method === 'dice' ? Object.keys(ABILITY).filter(k => !d.dice[k]) : []; if (missing.length) { tab = 'numeros'; rolling = null; drawer.classList.remove('m-rolling'); paint(); status.textContent = `Falta tirar ${missing.map(k => ABILITY[k]).join(', ')}.`; drawer.scrollTop = 0; return; } const taken = !from || from.name !== d.name ? h.taken?.(d.name) : false; if (taken) { status.textContent = 'Ya hay alguien con ese nombre. Escoge otro.'; field.focus(); drawer.scrollTop = 0; return; } const v = hero(d); shut(); if (d.method === 'dice' && !sealed) DA.box.set(diceKey, null); h.done(v, from); }, 'main'));
+    drawer.className = 'm-panel m-low-panel m-maker'; drawer.setAttribute('aria-label', 'Crear personaje'); drawer.replaceChildren(head, who, status, tabs, body, foot); drawer.hidden = false; drawer.scrollTop = 0; watch.observe(drawer, {attributes: true, attributeFilter: ['hidden']}); d = tidy(most({...d, ...bound()})); h.aim(false); paint(); draw(); return {close: back};
   }
   return {open, hero, ficha, canLevel, levelPlan, levelUp, openLevel, tidy, made: () => MADE.map(made), sheet, kit, equip, skills, start, reopen, look, races, CLASS, SKILL, SET, name};
 });

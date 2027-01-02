@@ -1357,16 +1357,49 @@
     // El creador: la misma persona se va redibujando en su sitio mientras se elige. Nada se guarda hasta aceptar.
     let maker = null;
     async function preview(h) { const mine = ++asked, made = await dress(profileOf(h), h, [...me.pos], me.yaw, told, null, alcoba.under(h)); if (mine !== asked || !alive || !maker) { made.b.scabbard?.dispose(); made.b.dispose(); shop.drop(made.key); return null; } body.scabbard?.dispose(); body.dispose(); shop.drop(body.key); body = made.b; body.key = made.key; limbs = made.limbs; me.perks = made.w.perks; me.armed = made.w.armed || null; me.drawn = !!me.armed && !!made.w.drawn; me.draw = me.drawn ? 1 : 0; return made.spec; }
-    function create(from = null) {
+    function create(from = null, start = null, gift = null) {
       if (routeContext) return;
       if (maker || !me || alcoba.busy) return; if (me.mode !== 'ground' || trato.danger > .5) return say('Ponte de pie, en calma y en tierra firme para eso.', 'ya'); if (me.lying) me.lie(false);
       const c = view.cam, was = {yaw: c.yaw, far: c.far, pitch: c.pitch}, old = hero, aim = near => { const w = root.innerWidth, t = root.innerHeight; const low = t <= 480, side = low || w >= 900 && root.matchMedia?.('(pointer:fine)').matches; c.yaw = me.yaw + .3; c.far = (near ? 1.25 : side ? 3.8 : 4.5) * max(.62, min(1.1, body.height / 1.75)); c.pitch = near ? .02 : .12; view.camera.setViewOffset?.(w, t, side ? Math.round(w * (low ? .26 : .19)) : 0, Math.round(t * (side ? near ? -.02 : low ? .03 : .1 : near ? .2 : .27)), w, t); }, end = () => { maker = null; Object.assign(c, was); view.camera.clearViewOffset?.(); };
       // De frente y sin nada en medio: si un poste o un muro tapa, se voltea a donde haya vista limpia. Los demás esperan fuera de cuadro.
       const free = k => [.35, .8].every(u => [-.5, -.4, -.3, -.2, -.1, 0, .1, .2, .3, .4, .5].every(o => { const d = [sin(k), cos(k)]; return !place.space.ray([me.pos[0] + d[1] * o + d[0] * .4, me.pos[1] + body.height * u, me.pos[2] - d[0] * o + d[1] * .4], [d[0], 0, d[1]], 5); })), clean = [0, .7, -.7, 1.4, -1.4, 2.1, -2.1, PI].find(v => free(me.yaw + v + .3)); if (clean) me.yaw += clean;
-      maker = root.FHMundoCreador.open({el, drawer, from, h: {most: from?.making && !manda && party ? from.making.level || 1 : 20, preview, aim, guide: h => shop.ask({act: 'guia', profile: {speciesId: h.speciesId, subraceId: h.subraceId}}, () => 6), taken: name => READY.some(r => r.name === name) || cast().some(r => r.name === name), cancel: () => { end(); wear(old, true); }, done: (h, was_) => { end(); alcoba.fresh(h); for (const k of ['suelto', 'nativa', 'torpe']) delete h[k]; arnes(h.name, null); keepCast([h, ...cast().filter(r => r.name !== h.name && r.name !== was_?.name)]); wear(h, true); say(`${h.name} entra a Lumen.`, 'good'); }}});
+      maker = root.FHMundoCreador.open({el, drawer, from, h: {start, most: gift ? 20 : from?.making && (libre || campaign) ? from.making.level || 1 : libre ? 1 : 20, levelNote: from ? `Para subir de nivel usa «Subir a nivel» en su hoja${campaign ? ', con permiso del director' : ''}.` : 'En el mundo libre se empieza en nivel 1 y se sube jugando.', title: gift && `Personaje para ${gift.name}`, label: gift ? `Dar a ${gift.name}` : campaign && !from ? 'Enviar al director' : '', preview, aim, guide: h => shop.ask({act: 'guia', profile: {speciesId: h.speciesId, subraceId: h.subraceId}}, () => 6), taken: name => !gift && READY.some(r => r.name === name) || !gift && cast().some(r => r.name === name), cancel: () => { end(); wear(old, true); }, done: (h, was_) => { end(); if (gift) { wear(old, true); return say(envio.give(gift.to, h.making) ? `Le mandas ${h.name} a ${gift.name}.` : 'No se pudo mandar.', 'good'); } if (campaign && !(was_?.making && root.FHMundoEnvio.sameRules(was_.making, h.making))) { wear(old, true); return say(envio.submit(h.making) ? `${h.name} está esperando al director.` : 'No se pudo mandar.', 'good'); } alcoba.fresh(h); for (const k of ['suelto', 'nativa', 'torpe']) delete h[k]; arnes(h.name, null); keepCast([h, ...cast().filter(r => r.name !== h.name && r.name !== was_?.name)]); wear(h, true); say(`${h.name} entra a Lumen.`, 'good'); }}});
     }
     /* Subir de nivel sin salir del mundo ni volver a vestirse. Las heridas, espacios y usos gastados se quedan;
      * solo se suma lo que el nivel nuevo trae. */
+    /* Mundo libre: se crea sin permiso y en nivel 1. Campaña: el director crea y da, o quien juega crea y envía. */
+    const libre = !mesa || !!mesa.solo, campaign = !libre && !mesa.dirige && !!party;
+    function arrive(d, how) {
+      try { const h = root.FHMundoCreador.hero(d); alcoba.fresh(h); for (const k of ['suelto', 'nativa', 'torpe']) delete h[k]; arnes(h.name, null); root.FHMundoHoja.forget(h.name); keepCast([h, ...cast().filter(r => r.name !== h.name)]); if (h.name === hero.name && !maker && !combate.on) wear(h, true); say(`${how} ${h.name}. Está en tu hoja, con tu elenco.`, 'good'); }
+      catch (error) { console.error('[Lumen envío]', error); say('Llegó un personaje que no se pudo abrir.', 'bad'); }
+    }
+    const envio = !libre && party ? root.FHMundoEnvio.create({send: p => party.parcel(p), self: () => party.id, director: !!mesa.dirige, got: (what, d) => {
+      if (what === 'pide') say(`${d.name} pide entrar a la campaña. Míralo en Dirigir.`, 'good'); else if (what === 'devuelto') say(`El director devolvió a ${d.name}. Corrígelo desde tu hoja.`, 'ya'); else arrive(d, what === 'dado' ? 'El director te dio a' : 'El director aceptó a');
+    }}) : null; if (envio) party.onparcel = (m, p) => envio.receive(m.id, p);
+    // Lo que el director ve: quién espera y a quién crearle uno.
+    function arrivals() {
+      const box = el('div'), Cr = root.FHMundoCreador, press = (text, go, cls = '') => { const b = el('button', cls, text); b.type = 'button'; b.onclick = go; return b; };
+      for (const a of envio.asks) {
+        let h; try { h = Cr.hero(a.d); } catch { continue; }
+        const card = el('div', 'm-envio'), acts = el('div', 'm-row'), more = el('details', 'm-fold'), saber = el('ul', 'm-saber'), sheet_ = root.FHMundoHoja.data(h);
+        for (const t of sheet_ ? [...sheet_.spells, ...sheet_.dotes, ...sheet_.clase, ...sheet_.raza] : []) { const li = el('li'); li.append(el('strong', '', t.name)); saber.append(li); }
+        more.append(el('summary', '', 'Ver lo que trae'), saber);
+        const done_ = ok => { envio.answer(a.id, ok); card.replaceChildren(el('p', 'm-help', ok ? `Aceptaste a ${h.name}.` : `Devolviste a ${h.name}.`)); };
+        acts.append(press('Aceptar', () => done_(true), 'main'), press('Devolver', () => done_(false)));
+        card.append(el('strong', '', h.name), el('p', 'm-help', `Nivel ${h.level} · ${h.job} · ${Cr.races.find(r => r.id === h.speciesId)?.name || h.speciesId}`), el('p', 'm-help', `FUE ${h.str} · DES ${h.dex} · CON ${h.con} · INT ${h.int} · SAB ${h.wis} · CAR ${h.cha} (${h.making.method === 'dice' ? 'con dados' : 'números fijos'})`), more, acts); box.append(card);
+      }
+      const who = [...party.players];
+      if (!who.length && !envio.asks.length) box.append(el('p', 'm-help', 'Aquí salen quienes estén en el mapa y los personajes que te manden.'));
+      for (const m of who) { const row = el('div', 'm-uso'), text = el('span'); text.append(el('strong', '', m.ficha.name), el('small', '', 'está en el mapa')); row.append(text, press('Crearle personaje', () => { panel(false); create(null, null, {to: m.id, name: m.ficha.name}); })); box.append(row); }
+      return box;
+    }
+    // Lo que quien juega mandó y sigue sin respuesta, o le devolvieron.
+    function waiting() {
+      const w = envio?.mine, box = el('div', 'm-row'); if (!w || mesa.dirige) return box;
+      box.append(el('p', 'm-help', w.back ? `El director devolvió a ${w.d.name}.` : `${w.d.name} está esperando al director.`));
+      if (w.back) { const b = el('button', 'main', `Corregir a ${w.d.name}`); b.type = 'button'; b.onclick = () => { panel(false); create(null, w.d); }; box.append(b); }
+      return box;
+    }
     /* En una mesa con director, quien juega sube solo con su permiso. Dirigiendo o jugando por su cuenta, cuando quiera. */
     const nextLevel = () => (hero.making?.level || 1) + 1, allowed = () => manda || !party || root.FHMundoHoja.permitted(hero.name, party.facts) >= nextLevel(), unfolded = new Set(['usos']);
     function levels() {
@@ -2322,8 +2355,8 @@
       const list = (name, rows) => rows.length ? [el('h3', '', name), ((o = el('ol', 'm-log')) => { for (const [a, b] of rows) { const li = el('li'); li.append(el('small', '', a), b); o.append(li); } return o; })()] : [];
       const due = () => [...(jobs?.list(id => trato.label(people.find(p => p.id === id) || {name: id})) || []), ...(estado.debt ? [{where: 'Deuda', text: `Rescate: ${T.coins(estado.debt)}.`}] : [])].map(v => [v.where, v.text]);
       // «Dirigir» solo le sale a quien dirige, a quien juega por su cuenta y al banco de pruebas.
-      const lead = () => [...(mesa?.dirige && party ? [fold('Subir de nivel', levels())] : []), atlasButton(), ...(map.city ? [dmBox()] : []), ...(Aldea ? [fold('Levantar una villa', hamlet())] : []), fold('Llevar a tu personaje a una zona', zones), fold('Cambiar sus números', fields, okRow), ...(banco ? [el('h3', '', 'Banco de pruebas'), quick, see] : [])];
-      const T_ = I.tabs(doc, [{id: 'ficha', name: 'Hoja', icon: 'escudo', nodes: () => [...(rise.childElementCount ? [rise] : []), hoja, own, fold('Lo que puede hacer', out)]}, {id: 'rasgos', name: 'Rasgos', icon: 'ojo', nodes: () => root.FHMundoHoja.nodes({el, h: hero, life: life(), open: unfolded})}, {id: 'magia', name: 'Conjuros', icon: 'foco', nodes: () => [book]}, {id: 'diario', name: 'Diario', icon: 'libro', nodes: () => [...list('Encargos', due()), ...list('Lo que ha pasado', [...estado.events].reverse().slice(0, 12).map(e => [e.where, e.text])), el('h3', '', 'Hoy'), history()]}, ...(manda ? [{id: 'dirigir', name: 'Dirigir', icon: 'vela', nodes: lead}] : [])], page, id => { page = id; });
+      const lead = () => [...(mesa?.dirige && envio ? [fold(`Personajes de la campaña${envio.asks.length ? ` (${envio.asks.length} esperando)` : ''}`, arrivals()), fold('Subir de nivel', levels())] : []), atlasButton(), ...(map.city ? [dmBox()] : []), ...(Aldea ? [fold('Levantar una villa', hamlet())] : []), fold('Llevar a tu personaje a una zona', zones), fold('Cambiar sus números', fields, okRow), ...(banco ? [el('h3', '', 'Banco de pruebas'), quick, see] : [])];
+      const T_ = I.tabs(doc, [{id: 'ficha', name: 'Hoja', icon: 'escudo', nodes: () => [...(w_ => w_.childElementCount ? [w_] : [])(waiting()), ...(rise.childElementCount ? [rise] : []), hoja, own, fold('Lo que puede hacer', out)]}, {id: 'rasgos', name: 'Rasgos', icon: 'ojo', nodes: () => root.FHMundoHoja.nodes({el, h: hero, life: life(), open: unfolded})}, {id: 'magia', name: 'Conjuros', icon: 'foco', nodes: () => [book]}, {id: 'diario', name: 'Diario', icon: 'libro', nodes: () => [...list('Encargos', due()), ...list('Lo que ha pasado', [...estado.events].reverse().slice(0, 12).map(e => [e.where, e.text])), el('h3', '', 'Hoy'), history()]}, ...(manda ? [{id: 'dirigir', name: 'Dirigir', icon: 'vela', nodes: lead}] : [])], page, id => { page = id; });
       drawer.replaceChildren(head, T_.bar, T_.box); x.focus({preventScroll: true});
     }
     // Comprar y vender. Regla de la casa: si le caes bien, 10 % menos; si te ve con el arma en la mano, 20 % más.
@@ -2559,7 +2592,7 @@
     }
     function news() { const FIGHT = `e${tag}.`, Ho = root.FHMundoHoja, ok = party.facts.get(Ho.factKey(hero.name)); if (ok && !ok.met) { ok.met = true; if (!manda && ok.by !== party.key && ok.v > (hero.making?.level || 1)) { Ho.permit(hero.name, ok.v); say(`El director te da permiso de subir a nivel ${ok.v}.`, 'good'); } } for (const [k, f] of party.facts) { if (f.met || !k.startsWith(FIGHT) || combate.on) continue; f.met = true; if (f.by !== party.key) combate.learn(k.slice(FIGHT.length), f.v, (a => a ? nameOf(a.m) : 'Alguien')([...allies.values()].find(a => party.keyOf(a.m) === f.by))); } }
     function together(dt, now) {
-      if (!party) return; if (tick % 20 === 0) party.sky(sky.view.minute || 0, sky.kind); hinges(dt); if (tick % 10 === 0) { const L = life(); party.vital([L.hp, L.max, max(alcoba.ac(), hero.armorId === 'none' || alcoba.gear?.away.peto ? L.sheet.bare : 0), me.armed ? 1 : 0]); news(); } party.move(me, {tag, lamp: mine.on, horse: riding.current ? place.animals.indexOf(riding.current.h) : -1});
+      if (!party) return; if (tick % 20 === 0) party.sky(sky.view.minute || 0, sky.kind); hinges(dt); envio?.tick(); if (tick % 10 === 0) { const L = life(); party.vital([L.hp, L.max, max(alcoba.ac(), hero.armorId === 'none' || alcoba.gear?.away.peto ? L.sheet.bare : 0), me.armed ? 1 : 0]); news(); } party.move(me, {tag, lamp: mine.on, horse: riding.current ? place.animals.indexOf(riding.current.h) : -1});
       for (const [id, a] of allies) if (!party.mates.has(id)) { allies.delete(id); saddle(a, null); if (a.b) say(`${nameOf(a.m)} salió de la partida.`, '', {short: `Salió ${nameOf(a.m)}`}); unally(a); }
       for (const m of party.mates.values()) {
         let a = allies.get(m.id); if (!a) allies.set(m.id, a = {m, id: 'junto.' + m.id, seed8: allies.size % 8, w: null, b: null, busy: false}); if (m.ficha && a.mark !== m.mark && !a.busy) embodyAlly(a, m); if (!a.w) continue;

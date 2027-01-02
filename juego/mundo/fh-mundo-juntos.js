@@ -86,7 +86,7 @@
     const mate = id => { let m = mates.get(id); if (!m) mates.set(id, m = {id, ficha: null, mark: '', want: '', track: track(), paused: false, born: Infinity, air: null, seen: now()}); return m; };
     /* Lo que alguien cambió en el mundo y ya quedó así: una puerta, un encuentro resuelto. Gana lo último que se hizo, y el orden lo da una cuenta que todos llevan, no el reloj.
      * Cada quien manda lo suyo hasta que quien entró primero lo repite; él manda todo, para quien llegue después. */
-    const mineKey = 'j' + born.toString(36), facts = new Map(); let herdSent = null; let vitalSent = '', tally = 0, factSent = '', factAt = -1e9, war = null, talk = null;
+    let parcel_ = null; const mineKey = 'j' + born.toString(36), facts = new Map(); let herdSent = null; let vitalSent = '', tally = 0, factSent = '', factAt = -1e9, war = null, talk = null;
     const newer = (n, by, f) => !f || n > f.n || n === f.n && by < f.by;
     // Lo que le contesta un vecino a alguien: quién es, cómo le dice y qué dijo. Si no tiene esa forma, se ignora.
     const heardSay = g => Array.isArray(g) && g.length === 3 && g.every(v => typeof v === 'string') && g[0].length <= 60 && g[1].length <= 60 && g[2] && g[2].length <= SAYS ? {id: g[0], who: g[1], text: g[2]} : null; let spoke = null;
@@ -109,7 +109,7 @@
       const own = peers.find(p => p.sameTab); if (own) self = own.peer; let fresh = false; for (const p of joined) if (!p.sameTab && p.kind !== 'agent') { fresh = true; mate(p.peer); } for (const p of peers) if (!p.sameTab && p.kind !== 'agent') { const m = mate(p.peer); if (m.last !== p) { hear(p); m.last = p; } }
       for (const p of left) if (mates.delete(p.peer)) { asked.delete(p.peer); change(); } if (fresh) { change(); tell(); }
     }, e => fail(e?.code)));
-    offs.push(room.on('ficha', m => { if (m.sameTab || m.kind === 'agent') return; stats.heard++; learn(mate(m.peer), m.data?.h, m.data?.m); }, e => fail(e?.code)));
+    offs.push(room.on('ficha', m => { if (m.sameTab || m.kind === 'agent') return; stats.heard++; if (m.data?.k) return parcel_?.(mate(m.peer), m.data.k); learn(mate(m.peer), m.data?.h, m.data?.m); }, e => fail(e?.code)));
     offs.push(room.on('pide', m => { if (!m.sameTab && m.data?.a === self) tell(); }, e => fail(e?.code)));
     if (room.onConnection) offs.push(room.onConnection(v => { linked = v; change(); }, e => fail(e?.code)));
     // Los avisos se pueden perder: si falta la ficha de alguien, se le pide otra vez.
@@ -136,6 +136,8 @@
       get host() { return [...mates.values()].filter(m => before(m) && !gone(m)).sort(older)[0] || null; },
       get key() { return mineKey; }, keyOf: m => 'j' + (m.born === Infinity ? 0 : m.born).toString(36), facts,
       fact(k, v) { facts.set(k, {v, n: ++tally, by: mineKey}); shareFacts(); },
+      // Un envío para alguien de la mesa (un personaje): viaja por el aviso de fichas, que las fichas viejas no confunden.
+      parcel(k) { if (dead || mute) return false; const o = {k}; count(o); Promise.resolve(room.emit('ficha', o)).catch(error => { if (error?.code === 'not_permitted') mute = true; }); return true; }, set onparcel(f) { parcel_ = f; },
       // Cómo anda el cuerpo (PG, máximo, CA y si trae arma), la pelea que lleva este aparato y con quién habla antes de pelear.
       vital(v) { const s = v.join(); if (s === vitalSent || dead) return; vitalSent = s; push({h: v}); }, war(s) { if (s === null && !war) return; war = s; if (s?.x && bytes({...hung, D: s}) > 3800) s = {...s, x: s.x.slice(-2)}; push({D: s}); }, get fighting() { return !!war; }, say(g) { const s = g ? g.map((v, i) => String(v).slice(0, i === 2 ? SAYS : 60)) : null, k = s?.join('|') || null; if (k === spoke || dead) return; spoke = k; push({g: s}); }, talk(id) { if (id === talk) return; talk = id; push({y: id}); },
       wear(h) { const o = ficha(h), id = mark(o); if (id === mineMark) return; mine = o; mineMark = id; told = -1e9; push({m: id, ...(mute && {F: ficha(mine, THIN)})}); tell(); },
