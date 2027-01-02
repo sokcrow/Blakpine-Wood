@@ -1402,7 +1402,7 @@
     })) routeStore.setItem(key,JSON.stringify(value));
     const SAVED = `lumen.${tag}.partida`, open_ = k => { try { return JSON.parse(sceneStorage().getItem(k)); } catch { return null; } }, estado = PT.place(open_(SAVED)), bodies = (v => v && typeof v === 'object' && !Array.isArray(v) ? v : {})(open_('lumen.vida')); let vida_ = null, blackout = 0, combate = null;
     const life = () => { const k = [hero.name, hero.classId, D.levelOf(hero), hero.str, hero.dex, hero.con, hero.int, hero.wis, hero.cha, hero.weaponId].join(); if (vida_?.key !== k) { if (vida_) bodies[vida_.name] = vida_.save(); vida_ = D.vida(hero, bodies[hero.name]); vida_.key = k; vida_.name = hero.name; } return vida_; }, die = s => 1 + floor(Math.random() * s);
-    function preserve() { if (hexLocalLocked || aparte || (arrivalStore && !committed) || !alive || !me) return; if (abierto) { const p = riding.current && riding.safePlayer(me) || me.pos; abierto.guarda(p[0], p[2]); Cab.guarda(root.localStorage, place.animals, map.abierto.origen); } if (['ground', 'rest'].includes(me.mode) && !combate?.on && !maker) { const p = me.rest?.from || me.pos; estado.at = p.map(v => +v.toFixed(2)); estado.yaw = +me.yaw.toFixed(2); } if(riding.current){const safe=riding.safePlayer(me);if(safe){estado.at=safe.map(v=>+v.toFixed(2));estado.yaw=+me.yaw.toFixed(2);}} if (bienes) estado.bienes = bienes.save(); bodies[life().name] = life().save(); try { (arrivalStore || root.localStorage).setItem(RIDE,JSON.stringify(riding.save())); (arrivalStore || root.localStorage).setItem(SAVED, JSON.stringify(estado.save())); (arrivalStore || root.localStorage).setItem('lumen.vida', JSON.stringify(bodies)); } catch {} }
+    function preserve() { if (hexLocalLocked || aparte || (arrivalStore && !committed) || !alive || !me) return; if (abierto && !mudando) { const p = riding.current && riding.safePlayer(me) || me.pos; abierto.guarda(p[0], p[2]); Cab.guarda(root.localStorage, place.animals, map.abierto.origen); } if (['ground', 'rest'].includes(me.mode) && !combate?.on && !maker) { const p = me.rest?.from || me.pos; estado.at = p.map(v => +v.toFixed(2)); estado.yaw = +me.yaw.toFixed(2); } if(riding.current){const safe=riding.safePlayer(me);if(safe){estado.at=safe.map(v=>+v.toFixed(2));estado.yaw=+me.yaw.toFixed(2);}} if (bienes) estado.bienes = bienes.save(); bodies[life().name] = life().save(); try { (arrivalStore || root.localStorage).setItem(RIDE,JSON.stringify(riding.save())); (arrivalStore || root.localStorage).setItem(SAVED, JSON.stringify(estado.save())); (arrivalStore || root.localStorage).setItem('lumen.vida', JSON.stringify(bodies)); } catch {} }
     const party = aparte ? null : root.FHMundoJuntos?.session_ || null, allies = new Map(); let hero = {...READY[0], ...(who || read() || {})}, sheet, me, body = null, limbs = null, shade = view.blob(), asked = 0, alive = true;
     const I = root.FHMundoMarco, sobre = root.FHMundoCabeza.create({doc, hud, screen: p => view.screen(p), now: () => root.performance.now(), icon: id => I.icon(doc, id)}), crown = () => [me.pos[0], me.pos[1] - (me.lift || 0) + body.height * (1 - .3 * (me.crouch || 0) - .6 * (me.prone || 0)) + .14, me.pos[2]], {say, log} = I.teller({doc, note, dice: d => { if (!me || !body || sueno?.asleep) return false; sobre.check(d, crown); return true; }, now: () => root.performance.now(), timer: (f, t) => root.setTimeout(f, t), clock: () => sky?.view?.clock || ''});
     function told(e) {
@@ -2497,7 +2497,24 @@
       });
       if (report) say(report, 'good');
     }
-    function atlasButton() { const b = el('button', '', 'Mapa mundial'); b.type = 'button'; b.onclick = () => openAtlas(); return b; }
+    /* El mundo a pie tiene su carta: lo andado y los mapas que se traen. */
+    let cartaAbierta = null, memoria = null, mudando = false;
+    const Carta = map.abierto ? root.FHMundoCartaDatos : null, enMundo = () => [me.pos[0] + map.abierto.origen[0], me.pos[2] + map.abierto.origen[1]];
+    const anota = () => { memoria ||= Carta.memoria(root.localStorage); memoria.pisa(...Carta.hex(...enMundo())); return memoria; };
+    function abreCarta(inicio = null) {
+      const A = root.FHMundoAbierto, datos = A?.datos(); if (!datos || cartaAbierta) return;
+      drawer.hidden = true; keys.clear(); touch.x = touch.z = 0;
+      const mem = inicio ? Carta.memoria(null) : anota(), mapas = inicio ? [{tipo: 'mapa_geologico'}, {tipo: 'mapa_locaciones'}] : A.mapas();
+      cartaAbierta = root.FHMundoCarta.abre(doc, stage, {carta: datos, mem, inicio, estado: () => ({yo: enMundo(), rumbo: Math.PI - me.yaw, mapas}), cerrar: () => { cartaAbierta = null; api.suspendAtlasScene(false); }});
+      if (cartaAbierta) api.suspendAtlasScene(true); else say('No traes ningún mapa.', 'ya');
+    }
+    // Quien todavía no ha escogido ciudad la escoge antes de echar a andar.
+    function escogeInicio() {
+      if (alive && map.abierto && !me) return root.setTimeout(escogeInicio, 100);
+      const A = root.FHMundoAbierto; if (!map.abierto || aparte || !A?.datos() || root.localStorage.getItem(A.INICIO)) return;
+      abreCarta({ciudades: A.ciudades(), elige: async id => { mudando = true; try { await A.empieza(id); } catch (e) { mudando = false; throw e; } cartaAbierta?.quita(); cartaAbierta = null; visit('mundo'); }});
+    }
+    function atlasButton() { const b = el('button', '', map.abierto ? 'Mapa' : 'Mapa mundial'); b.type = 'button'; b.onclick = () => map.abierto ? abreCarta() : openAtlas(); return b; }
 
     function panel(open) {
       if (hexContext) {
@@ -2531,7 +2548,7 @@
       const list = (name, rows) => rows.length ? [el('h3', '', name), ((o = el('ol', 'm-log')) => { for (const [a, b] of rows) { const li = el('li'); li.append(el('small', '', a), b); o.append(li); } return o; })()] : [];
       const due = () => [...(jobs?.list(id => trato.label(people.find(p => p.id === id) || {name: id})) || []), ...(estado.debt ? [{where: 'Deuda', text: `Rescate: ${T.coins(estado.debt)}.`}] : [])].map(v => [v.where, v.text]);
       // «Dirigir» solo le sale a quien dirige, a quien juega por su cuenta y al banco de pruebas.
-      const lead = () => [atlasButton(), ...(map.city ? [dmBox()] : []), ...(Aldea ? [fold('Levantar una villa', hamlet())] : []), fold('Llevar a tu personaje a una zona', zones), fold('Cambiar sus números', fields, okRow), ...(banco ? [el('h3', '', 'Banco de pruebas'), quick, see] : [])];
+      const lead = () => [atlasButton(), ...(map.city ? [dmBox()] : []), ...(Aldea ? [fold('Levantar una villa', hamlet())] : []), ...(map.abierto ? [] : [fold('Llevar a tu personaje a una zona', zones)]), fold('Cambiar sus números', fields, okRow), ...(banco ? [el('h3', '', 'Banco de pruebas'), quick, see] : [])];
       const T_ = I.tabs(doc, [{id: 'ficha', name: 'Hoja', icon: 'escudo', nodes: () => [hoja, own, fold('Lo que puede hacer', out)]}, {id: 'magia', name: 'Conjuros', icon: 'foco', nodes: () => [book]}, {id: 'diario', name: 'Diario', icon: 'libro', nodes: () => [...list('Encargos', due()), ...list('Lo que ha pasado', [...estado.events].reverse().slice(0, 12).map(e => [e.where, e.text])), el('h3', '', 'Hoy'), history()]}, ...(manda ? [{id: 'dirigir', name: 'Dirigir', icon: 'vela', nodes: lead}] : [])], page, id => { page = id; });
       drawer.replaceChildren(head, T_.bar, T_.box); x.focus({preventScroll: true});
     }
@@ -2810,7 +2827,7 @@
         keep();
         root.location.replace(url.href);
       });
-      body_.append(el('p', 'm-help', 'Lumen · Cerraduras · 1.3'), ...(/^https?:$/.test(root.location.protocol) ? [row(actualizar)] : []), ...(crew ? [crew] : []), row(out), el('h3', '', 'Viajar'), ...(manda || worldSession ? [row(atlasButton())] : []), ...(!worldSession ? [trips] : []), fold('Controles', how, voice, ...(S_?.puede ? [whole_] : [])), fold('Si te atoras', el('p', 'm-help', 'Te lleva a donde empieza el mapa. No pierdes nada.'), row(home)), ...(map.city && !map.aldea ? [fold('Caravanas y abasto', supplyPanel(), escortPanel())] : []), fold('Llevarte tu avance', el('p', 'm-help', 'Se guarda solo en este aparato. Abrir un archivo reemplaza el avance de este navegador. Descarga primero tu respaldo o usa un perfil privado.'), row(btn('Descargar mi avance', download), btn('Abrir un archivo', upload)))); mates_(); drawer.replaceChildren(head, body_); x.focus({preventScroll: true});
+      body_.append(el('p', 'm-help', 'Lumen · Cerraduras · 1.3'), ...(/^https?:$/.test(root.location.protocol) ? [row(actualizar)] : []), ...(crew ? [crew] : []), row(out), el('h3', '', 'Viajar'), ...(manda || worldSession ? [row(atlasButton())] : []), ...(!worldSession && !map.abierto ? [trips] : []), fold('Controles', how, voice, ...(S_?.puede ? [whole_] : [])), fold('Si te atoras', el('p', 'm-help', 'Te lleva a donde empieza el mapa. No pierdes nada.'), row(home)), ...(map.city && !map.aldea ? [fold('Caravanas y abasto', supplyPanel(), escortPanel())] : []), fold('Llevarte tu avance', el('p', 'm-help', 'Se guarda solo en este aparato. Abrir un archivo reemplaza el avance de este navegador. Descarga primero tu respaldo o usa un perfil privado.'), row(btn('Descargar mi avance', download), btn('Abrir un archivo', upload)))); mates_(); drawer.replaceChildren(head, body_); x.focus({preventScroll: true});
     }
     const round_ = v => Math.round(v);
     function namesakes(W, H) { for (const [id, n] of tags) if (!allies.has(id)) { n.remove(); tags.delete(id); } for (const [id, a] of allies) { let n = tags.get(id); if (!n) { n = el('span', 'm-sign m-junto'); hud.append(n); tags.set(id, n); } const d = a.w ? hypot(a.w.pos[0] - me.pos[0], a.w.pos[2] - me.pos[2]) : 0, st = party.status(a.m), w = nameOf(a.m) + (d > 9 || !a.known && d > 2 ? ` · ${Math.round(d)} m` : '') + (st === 'mudo' ? ' · sin señal' : st === 'pausa' ? ' · en pausa' : ''); if (n.textContent !== w) n.textContent = w; pin(n, a.w ? [a.w.pos[0], a.w.pos[1] + a.b.height * (a.w.prone > .5 ? .4 : 1) + .3, a.w.pos[2]] : [0, 0, 0], !!a.w && !a.gone, W, H); } }
@@ -3217,7 +3234,7 @@
       servicio.step(dt); posadas?.step(dt); vajilla.step(dt, me.pos);
       aside(dt); together(dt, now); if (maker) for (const p of [...people, ...allies.values()]) if (p.b) p.b.group.visible = p.shade.visible = false; weather(dt); feel(dt); burn(dt); if (mochila?.paint(dt)) return; const npc = !maker && !alcoba?.trying && trato.interlocutor;
       const dialogue = npc ? {id:npc.id, hero:N.eye({w:me}), npc:N.eye(npc)} : null;
-      if (abierto && me) { abierto.paso(me.pos[0], me.pos[2]); if (abierto.lejos(me.pos[0], me.pos[2]) && (me.mode === 'ground' || me.mode === 'mounted') && !combate?.on) { preserve(); root.setTimeout(() => visit('mundo'), 0); } }
+      if (abierto && me) { abierto.paso(me.pos[0], me.pos[2]); anota(); if (abierto.lejos(me.pos[0], me.pos[2]) && (me.mode === 'ground' || me.mode === 'mounted') && !combate?.on) { preserve(); root.setTimeout(() => visit('mundo'), 0); } }
       poblado?.paso(dt, me.pos[0], me.pos[2], [sin(view.cam.yaw + PI), cos(view.cam.yaw + PI)]);
       view.frame({now, dt, me, dialogue, playerFixedCamera: !maker && !riding.current && !view.flat && !(mesa?.dirige && !mesa.solo) && !alcoba?.trying && !combate.on, height: body.height, air: map.cave ? buried(sky.view) : sky.view, lamps: lamps(), warm: sky.view.snow > .005 ? fires().filter(q => q.melt).map(q => [q.p[0], q.p[2], Calor.reach(q, sky.view.snow), q.p[1]]) : [], dark: sight_().darkvision, passive: wits(hero).passive, int: wits(hero).int, blurred: rules.blurred, fog: rules.range});
       announceLocation(now);
@@ -3279,6 +3296,7 @@
         pack:mochila?.pack.save(), gear:alcoba.gear?.save(), wear:alcoba.ropa(hero),
         sky:{...sky.save(),clock:{...sky.game.clock},sueno:sueno.save(),quiet,lantern:mine.on}}));
     }
+    if (map.abierto) root.setTimeout(() => { if (alive) escogeInicio(); }, 0);
     const api = {poblado, get medida() { return medida; }, helper, marcha, granja, rebano, get caravanArrived(){return convoy && red.escortActive(hero.name)?.status==='destino';},routeSnapshot,pozos, arado, doblez, place, view, sobre, map, market, hogar, tienda, mochila, trade, folk, faena, alcoba, get labor() { return labor; }, servicio, vajilla, get posadas() { return posadas; }, caveLog, bringBack, cofre, get hero() { return hero; }, get me() { return me; }, get body() { return body; }, get limbs() { return limbs; }, people, press, keys, get live() { return alive; }, get mounted(){return !!riding.current;},disallowRide, sky, trato, sueno, rest, wake, here, light, lamps, almanac, get rules() { return rules; }, get glow() { return glow; }, noise, aforo, talk, swap, throwSpell, hitOut, pull, panel, wear, combate, estado, life, keep, download, upload, bienes, vecinos, get ley() { return ley; }, red, party, allies, travelWorld, worldSession, routeContext, hexContext, openAtlas, sceneReady, suspendAtlasScene(value) {
       pausedForAtlas = hexLocalLocked || value;
       if (value) { keys.clear(); touch.x = touch.z = 0; }
