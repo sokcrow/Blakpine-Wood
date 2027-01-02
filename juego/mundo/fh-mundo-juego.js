@@ -102,6 +102,7 @@
         ['FHMundoHexLugares', 'fh-mundo-hex-lugares.js'],
         ['FHMundoEncuentros', 'fh-mundo-encuentros.js'],
         ['FHMundoCuevas', 'fh-mundo-cuevas.js'],
+        ['FHMundoRecintos', 'fh-mundo-recintos.js'],
         ['FHMundoPobladoSitio', 'fh-mundo-poblado-sitio.js'],
         ['FHMundoHexMiniatura', 'fh-mundo-hex-miniatura.js']
       ]) {
@@ -315,7 +316,7 @@
     /* De la cueva se sale con lo que se encontró y como se quedó. Lo ya vencido y lo ya abierto se recuerda
        en este aparato por cueva, y se escribe junto con las cosas, para que ninguna de las dos quede sola. */
     const DEEDS = 'lumen.hex.cuevas', deeds = (() => { try { const v = JSON.parse(root.localStorage.getItem(DEEDS) || '{}'); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; } catch { return {}; } })(); let began = null, dirty = false;
-    const note_ = s => { const c = s.map.cave; if (!c) return; const all = new Set([...(Array.isArray(deeds[c.seed]) ? deeds[c.seed] : []), ...s.caveLog()]); if (all.size !== (deeds[c.seed]?.length || 0)) { deeds[c.seed] = [...all]; dirty = true; } };
+    const hecho = c => c.tipo ? c.tipo + '-' + c.seed : c.seed, note_ = s => { const c = s.map.cave; if (!c) return; const k = hecho(c), all = new Set([...(Array.isArray(deeds[k]) ? deeds[k] : []), ...s.caveLog()]); if (all.size !== (deeds[k]?.length || 0)) { deeds[k] = [...all]; dirty = true; } };
     function carryOut() {
       if (!shown || !scene || !began) return; note_(scene); const now = scene.routeSnapshot(), same = k => JSON.stringify(now[k]) === JSON.stringify(began[k]);
       if (['purse', 'bag', 'life'].every(same)) { if (!dirty) return; } else old.bringBack(now, began);
@@ -326,8 +327,8 @@
     const poblado = async sitio => { const d = await root.FHMundoPobladoSitio.abre(sitio, sitio.i, modulesUrl), {zone, climateLocal} = map; return {...d.lugar, lugar:null, sitio, zone, climateLocal, piezas:d.piezas}; };
     /* Por un registro se baja al drenaje y se sale por cualquier otro, en el punto de la calle que queda encima. */
     const sitioDe = (q, yaw) => ({spawn:[q.x, q.z], yaw}), bajo = (q, yaw) => swap(async () => { const d = await root.FHMundoPobladoSitio.baja(map.sitio, modulesUrl); return {...d.lugar, lugar:null, sitio:map.sitio, zone:map.zone, climateLocal:map.climateLocal, piezas:d.piezas, ...sitioDe(q, yaw)}; }, {sube:arriba}, 'Bajando al drenaje…'), arriba = (q, yaw) => swap(async () => ({...await poblado(map.sitio), ...sitioDe({x:q.x + .9, z:q.z}, yaw)}), outdoors(), 'Saliendo a la calle…');
-    const outdoors = () => ({enter: gate() ? inside : null, ...(map.sitio && {baja:bajo})}), inside = () => swap(() => root.FHMundoCuevas.place({seed:gate().seed, id:map.id + '-cueva', zone:map.zone, climateLocal:map.climateLocal, level:root.FHMundoDuelo.levelOf(scene.hero || {}), done:deeds[gate().seed] || []}), {leave:outside}, 'Entrando a la cueva…');
-    const outside = () => swap(() => ({...map, spawn:gate().out, yaw:gate().yaw}), outdoors(), 'Saliendo de la cueva…');
+    const outdoors = () => ({enter: gate() ? inside : null, ...(map.sitio && {baja:bajo})}), inside = () => swap(() => (gate().tipo ? root.FHMundoRecintos : root.FHMundoCuevas).place({tipo:gate().tipo, seed:gate().seed, id:map.id + '-cueva', zone:map.zone, climateLocal:map.climateLocal, level:root.FHMundoDuelo.levelOf(scene.hero || {}), done:deeds[hecho(gate())] || []}), {leave:outside}, gate().tipo ? 'Bajando…' : 'Entrando a la cueva…');
+    const outside = () => swap(() => ({...map, spawn:gate().out, yaw:gate().yaw}), outdoors(), gate().tipo ? 'Saliendo…' : 'Saliendo de la cueva…');
     const api = {close, get ownsEscape() { return shown; }};
     worldTransition = true;
     try {
@@ -2501,7 +2502,7 @@
         drawer.hidden = !open; if (!open) return;
         drawer.className = 'm-panel hero'; drawer.setAttribute('aria-label', map.name);
         const v = sky.view, back = el('button', 'main', 'Volver al mapa'), stay = el('button', '', 'Seguir aquí'), row = el('div', 'm-row');
-        back.type = stay.type = 'button'; back.onclick = () => hexContext.back(); stay.onclick = () => panel(false); row.append(stay, back); if (hexContext.leave) { const out = el('button', '', 'Salir de la cueva'); out.type = 'button'; out.onclick = () => { panel(false); hexContext.leave(); }; row.append(out); }
+        back.type = stay.type = 'button'; back.onclick = () => hexContext.back(); stay.onclick = () => panel(false); row.append(stay, back); if (hexContext.leave) { const out = el('button', '', map.cave?.salir || 'Salir de la cueva'); out.type = 'button'; out.onclick = () => { panel(false); hexContext.leave(); }; row.append(out); }
         drawer.replaceChildren(el('h2', '', map.name), ...(map.lugar ? [el('p', 'm-help', root.FHMundoHexLugares.KINDS[map.lugar.kind].label)] : []), el('p', 'm-help', `${v.name} · ${Math.round(v.temp)} °C · ${v.clock}`),
           el('p', 'm-help', 'Al volver, tu viaje y la hora siguen donde estaban. Lo que encuentres, gastes o te hieran se queda contigo.'), row);
         return;

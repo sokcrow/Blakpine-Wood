@@ -417,6 +417,16 @@ En `fh-mundo-edificios.js`: `cuartel`, `barracas`, `prision`, `garita`, `tiro`, 
 Cuántos lleva cada poblado, de pueblo para arriba, en `fh-mundo-gremios.js`. Además de `things` y `puntos` devuelve `paseo` (por dónde pasear) y `marcas` (los senderos, para `land.marks`).
 El nivel del suelo sale de `suelo`; con más de 14 % de pendiente contesta `{ok: false, reason: 'pendiente'}`.
 
+## Recintos bajo tierra
+
+`fh-mundo-recintos.js` arma criptas, sótanos de mansión y minas por semilla, cada uno en su propio mapa, como las cuevas. `place({tipo, seed, size, level, done})` da la misma ficha de lugar que `fh-mundo-cuevas`; `tipo` es `cripta`, `sotano` o `mina`. La misma semilla da el mismo mapa en todos los aparatos.
+
+- **Módulos:** cada sala es un renglón de `MODULOS` con su tamaño, su altura y sus muebles. Para sumar una sala se agrega un renglón. Los muebles se miden solos; el que no cabe, tapa una puerta o cierra el paso no se pone.
+- **Quién vive ahí:** `QUIEN` pesa los renglones de `fh-mundo-encuentros` por lugar y por nivel.
+- **Cómo se entra:** un HEX con `lugar.cueva = {seed, tipo, at, out, yaw}` abre su recinto; sin `tipo`, su cueva. Todavía ningún HEX lleva `tipo`: que salgan solos en el mundo queda para después.
+- **Fosas:** no hay. Se baja de piso por escalera o por un tiro de mina con su escalera de mano.
+- **Pruebas:** `node tools/recintos-test.cjs [semillas] [primera] [tipo] [con cuerpo]`. La página de muestra se arma con `node tools/armar-prueba-recintos.cjs <carpeta>`.
+
 ## Si una versión nueva llega a medias
 `fh-mundo-arranque.js` va primero: si falta un archivo o no hay primer cuadro, avisa «Lumen se está actualizando», lo vuelve a pedir y recarga hasta tres veces.
 

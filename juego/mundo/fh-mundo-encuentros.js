@@ -123,5 +123,5 @@
   }
   // Lo que sale en las tablas y todavía no tiene cuerpo.
   const missing = (bodies = BODIES) => Object.keys(BEINGS).filter(b => !bodies.has(b));
-  return {BEINGS, WIDE, BODIES, BEASTS, LURKERS, TABLES, LOOT, MAGIC, tier, dice, chances, roll, again, treasure, fallen, lost, missing};
+  return {BEINGS, WIDE, BODIES, BEASTS, LURKERS, TABLES, LOOT, MAGIC, tier, dice, chances, made, roll, again, treasure, fallen, lost, missing};
 });
