@@ -21,7 +21,17 @@
   const MAPS = {puerto: () => root.FHMundoPuerto, odhar: () => root.FHMundoOdhar, villa: () => root.FHMundoVilla, campo: () => root.FHMundoCampo, mundo: () => root.FHMundoAbierto?.mapa()}, WHERE = 'lumen.mundo.lugar';
   // Un lugar por su nombre: los escritos a mano, o una villa generada, que se arma de su receta.
   const mapOf = id => Object.hasOwn(MAPS, id) ? MAPS[id]() : Aldea?.from(id) || null, HAMLETS = 'lumen.villas', hamlets = () => { try { const v = JSON.parse(root.localStorage.getItem(HAMLETS) || '[]'); return Array.isArray(v) ? v.filter(k => Aldea?.read(k)).slice(0, 8) : []; } catch { return []; } }, remember = id => { if (Aldea?.read(id)) try { root.localStorage.setItem(HAMLETS, JSON.stringify([id, ...hamlets().filter(k => k !== id)].slice(0, 8))); } catch { /* sin almacén dura lo que la visita */ } }, TREK = 180;
-  function chosen() { let id = new URLSearchParams(root.location.search).get('mapa'); try { id ||= root.localStorage.getItem(WHERE); } catch {} return id && mapOf(id) || MAPS.odhar() || root.FHMundoCampo; }
+  /* Una partida que se quedó a medio viaje en el mapa HEX viejo abre el mundo a pie. Su registro no se toca. */
+  function viajeViejo(storage) { try { const s = PT.worldRead(storage || root.localStorage); return s && Object.hasOwn(s, 'hexJourney') ? s : null; } catch { return null; } }
+  // La primera vez, la bolsa, la carga y la hora se copian de donde estaba; lo que el mundo a pie ya tenga se queda.
+  function pasaAlMundo(s, storage) {
+    try {
+      const de = storage.getItem(WHERE), pon = (que, v) => { if (v && storage.getItem('lumen.mundo.' + que) === null) storage.setItem('lumen.mundo.' + que, v); };
+      const suya = de && de !== 'mundo' ? k => storage.getItem(`lumen.${de}.${k}`) : () => null;
+      pon('mercado', s.traveler ? JSON.stringify(s.traveler) : suya('mercado')); pon('carga', suya('carga')); pon('cielo', suya('cielo'));
+    } catch (error) { console.warn('[Lumen] No se pudo copiar la bolsa al mundo a pie', error); }
+  }
+  function chosen() { let id = new URLSearchParams(root.location.search).get('mapa'); if (!id && viajeViejo()) id = 'mundo'; try { id ||= root.localStorage.getItem(WHERE); } catch {} return id && mapOf(id) || MAPS.odhar() || root.FHMundoCampo; }
   const rehearsalPlacement=new WeakMap();
   function visit(id, options = {}) {
     let rehearsalOptions=null;
@@ -47,7 +57,7 @@
     try {
       // El mundo a pie está a prueba: no cambia dónde se quedó la partida.
       if (id !== 'mundo') root.localStorage.setItem(WHERE, id);
-      if (!session) root.localStorage.removeItem(PT.WORLD_ACTIVE);
+      if (!session && id !== 'mundo') root.localStorage.removeItem(PT.WORLD_ACTIVE);
       const url = new URL(root.location.href);
       url.searchParams.set('mapa', id);
       url.searchParams.delete('zona');
@@ -1357,7 +1367,10 @@
     const aparte = routeContext || hexContext; // ni el tramo ni el HEX escriben en la partida
     if (arrivalEntry !== null && (routeContext || !preparing || !arrivalStore || worldSession?.busy !== true)) throw new Error('La entrada requiere una llegada en preparación.');
     mesa = from; const banco = !mesa, manda = banco || !!mesa.dirige || !!mesa.solo;
-    const saved = restoreWorld && !worldSession ? PT.worldRead(root.localStorage) : null;
+    const leido = restoreWorld && !worldSession ? PT.worldRead(root.localStorage) : null;
+    const viejo = !!leido && Object.hasOwn(leido, 'hexJourney') && !!MAPS.mundo();
+    if (viejo && map.id === 'mundo') pasaAlMundo(leido, root.localStorage);
+    const saved = viejo ? null : leido;
     const taggedRestore = !!saved && Object.hasOwn(saved, 'hexJourney');
     let hexLocalLocked = taggedRestore;
     let pausedForAtlas = preparing || hexLocalLocked, committed = !preparing;
@@ -3325,5 +3338,5 @@
     }, 0);
     return api;
   }
-  root.FHMundoJuego = Object.freeze({start, visit, visitRoute, cancelRoute, completeRoute, READY, KEY, buildGraphPilotSpec});
+  root.FHMundoJuego = Object.freeze({viajeViejo, start, visit, visitRoute, cancelRoute, completeRoute, READY, KEY, buildGraphPilotSpec});
 })(typeof window !== 'undefined' ? window : globalThis);
