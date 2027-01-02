@@ -511,4 +511,6 @@ Junto a quien está en el suelo: estabilizar, **registrar**, amarrar con cuerda,
 
 Si te derriban, los que quedan de pie deciden lo que más les conviene (`fh-mundo-botin`): dejarte ahí, robarte, capturarte, llevarte por rescate, rematarte o, si son arañas, envolverte para comer. Rematarte no borra la partida: despiertas con 1 PG.
 
+**Quién tiene magia.** El botón y la hoja de Conjuros solo salen a quien tiene conjuros por clase, arquetipo o raza. Si la ficha trae conjuros escogidos (`spellIds`, o `making.pick` del creador), solo esos.
+
 Golpear o hechizar a una persona pregunta primero («Mejor no» queda bajo el dedo). Si atacas, empieza una riña por turnos (`combate.brawl`): se puede guardar el arma o alejarse, y se puede matar (abajo, «Caer y morir»). En poblado (`map.city`) responde `fh-mundo-alarma` y el delito se guarda en `fh-mundo-ley`; fuera de poblado no llega nadie.

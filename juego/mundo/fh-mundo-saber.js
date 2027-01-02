@@ -11,6 +11,8 @@
   const {max, min, floor} = Math, FT = D.FT;
   const TYPE = {acid: 'ácido', bludgeoning: 'contundente', cold: 'frío', fire: 'fuego', force: 'fuerza', lightning: 'relámpago', necrotic: 'necrótico', piercing: 'perforante', poison: 'veneno', psychic: 'psíquico', radiant: 'radiante', slashing: 'cortante', thunder: 'trueno'};
   // Los que ya tiene el campo, con su nombre del manual.
+  // Lo que el contenido trae como altura o alcance y no como lo que agarra en el suelo.
+  const FIX = {'flame-strike': {type: 'cylinder', size: 10}, 'lightning-lure': null};
   const SAME = {'ray-of-frost': 'escarcha', 'chill-touch': 'helado', 'sacred-flame': 'llama', 'acid-splash': 'acido', 'magic-missile': 'misil', thunderwave: 'trueno', 'cure-wounds': 'curar', 'burning-hands': 'cono', fireball: 'bola', 'lightning-bolt': 'relampago'};
   // «3d4 + 3», «1d8», «70», «1d4 + MOD»: dados, caras y lo que se suma.
   function parse(text) { const m = /^(?:(\d+)d(\d+))?\s*(?:\+?\s*(\d+))?/.exec(String(text || '').trim()); return {n: +(m?.[1] || 0), die: +(m?.[2] || 1), plus: +(m?.[3] || 0)}; }
@@ -19,7 +21,7 @@
   function spell(s) {
     const mode = R.mode(s.id); if (!['attack', 'save', 'auto', 'heal'].includes(mode) || SAME[s.id] || !['1 action', '1 bonus action'].includes(s.casting_time) || mode === 'auto' && !rays[s.id]) return null;
     const heal = mode === 'heal', hurt = s.damage || []; if (!heal && !hurt.length) return null;
-    const touch = s.range === 'Touch', self = s.range === 'Self', feet = touch ? 5 : R.rangeFeet(s.id) || (self ? 30 : 60), area = s.area_of_effect, shape = area?.type, size = area?.size || 0;
+    const touch = s.range === 'Touch', self = s.range === 'Self', feet = touch ? 5 : R.rangeFeet(s.id) || (self ? 30 : 60), area = FIX[s.id] !== undefined ? FIX[s.id] : s.area_of_effect, shape = area?.type, size = area?.size || 0;
     const at = (d, level, slot) => d.damage_at_character_level ? pick(d.damage_at_character_level, level) : pick(d.damage_at_slot_level, slot);
     // roll: lo que se tira con este nivel de personaje y este espacio.
     const roll = heal ? (level, slot) => parse(pick(s.heal_at_slot_level, slot)) : (level, slot) => { const [a, ...more] = hurt.map(d => parse(at(d, level, slot))); return more.length ? {...a, more} : a; };
@@ -47,7 +49,7 @@
   // El gesto del cuerpo: toque, las dos manos, el brazo al cielo, la voz o el brazo tendido (el de siempre).
   const WORDS = new Set(['vicious-mockery', 'dissonant-whispers', 'healing-word', 'mass-healing-word', 'xge-grito-psiquico', 'misty-step', 'xge-tanido-por-los-muertos']);
   const gesture = (id, shape, touch) => WORDS.has(id) || shape === 'mente' ? 'voz' : touch ? 'toque' : shape === 'cono' || shape === 'linea' ? 'dos' : shape === 'cae' || shape === 'onda' || shape === 'nube' ? 'cielo' : 'lanza';
-  const effects = spells.map(s => { const d = C.spells[s.id], area = d.area_of_effect, plain = E.plan({damage: d.damage?.[0]?.type, area: s.heal ? null : area?.type, size: area ? area.type === 'cube' ? area.size / 2 : area.size : 20, attack: !!s.hit, heal: !!s.heal, self: d.range === 'Self'}), look = {...plain, ...LOOK[s.id]}; return Object.freeze({id: s.id, name: s.name, ...look, gesture: gesture(s.id, look.shape, d.range === 'Touch')}); });
+  const effects = spells.map(s => { const d = C.spells[s.id], area = FIX[s.id] !== undefined ? FIX[s.id] : d.area_of_effect, plain = E.plan({damage: d.damage?.[0]?.type, area: s.heal ? null : area?.type, size: area ? area.type === 'cube' ? area.size / 2 : area.size : 20, attack: !!s.hit, heal: !!s.heal, self: d.range === 'Self'}), look = {...plain, ...LOOK[s.id]}; return Object.freeze({id: s.id, name: s.name, ...look, gesture: gesture(s.id, look.shape, d.range === 'Touch')}); });
   D.learn(Object.fromEntries(spells.map(s => [s.id, s])));
   // Dominios, juramentos y demás: sus conjuros llegan con el nivel que dice el arquetipo.
   D.grant((sub, level) => { const s = Sub.catalog[sub]; return [...(s?.bonusSpells || []), ...(s?.expandedSpells || [])].filter(v => v.level <= level).map(v => SAME[v.id] || v.id); });

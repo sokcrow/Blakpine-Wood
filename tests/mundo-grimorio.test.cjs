@@ -30,3 +30,10 @@ test('curar suma el modificador y nunca baja de 1', () => { const s = G.entry('c
 test('las tres páginas del mundo cargan los conjuros antes del juego', () => {
   for (const page of ['index.html', 'mesa.html', 'juntos.html']) { const h = fs.readFileSync(R + page, 'utf8'), at = n => h.indexOf(n); assert.ok(at('fh-mundo-duelo.js') < at('fh-mundo-grimorio.js') && at('fh-mundo-grimorio.js') < at('fh-mundo-juego.js') && at('fh-mundo-lanzar.js') > 0, page); }
 });
+test('sin magia en la ficha no hay conjuros; con elecciones, solo los escogidos', () => {
+  const D = require('../juego/mundo/fh-mundo-duelo.js'), G = require('../juego/mundo/fh-mundo-grimorio.js');
+  for (const classId of ['fighter', 'barbarian', 'rogue', 'monk']) assert.equal(G.of({classId, speciesId: 'human', level: 5}).length, 0, classId);
+  const mine = G.of({classId: 'wizard', speciesId: 'human', level: 5, making: {pick: {cantrips: ['ray-of-frost', 'light'], spellbook: ['fireball', 'magic-missile'], prepared: ['magic-missile']}}}).map(s => s.id);
+  assert.deepEqual(mine.sort(), ['escarcha', 'luz', 'misil']);
+  assert.deepEqual([...D.chosen({spellIds: ['fireball']})], ['bola']);
+});

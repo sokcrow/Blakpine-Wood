@@ -114,7 +114,14 @@
   const learn = more => { for (const [k, v] of Object.entries(more)) if (!SPELLS[k]) SPELLS[k] = Object.freeze(v); };
   let granted = () => []; const grant = f => { granted = f; };
   // Los de su lista y los que regala su arquetipo, hasta el nivel de espacio que alcanza.
-  const spellsOf = h => { const level = levelOf(h), top = slotsOf(h.classId, level, subOf(h)).length, list = listOf(h); if (!top && !third(h.classId, subOf(h)) && !FULL.has(h.classId) && h.classId !== 'warlock' && h.classId !== 'artificer') return []; const extra = new Set(granted(subOf(h), level)); return Object.keys(SPELLS).filter(k => (SPELLS[k].who.includes(list) || extra.has(k)) && (!SPELLS[k].level || top >= SPELLS[k].level)); }, beams = level => level >= 17 ? 4 : level >= 11 ? 3 : level >= 5 ? 2 : 1;
+  /* Los que escogió al crear o subir al personaje (spellIds, o las elecciones que guarda el creador en making.pick). null: la ficha no escogió ninguno. */
+  const WORLD = {'ray-of-frost': 'escarcha', 'chill-touch': 'helado', 'sacred-flame': 'llama', 'acid-splash': 'acido', 'magic-missile': 'misil', thunderwave: 'trueno', 'cure-wounds': 'curar', 'burning-hands': 'cono', fireball: 'bola', 'lightning-bolt': 'relampago', light: 'luz', 'mage-hand': 'mano', thaumaturgy: 'taumaturgia', knock: 'abrir'};
+  function chosen(h) {
+    const pick = h.making?.pick, ids = [...(Array.isArray(h.spellIds) ? h.spellIds : [])];
+    for (const [k, v] of Object.entries(pick || {})) if (/cantrip|^tome|^prepared|^spells?($|-)|^bgSpell|secret/i.test(k) && !(pick.prepared && /^spells?($|-)/i.test(k))) ids.push(...[].concat(v));
+    return ids.length ? new Set(ids.filter(v => typeof v === 'string').map(v => WORLD[v] || v)) : null;
+  }
+  const spellsOf = h => { const mine = chosen(h); if (mine) { const extra = new Set(granted(subOf(h), levelOf(h))); return Object.keys(SPELLS).filter(k => mine.has(k) || extra.has(k)); } const level = levelOf(h), top = slotsOf(h.classId, level, subOf(h)).length, list = listOf(h); if (!top && !third(h.classId, subOf(h)) && !FULL.has(h.classId) && h.classId !== 'warlock' && h.classId !== 'artificer') return []; const extra = new Set(granted(subOf(h), level)); return Object.keys(SPELLS).filter(k => (SPELLS[k].who.includes(list) || extra.has(k)) && (!SPELLS[k].level || top >= SPELLS[k].level)); }, beams = level => level >= 17 ? 4 : level >= 11 ? 3 : level >= 5 ? 2 : 1;
 
   /* El cuerpo entre pelea y pelea: PG, espacios de conjuro, usos y dados de golpe. Se guarda con la partida. */
   function vida(h, saved = null) {
@@ -223,5 +230,5 @@
   }
   // La hoja de una criatura, lista para pelear.
   let find = () => null; const lookup = f => { find = f; }, known = id => FOES[id] || find(id), foe = (id, more = {}) => ({...(known(id) || FOES.commoner), prof: 2, ...more});
-  return {breath, grant, subOf, listOf, learn, lookup, known, improvised, WORN, OUTS, sound, share, FOES, POWERS, SPELLS, FT, SLACK, touch, stepIn, create, hero, vida, foe, gap, inReach, spellsOf, slotsOf, levelOf, mod};
+  return {chosen, breath, grant, subOf, listOf, learn, lookup, known, improvised, WORN, OUTS, sound, share, FOES, POWERS, SPELLS, FT, SLACK, touch, stepIn, create, hero, vida, foe, gap, inReach, spellsOf, slotsOf, levelOf, mod};
 });
