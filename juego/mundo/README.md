@@ -12,6 +12,10 @@ Prueba en vivo: `juego/mundo/index.html`. Todo se mide en metros. Lo que se ve, 
 | `fh-mundo-carreta.js` | La carreta en el juego: subir, manejar, llevar gente y pasar las riendas. Se compra en el establo |
 | `fh-mundo-campamento.js` | Una fogata por grupo y una casa de campaña por jugador (menú de Descanso, al aire libre). Montar no descansa: hay que dormirse |
 | `fh-mundo-forma.js` | Piezas sólidas (caja, poste, viga, roca, prisma), espacio, rayos, suelo, techo y empujes |
+| `fh-mundo-dados.js` | Dados a la vista: 4d6 sin el más bajo para las características y el dado de vida al subir de nivel (dos tiradas se repiten, la tercera queda). También suma esos dados a los PG del mundo. |
+| `fh-mundo-hoja.js` | La pestaña Rasgos: lo que se gasta, conjuros, dotes y rasgos con una línea cada uno (textos de clase en `fh-mundo-hoja-textos.js`). También el permiso del director para subir de nivel. |
+| `fh-mundo-envio.js` | Campaña: quien juega envía su personaje y el director lo acepta o lo devuelve; el director también puede crear uno y dárselo. En el mundo libre no hace falta y se empieza en nivel 1. |
+| `fh-mundo-ficha.js` | La ficha del reglamento de quien se crea: nivel, especialización, mejoras, dotes y conjuros. No tiene reglas propias: pregunta a `rules/dnd`, llena lo no escogido y su motor de progresión revisa la ficha. Al subir de nivel en el juego (`levelUp` en el creador) lo ya escogido queda fijo y al héroe guardado solo se le suma la diferencia |
 | `fh-mundo-paso.js` | Caminar, saltar, pasar, trepar, colgarse, escalar, escaleras de mano, ventanas, puertas, agacharse, equilibrio y sigilo |
 | `fh-mundo-sitio.js` | Mide por dónde cabe un cuerpo, los huecos a ras del suelo y desde dónde se puede asomar |
 | `fh-mundo-puerta.js` | Puertas con bisagra: la hoja frena, tapa la vista y gira de verdad |

@@ -12,7 +12,7 @@
   const {round, min, max, abs, hypot, sin, cos, atan2, PI} = Math, lerp = (a, b, k) => a + (b - a) * k, clamp = (v, a, b) => max(a, min(b, v));
   // Un lugar viaja como número: los escritos a mano por su sitio en la lista, y las villas generadas por su receta, de 100 en adelante.
   const Aldea = () => typeof module === 'object' && module.exports ? require('./fh-mundo-aldea.js') : globalThis.FHMundoAldea, placeNo = tag => { const k = MAPS.indexOf(tag), c = k < 0 ? Aldea()?.code(tag) ?? -1 : -1; return k >= 0 ? k : c >= 0 ? c + 100 : 0; }, placeId = n => MAPS[n] || (n >= 100 && Aldea()?.decode(n - 100)) || null;
-  const MODES = ['ground', 'air', 'climb', 'hang', 'ladder', 'swim', 'script', 'door', 'rest', 'mounted'], MAPS = ['odhar', 'villa', 'puerto', 'campo'], SKIES = ['auto', 'clear', 'cloudy', 'rain', 'storm', 'snow', 'fog'];
+  const MODES = ['ground', 'air', 'climb', 'hang', 'ladder', 'swim', 'script', 'door', 'rest', 'mounted', 'fly'], MAPS = ['odhar', 'villa', 'puerto', 'campo'], SKIES = ['auto', 'clear', 'cloudy', 'rain', 'storm', 'snow', 'fog'];
   // BEAT: cada cuánto se manda si algo cambió. ALIVE: aviso de que se sigue aquí. DELAY: cuánto se dibuja tarde para que el paso salga parejo. En ms.
   const AIRS = ['paso', 'trote', 'galope'];
   const BEAT = 100, ALIVE = 2500, DELAY = 160, QUIET = 7000, LOST = 25000, JUMP = 6, FAR = 1e6;
@@ -21,7 +21,7 @@
 
   // ---- lo que viaja: una lista de enteros. Metros en centímetros, giros en centésimas de radián.
   function pack(me, {tag = 'odhar', lamp = false, time = 0, horse = -1} = {}) {
-    const r = me.rest, out = [round(time), placeNo(tag), round(me.pos[0] * 100), round((me.pos[1] - (me.lift || 0)) * 100), round(me.pos[2] * 100), round(turn(me.yaw) * 100), max(0, MODES.indexOf(me.mode)), round((me.speed || 0) * 10), round((me.crouch || 0) * 10), round((me.prone || 0) * 10), round((me.slim || 0) * 10), round((me.draw || 0) * 10), lamp ? 1 : 0];
+    const r = me.rest, out = [round(time), placeNo(tag), round(me.pos[0] * 100), round((me.pos[1] - (me.lift || 0)) * 100), round(me.pos[2] * 100), round(turn(me.yaw) * 100), max(0, MODES.indexOf(me.mode === 'air' && me.aloft ? 'fly' : me.mode)), round((me.speed || 0) * 10), round((me.crouch || 0) * 10), round((me.prone || 0) * 10), round((me.slim || 0) * 10), round((me.draw || 0) * 10), lamp ? 1 : 0];
     if (r) out.push(r.seat.kind === 'acuesta' ? 1 : 0, r.seat.floor ? 1 : 0, round((r.seat.h || 0) * 100), round((r.k || 0) * 10), round((r.b || 0) * 10));
     // A caballo viaja también el caballo: cuál es, dónde pisa, hacia dónde mira y a qué aire va.
     const h = me.mode === 'mounted' && horse >= 0 && me.mount; if (h) out.push(horse, round(h.center[0] * 100), round(h.horseY * 100), round(h.center[1] * 100), round(turn(h.yaw) * 100), round(h.blend * 10), max(0, AIRS.indexOf(h.gait)) + (h.reversing ? 4 : 0) + (h.side < 0 ? 8 : 0));
@@ -38,7 +38,7 @@
   // La ficha: solo lo que hace falta para dibujar y nombrar a alguien. Va una vez, no en cada paso.
   const WORDS = ['name', 'classId', 'speciesId', 'subraceId', 'ancestry', 'body', 'armorId', 'weaponId', 'style', 'seed', 'nativa', 'piezas'], NUMBERS = ['str', 'dex', 'con', 'int', 'wis', 'cha', 'prof', 'speed', 'again', 'tint', 'level'], MOST = 3600, FACTS = 24, SAYS = 320;
   function ficha(h, MOST_ = MOST) {
-    const o = {}; for (const k of WORDS) if (typeof h?.[k] === 'string' && h[k]) o[k] = h[k].slice(0, 48); for (const k of NUMBERS) if (Number.isFinite(h?.[k])) o[k] = clamp(h[k], -1e9, 1e9); for (const k of ['fem', 'plain', 'suelto', 'shield', 'atras', 'sincasco']) if (typeof h?.[k] === 'boolean') o[k] = h[k]; if (typeof h?.shield === 'string') o.shield = h.shield.slice(0, 48);
+    const o = {}; for (const k of WORDS) if (typeof h?.[k] === 'string' && h[k]) o[k] = h[k].slice(0, 48); for (const k of NUMBERS) if (Number.isFinite(h?.[k])) o[k] = clamp(h[k], -1e9, 1e9); for (const k of ['fem', 'plain', 'suelto', 'shield', 'atras', 'sincasco', 'tiny']) if (typeof h?.[k] === 'boolean') o[k] = h[k]; if (typeof h?.shield === 'string') o.shield = h.shield.slice(0, 48);
     o.name = (o.name || 'Alguien').replace(/[\u0000-\u001f\u007f]/g, ''); if (typeof h?.seed === 'number') o.seed = h.seed;
     for (const k of ['wearing', 'look', 'outfit']) if (h?.[k] && typeof h[k] === 'object') { if (bytes(h[k]) + bytes(o) < MOST_) o[k] = JSON.parse(JSON.stringify(h[k])); }
     if (Array.isArray(h?.prendas) && h.prendas.length) o.prendas = h.prendas.filter(p => typeof p === 'string').slice(0, 9).map(p => p.slice(0, 24));
@@ -74,6 +74,7 @@
     const f = [sin(s.yaw), 0, cos(s.yaw)], floor = space.floorAt(s.pos[0], s.pos[2], s.pos[1] + .35), high = s.pos[1] - floor.y; let mode = s.mode;
     if (mode === 'script' || mode === 'door' || mode === 'mounted' && !horse) mode = high > .3 ? 'air' : 'ground';
     if (mode === 'ladder') { let best = null, k = 1.6; for (const l of space.ladders || []) { const d = hypot(l.at[0] - s.pos[0], l.at[1] - s.pos[2]); if (d < k && s.pos[1] > l.y0 - 1 && s.pos[1] < l.y1 + 1) { best = l; k = d; } } if (best) w.ladder = best; else mode = 'climb'; }
+    w.aloft = mode === 'fly'; if (w.aloft) mode = 'air';
     w.pos = [...s.pos]; w.yaw = s.yaw; w.lift = 0; w.mode = mode; w.speed = s.speed; w.floor = floor; w.vel = [f[0] * s.speed, mode === 'air' ? s.rise : 0, f[2] * s.speed]; w.crouch = s.crouch; w.prone = s.prone; w.lying = s.prone > .5; w.slim = s.slim; w.draw = w.armed ? s.draw : 0; w.drawn = w.draw > .5; w.script = null; w.task = null;
     w.rest = mode === 'rest' ? {...s.rest, a: undefined} : null; if (mode === 'climb' || mode === 'hang' || mode === 'ladder') { w.wall = {n: [-f[0], 0, -f[2]]}; w.move = [0, s.rise]; w.armful = w.height * .3; w.beat = (w.beat || 0) + abs(s.rise) * dt / w.armful; }
     if (mode === 'mounted') { const r = s.ride; w.drawn = false; w.draw = 0; w.floor = {y: horse.y, n: [0, 1, 0], s: null}; w.mount = {blend: r.k, seatY: r.pos[1] + seat.y, seatZ: seat.z, horseScale: seat.scale, horseY: r.pos[1], center: [horse.x, horse.z], yaw: horse.yaw, gait: r.gait, speed: s.speed, reversing: r.back, phase: 'montado', side: r.side, saddle: seat.saddle, rise: seat.rise}; } else delete w.mount;
@@ -86,7 +87,7 @@
     const mate = id => { let m = mates.get(id); if (!m) mates.set(id, m = {id, ficha: null, mark: '', want: '', track: track(), paused: false, born: Infinity, air: null, seen: now()}); return m; };
     /* Lo que alguien cambió en el mundo y ya quedó así: una puerta, un encuentro resuelto. Gana lo último que se hizo, y el orden lo da una cuenta que todos llevan, no el reloj.
      * Cada quien manda lo suyo hasta que quien entró primero lo repite; él manda todo, para quien llegue después. */
-    const mineKey = 'j' + born.toString(36), facts = new Map(); let herdSent = null; let vitalSent = '', tally = 0, factSent = '', factAt = -1e9, war = null, talk = null;
+    let parcel_ = null; const mineKey = 'j' + born.toString(36), facts = new Map(); let herdSent = null; let vitalSent = '', tally = 0, factSent = '', factAt = -1e9, war = null, talk = null;
     const newer = (n, by, f) => !f || n > f.n || n === f.n && by < f.by;
     // Lo que le contesta un vecino a alguien: quién es, cómo le dice y qué dijo. Si no tiene esa forma, se ignora.
     const heardSay = g => Array.isArray(g) && g.length === 3 && g.every(v => typeof v === 'string') && g[0].length <= 60 && g[1].length <= 60 && g[2] && g[2].length <= SAYS ? {id: g[0], who: g[1], text: g[2]} : null; let spoke = null;
@@ -109,7 +110,7 @@
       const own = peers.find(p => p.sameTab); if (own) self = own.peer; let fresh = false; for (const p of joined) if (!p.sameTab && p.kind !== 'agent') { fresh = true; mate(p.peer); } for (const p of peers) if (!p.sameTab && p.kind !== 'agent') { const m = mate(p.peer); if (m.last !== p) { hear(p); m.last = p; } }
       for (const p of left) if (mates.delete(p.peer)) { asked.delete(p.peer); change(); } if (fresh) { change(); tell(); }
     }, e => fail(e?.code)));
-    offs.push(room.on('ficha', m => { if (m.sameTab || m.kind === 'agent') return; stats.heard++; learn(mate(m.peer), m.data?.h, m.data?.m); }, e => fail(e?.code)));
+    offs.push(room.on('ficha', m => { if (m.sameTab || m.kind === 'agent') return; stats.heard++; if (m.data?.k) return parcel_?.(mate(m.peer), m.data.k); learn(mate(m.peer), m.data?.h, m.data?.m); }, e => fail(e?.code)));
     offs.push(room.on('pide', m => { if (!m.sameTab && m.data?.a === self) tell(); }, e => fail(e?.code)));
     if (room.onConnection) offs.push(room.onConnection(v => { linked = v; change(); }, e => fail(e?.code)));
     // Los avisos se pueden perder: si falta la ficha de alguien, se le pide otra vez.
@@ -136,6 +137,8 @@
       get host() { return [...mates.values()].filter(m => before(m) && !gone(m)).sort(older)[0] || null; },
       get key() { return mineKey; }, keyOf: m => 'j' + (m.born === Infinity ? 0 : m.born).toString(36), facts,
       fact(k, v) { facts.set(k, {v, n: ++tally, by: mineKey}); shareFacts(); },
+      // Un envío para alguien de la mesa (un personaje): viaja por el aviso de fichas, que las fichas viejas no confunden.
+      parcel(k) { if (dead || mute) return false; const o = {k}; count(o); Promise.resolve(room.emit('ficha', o)).catch(error => { if (error?.code === 'not_permitted') mute = true; }); return true; }, set onparcel(f) { parcel_ = f; },
       // Cómo anda el cuerpo (PG, máximo, CA y si trae arma), la pelea que lleva este aparato y con quién habla antes de pelear.
       vital(v) { const s = v.join(); if (s === vitalSent || dead) return; vitalSent = s; push({h: v}); }, war(s) { if (s === null && !war) return; war = s; if (s?.x && bytes({...hung, D: s}) > 3800) s = {...s, x: s.x.slice(-2)}; push({D: s}); }, get fighting() { return !!war; }, say(g) { const s = g ? g.map((v, i) => String(v).slice(0, i === 2 ? SAYS : 60)) : null, k = s?.join('|') || null; if (k === spoke || dead) return; spoke = k; push({g: s}); }, talk(id) { if (id === talk) return; talk = id; push({y: id}); },
       wear(h) { const o = ficha(h), id = mark(o); if (id === mineMark) return; mine = o; mineMark = id; told = -1e9; push({m: id, ...(mute && {F: ficha(mine, THIN)})}); tell(); },

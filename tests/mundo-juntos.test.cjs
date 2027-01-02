@@ -90,3 +90,9 @@ test('lo que te contesta un vecino les llega a los demás, y lo mal hecho se ign
   const h = hall(), A = h.enter('a'), a = J.session(A.room, h.clock), b = J.session(h.enter('b').room, h.clock); a.say(['mairi', 'Panadera', 'El pan sale a las seis.']); assert.deepEqual(b.mates.get('a').said, {id: 'mairi', who: 'Panadera', text: 'El pan sale a las seis.'});
   a.say(['m', 'x', 'z'.repeat(900)]); assert.equal(b.mates.get('a').said.text.length, 320); a.say(null); assert.equal(b.mates.get('a').said, null); for (const g of ['hola', ['x', 'y', {}], ['x', 'y', ''], ['x', 'y']]) { A.room.presence({g}); assert.equal(b.mates.get('a').said, null); }
 });
+
+test('quien vuela llega volando a los demás, y al posarse deja de estarlo', () => {
+  const J = require('../juego/mundo/fh-mundo-juntos.js'), me = aloft => ({pos: [0, 3, 0], yaw: 0, mode: 'air', aloft}), space = {floorAt: () => ({y: 0}), ladders: []}, w = {height: 1.7};
+  J.follow(w, J.unpack(J.pack(me(true))), space, .1); assert.equal(w.mode, 'air'); assert.equal(w.aloft, true);
+  J.follow(w, J.unpack(J.pack(me(false))), space, .1); assert.equal(w.aloft, false);
+});
