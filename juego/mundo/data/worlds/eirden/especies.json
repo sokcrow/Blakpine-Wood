@@ -1,0 +1,486 @@
+{
+ "fuente": "Eirden V2.1, más una propuesta para las especies del Motor que no estaban repartidas",
+ "propuesta": {
+  "semiorcos": [
+   "M1",
+   "PB-SKL3",
+   "PB-COR3"
+  ],
+  "lanae": [
+   "PB-MUI1",
+   "PB-KEL3",
+   "PB-SKL4"
+  ],
+  "moonfae": [
+   "V1",
+   "PB-VEI2",
+   "PB-LIA5"
+  ],
+  "elnae": [
+   "PB-LIA3",
+   "PB-SKL5",
+   "PB-MUI2"
+  ],
+  "hadas": [
+   "PB-LIA1",
+   "PB-LIA2",
+   "PB-VEI1"
+  ],
+  "undae": [
+   "L1",
+   "PB-LET1",
+   "K2"
+  ],
+  "felinae": [
+   "D1",
+   "D2",
+   "PB-DAR1"
+  ]
+ },
+ "lugares": {
+  "M1": [
+   "enanos",
+   "goliaths",
+   "humanos",
+   "orcos",
+   "semiorcos"
+  ],
+  "M2": [
+   "humanos",
+   "aarakocra",
+   "enanos",
+   "tritones"
+  ],
+  "M3": [
+   "enanos",
+   "goblins",
+   "humanos",
+   "goliaths"
+  ],
+  "L1": [
+   "elfos",
+   "goblins",
+   "humanos",
+   "firbolgs",
+   "undae"
+  ],
+  "L2": [
+   "humanos",
+   "tortles",
+   "kenku",
+   "elfos"
+  ],
+  "L3": [
+   "gnomos",
+   "orcos",
+   "enanos",
+   "elfos"
+  ],
+  "A1": [
+   "humanos",
+   "halflings",
+   "orcos",
+   "gnomos"
+  ],
+  "A2": [
+   "halflings",
+   "orcos",
+   "humanos",
+   "gnomos",
+   "firbolgs"
+  ],
+  "A3": [
+   "humanos",
+   "enanos",
+   "halflings",
+   "goblins",
+   "tritones",
+   "kenku"
+  ],
+  "D1": [
+   "dragonborn",
+   "humanos",
+   "thri-kreen",
+   "felinae"
+  ],
+  "D2": [
+   "genasi",
+   "humanos",
+   "dragonborn",
+   "felinae"
+  ],
+  "K1": [
+   "enanos",
+   "humanos",
+   "elfos",
+   "kenku"
+  ],
+  "K2": [
+   "halflings",
+   "goblins",
+   "humanos",
+   "tritones",
+   "undae"
+  ],
+  "K3": [
+   "tritones",
+   "humanos",
+   "elfos marinos",
+   "kenku"
+  ],
+  "O1": [
+   "loxodon",
+   "humanos",
+   "minotauros",
+   "tieflings"
+  ],
+  "O2": [
+   "humanos",
+   "tritones",
+   "tortles",
+   "halflings"
+  ],
+  "O3": [
+   "enanos",
+   "gnomos",
+   "humanos",
+   "loxodon"
+  ],
+  "I1": [
+   "tritones",
+   "tortles",
+   "humanos",
+   "elfos marinos",
+   "genasi"
+  ],
+  "V1": [
+   "firbolgs",
+   "elfos",
+   "goblins",
+   "harengon",
+   "moonfae"
+  ],
+  "PB-MUI1": [
+   "goliaths",
+   "humanos",
+   "enanos",
+   "lanae"
+  ],
+  "PB-MUI2": [
+   "humanos",
+   "aarakocra",
+   "elnae"
+  ],
+  "PB-MUI3": [
+   "enanos",
+   "orcos",
+   "humanos"
+  ],
+  "PB-LET1": [
+   "humanos",
+   "firbolgs",
+   "halflings",
+   "undae"
+  ],
+  "PB-LET2": [
+   "humanos",
+   "orcos",
+   "enanos"
+  ],
+  "PB-LET3": [
+   "elfos",
+   "humanos",
+   "goblins"
+  ],
+  "PB-ARE1": [
+   "humanos",
+   "halflings",
+   "gnomos"
+  ],
+  "PB-ARE2": [
+   "humanos",
+   "orcos"
+  ],
+  "PB-ARE3": [
+   "halflings",
+   "humanos"
+  ],
+  "PB-DAR1": [
+   "humanos",
+   "thri-kreen",
+   "felinae"
+  ],
+  "PB-DAR2": [
+   "dracónidos",
+   "humanos"
+  ],
+  "PB-KEL1": [
+   "humanos",
+   "enanos",
+   "elfos"
+  ],
+  "PB-KEL2": [
+   "humanos",
+   "enanos"
+  ],
+  "PB-KEL3": [
+   "humanos",
+   "goliaths",
+   "lanae"
+  ],
+  "PB-ORD1": [
+   "humanos",
+   "loxodon",
+   "halflings"
+  ],
+  "PB-ORD2": [
+   "minotauros",
+   "humanos"
+  ],
+  "PB-VEI1": [
+   "firbolgs",
+   "elfos",
+   "harengon",
+   "hadas"
+  ],
+  "PB-VEI2": [
+   "harengon",
+   "firbolgs",
+   "goblins",
+   "moonfae"
+  ],
+  "PB-SKL1": [
+   "goliaths",
+   "humanos",
+   "orcos"
+  ],
+  "PB-SKL2": [
+   "humanos",
+   "aarakocra",
+   "tritones"
+  ],
+  "PB-SKL3": [
+   "humanos",
+   "orcos",
+   "semiorcos"
+  ],
+  "PB-SKL4": [
+   "goliaths",
+   "humanos",
+   "lanae"
+  ],
+  "PB-SKL5": [
+   "aarakocra",
+   "humanos",
+   "elnae"
+  ],
+  "PB-CAL1": [
+   "humanos",
+   "gnomos",
+   "tieflings",
+   "elfos"
+  ],
+  "PB-CAL2": [
+   "humanos",
+   "gnomos"
+  ],
+  "PB-CAL3": [
+   "halflings",
+   "humanos"
+  ],
+  "PB-CAL4": [
+   "humanos",
+   "tritones",
+   "kenku"
+  ],
+  "PB-CAL5": [
+   "gnomos",
+   "tieflings"
+  ],
+  "PB-GWE1": [
+   "humanos",
+   "halflings",
+   "elfos"
+  ],
+  "PB-GWE2": [
+   "enanos",
+   "gnomos",
+   "humanos"
+  ],
+  "PB-GWE3": [
+   "humanos",
+   "halflings"
+  ],
+  "PB-GWE4": [
+   "humanos",
+   "tortles",
+   "kenku"
+  ],
+  "PB-GWE5": [
+   "humanos",
+   "enanos",
+   "orcos"
+  ],
+  "PB-GWE6": [
+   "halflings",
+   "humanos"
+  ],
+  "PB-SSE1": [
+   "yuan-ti",
+   "humanos",
+   "hombres lagarto"
+  ],
+  "PB-SSE2": [
+   "hombres lagarto"
+  ],
+  "PB-SSE3": [
+   "yuan-ti",
+   "hombres lagarto"
+  ],
+  "PB-SSE4": [
+   "humanos",
+   "hombres lagarto"
+  ],
+  "PB-COR1": [
+   "humanos",
+   "orcos",
+   "tritones",
+   "kenku"
+  ],
+  "PB-COR2": [
+   "humanos",
+   "tritones"
+  ],
+  "PB-COR3": [
+   "orcos",
+   "humanos",
+   "goblins",
+   "semiorcos"
+  ],
+  "PB-COR4": [
+   "humanos",
+   "kenku"
+  ],
+  "PB-JAU1": [
+   "gnolls"
+  ],
+  "PB-JAU2": [
+   "gnolls"
+  ],
+  "PB-JAU3": [
+   "gnolls",
+   "hienas"
+  ],
+  "PB-ELA1": [
+   "humanos",
+   "aasimar",
+   "enanos"
+  ],
+  "PB-ELA2": [
+   "humanos",
+   "aasimar"
+  ],
+  "PB-ELA3": [
+   "humanos",
+   "halflings"
+  ],
+  "PB-ELA4": [
+   "humanos",
+   "tortles",
+   "enanos"
+  ],
+  "PB-ELA5": [
+   "humanos",
+   "aasimar"
+  ],
+  "PB-VRA1": [
+   "dracónidos",
+   "kobolds",
+   "humanos"
+  ],
+  "PB-VRA2": [
+   "dracónidos",
+   "humanos"
+  ],
+  "PB-VRA3": [
+   "dracónidos",
+   "kobolds"
+  ],
+  "PB-VRA4": [
+   "dracónidos",
+   "tritones"
+  ],
+  "PB-LIA1": [
+   "elfos",
+   "harengon",
+   "humanos",
+   "hadas"
+  ],
+  "PB-LIA2": [
+   "elfos",
+   "firbolgs",
+   "hadas"
+  ],
+  "PB-LIA3": [
+   "elfos",
+   "humanos",
+   "elnae"
+  ],
+  "PB-LIA4": [
+   "elfos",
+   "goliaths"
+  ],
+  "PB-LIA5": [
+   "harengon",
+   "elfos",
+   "moonfae"
+  ],
+  "PB-ORR1": [
+   "goliaths",
+   "gigantes",
+   "tritones"
+  ],
+  "PB-ORR2": [
+   "goliaths",
+   "gigantes"
+  ],
+  "PB-ORR3": [
+   "tritones",
+   "goliaths"
+  ],
+  "PB-ORR4": [
+   "goliaths"
+  ],
+  "PB-TAR1": [
+   "minotauros",
+   "loxodon",
+   "humanos"
+  ],
+  "PB-TAR2": [
+   "loxodon",
+   "minotauros"
+  ],
+  "PB-TAR3": [
+   "minotauros",
+   "humanos"
+  ],
+  "PB-TAR4": [
+   "loxodon",
+   "halflings"
+  ],
+  "PB-LIR1": [
+   "tritones",
+   "tortles",
+   "humanos",
+   "elfos marinos"
+  ],
+  "PB-LIR2": [
+   "humanos",
+   "tortles"
+  ],
+  "PB-LIR3": [
+   "tritones",
+   "elfos marinos"
+  ]
+ }
+}
