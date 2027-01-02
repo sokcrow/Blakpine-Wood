@@ -100,13 +100,10 @@
     return hexModules;
   }
   // Los cuerpos de las criaturas de cueva pesan: se piden hasta que una va a aparecer.
-  let beastBodies; function loadBeastBodies() {
-    beastBodies ||= (async () => {
-      for (const [kind, file] of [[null, 'cuerpo'], ['giant-spider', 'aranas'], ['gelatinous-cube', 'cienos'], ['otyugh', 'laminas'], ['mimic', 'mimico']]) if (!(kind ? root.FHMundoBestiasCuerpo.kinds().includes(kind) : root.FHMundoBestiasCuerpo)) await loadWorldScript(`fh-mundo-bestias-${file}.js?v=20270101-hex7`);
-      if (!root.FHMundoBestiasJuego) await loadWorldScript('fh-mundo-bestias-juego.js?v=20270101-hex7');
-    })().catch(error => { beastBodies = null; throw error; });
-    return beastBodies;
-  }
+  const BEAST_FILE = {'giant-spider': 'aranas', 'gelatinous-cube': 'cienos', 'ochre-jelly': 'cienos', 'black-pudding': 'cienos', mimic: 'mimico', 'giant-rat': 'cuadrupedos', 'black-bear': 'cuadrupedos', 'brown-bear': 'cuadrupedos', 'giant-crab': 'insectos', 'swarm-of-rats': 'enjambres', 'swarm-of-bats': 'enjambres'}, beastLoads = new Map();
+  function beastFile(file) { if (!beastLoads.has(file)) beastLoads.set(file, loadWorldScript(`fh-mundo-bestias-${file}.js?v=20270101-hex8`).catch(error => { beastLoads.delete(file); throw error; })); return beastLoads.get(file); }
+  // Solo se baja el archivo de la criatura que toca; los de láminas son los demás.
+  const loadBeastBodies = kind => beastFile('cuerpo').then(() => Promise.all([beastFile('juego'), beastFile(BEAST_FILE[kind] || 'laminas')]));
   let localHexModules;
   function loadLocalHexModules() {
     localHexModules ||= (async () => {
@@ -1891,7 +1888,7 @@
     people.splice(0, people.length, ...roster);
     // Aquí la gente se viste para el frío: por estar en lo alto, por ser invierno o porque ya cuajó la nieve.
     const wintry = () => (map.chill || 0) >= 8 || sky.view.season === 'invierno' && map.zone !== 'calor' || sky.view.snow > .35;
-    const embody = (p, ready = null, from = null, spawnAt = null) => { const at = spawnAt || p.at || p.path?.[0] || map.spawn; return (p.beast ? loadBeastBodies().then(() => root.FHMundoBestiasJuego.create({THREE, view, place, Paso: M, p, at: [at[0], p.y ?? place.land.ground(...at).y, at[1]], yaw: p.yaw || 0, roll: luck, tell: () => {}})) : dress({seed: p.seed, name: p.name, ...(p.body && {body: p.body}), ...(p.look || {beingId: p.beingId}), ...(p.speciesId && {speciesId: p.speciesId, subraceId: p.subraceId || ''}), ...(wintry() && {clima: 'frio'})}, {...(p.speciesId ? RZ.fit({...B.sheet(p), speciesId: p.speciesId, subraceId: p.subraceId}) : B.sheet(p)), drawn: !!p.drawn}, [at[0], spawnAt ? spawnAt[2] : p.y ?? place.land.ground(...at).y, at[1]], p.yaw || 0, e => { if ((e.kind === 'chapuzon' || e.kind === 'moja') && view.knows(e.at)) view.water.splash(e.at[0], e.at[1], e.at[2], .3 + e.force); }, null, null, from || taller)).then(m => {
+    const embody = (p, ready = null, from = null, spawnAt = null) => { const at = spawnAt || p.at || p.path?.[0] || map.spawn; return (p.beast ? loadBeastBodies(p.beingId).then(() => root.FHMundoBestiasJuego.create({THREE, view, place, Paso: M, p, at: [at[0], p.y ?? place.land.ground(...at).y, at[1]], yaw: p.yaw || 0, roll: luck, tell: () => {}})) : dress({seed: p.seed, name: p.name, ...(p.body && {body: p.body}), ...(p.look || {beingId: p.beingId}), ...(p.speciesId && {speciesId: p.speciesId, subraceId: p.subraceId || ''}), ...(wintry() && {clima: 'frio'})}, {...(p.speciesId ? RZ.fit({...B.sheet(p), speciesId: p.speciesId, subraceId: p.subraceId}) : B.sheet(p)), drawn: !!p.drawn}, [at[0], spawnAt ? spawnAt[2] : p.y ?? place.land.ground(...at).y, at[1]], p.yaw || 0, e => { if ((e.kind === 'chapuzon' || e.kind === 'moja') && view.knows(e.at)) view.water.splash(e.at[0], e.at[1], e.at[2], .3 + e.force); }, null, null, from || taller)).then(m => {
       const saved = spawnAt && {pack: p.pack, needs: p.needs, routineClock: p.routineClock};
       let presented = false, initialClock;
       try {

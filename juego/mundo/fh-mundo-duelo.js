@@ -55,6 +55,14 @@
     'gibbering-mouther': {hp: 67, ac: 9, dex: 8, con: 16, int: 3, cr: 2, xp: 450, speed: 10, attacks: [arm('mordidas', 'Mordidas', 2, 5, 6, 0, 'perforante')]},
     darkmantle: {hp: 22, ac: 11, dex: 12, con: 13, int: 2, cr: .5, xp: 100, attacks: [arm('aplastar', 'Aplastar', 5, 1, 6, 3, 'contundente')]},
     grick: {hp: 27, ac: 14, dex: 14, con: 11, int: 3, cr: 2, xp: 450, resist: ['perforante', 'cortante', 'contundente'], attacks: [arm('tentaculos', 'Tentáculos', 4, 2, 6, 2, 'cortante')]},
+    'giant-rat': {hp: 7, ac: 12, dex: 15, con: 11, int: 2, cr: .125, xp: 25, pack: true, attacks: [arm('mordida', 'Mordida', 4, 1, 4, 2, 'perforante')]},
+    'giant-crab': {hp: 13, ac: 15, dex: 15, con: 11, int: 1, cr: .125, xp: 25, attacks: [arm('tenaza', 'Tenaza', 3, 1, 6, 1, 'contundente')]},
+    'swarm-of-rats': {hp: 24, ac: 10, dex: 11, con: 9, int: 2, cr: .25, xp: 50, swarm: true, resist: ['perforante', 'cortante', 'contundente'], attacks: [arm('mordidas', 'Mordidas', 2, 2, 6, 0, 'perforante')]},
+    'swarm-of-bats': {hp: 22, ac: 12, dex: 15, con: 10, int: 2, cr: .25, xp: 50, swarm: true, resist: ['perforante', 'cortante', 'contundente'], attacks: [arm('mordidas', 'Mordidas', 4, 2, 4, 0, 'perforante')]},
+    'black-bear': {hp: 19, ac: 11, dex: 10, con: 14, int: 2, cr: .5, xp: 100, speed: 40, attacks: [arm('garras', 'Garras', 3, 2, 4, 2, 'cortante', {times: 2})]},
+    'brown-bear': {hp: 34, ac: 11, dex: 10, con: 16, int: 2, cr: 1, xp: 200, speed: 40, attacks: [arm('garras', 'Garras', 5, 2, 6, 4, 'cortante', {times: 2})]},
+    'ochre-jelly': {hp: 45, ac: 8, dex: 6, con: 14, int: 2, cr: 2, xp: 450, speed: 10, resist: ['ácido'], attacks: [arm('seudopodo', 'Seudópodo', 4, 2, 6, 2, 'contundente', {also: [1, 6, 'ácido']})]},
+    'black-pudding': {hp: 85, ac: 7, dex: 5, con: 16, int: 1, cr: 4, xp: 1100, speed: 20, attacks: [arm('seudopodo', 'Seudópodo', 5, 1, 6, 3, 'contundente', {also: [4, 8, 'ácido']})]},
     'bandit-captain': {hp: 65, ac: 15, dex: 16, con: 14, int: 14, cr: 2, xp: 450, attacks: [arm('cimitarra', 'Cimitarra', 5, 1, 6, 3, 'cortante', {times: 2}), arm('daga', 'Daga', 5, 1, 4, 3, 'perforante', {ranged: true, reach: 20, far: 60})]},
     bandit: {hp: 11, ac: 12, dex: 12, con: 12, int: 10, cr: .125, xp: 25, attacks: [arm('cimitarra', 'Cimitarra', 3, 1, 6, 1, 'cortante'), arm('ballesta', 'Ballesta ligera', 3, 1, 8, 1, 'perforante', {ranged: true, reach: 80, far: 320})]},
     veteran: {hp: 58, ac: 17, dex: 13, con: 14, int: 10, cr: 3, xp: 700, attacks: [arm('espada', 'Espada larga', 5, 1, 8, 3, 'cortante', {times: 2}), arm('ballesta', 'Ballesta pesada', 3, 1, 10, 1, 'perforante', {ranged: true, reach: 100, far: 400})]}
@@ -139,7 +147,7 @@
     me.attack = (a, b, k, ctx = {}) => {
       if (ctx.react) a.reaction = 0; else if (a.swings > 0) a.swings--; else { if (!pay(a)) return null; a.swings = (k.times || 1) - 1; } if (a.reckless && !k.ranged) a.open = true;
       const e = edge(a, b, k, ctx), x = roll(20), y = e.k ? roll(20) : x, d = e.k > 0 ? max(x, y) : e.k < 0 ? min(x, y) : x, total = d + k.bonus, ac = b.ac + (ctx.cover || 0), crit = d === 20 || b.out === 'muriendo' && !k.ranged && d !== 1 && total >= ac, hit = d !== 1 && (crit || total >= ac), r = {a, b, k, d, total, ac, crit, hit, edge: e, damage: 0}; if (!hit) return r;
-      let n = harm(k.count, k.die, k.mod + (a.rage && k.str && !k.ranged ? 2 : 0), crit); if (a.sneak && k.fine && !a.stabbed && e.k >= 0 && (e.k > 0 || ctx.flank)) { a.stabbed = true; r.sneak = harm(a.sneak, 6, 0, crit); n += r.sneak; } r.damage = me.hurt(b, n, k.type, crit); if (k.also && !b.out) r.damage += me.hurt(b, harm(k.also[0], k.also[1], 0, crit), k.also[2]);
+      let n = harm(a.swarm && a.hp <= a.max / 2 ? ceil(k.count / 2) : k.count, k.die, k.mod + (a.rage && k.str && !k.ranged ? 2 : 0), crit); if (a.sneak && k.fine && !a.stabbed && e.k >= 0 && (e.k > 0 || ctx.flank)) { a.stabbed = true; r.sneak = harm(a.sneak, 6, 0, crit); n += r.sneak; } r.damage = me.hurt(b, n, k.type, crit); if (k.also && !b.out) r.damage += me.hurt(b, harm(k.also[0], k.also[1], 0, crit), k.also[2]);
       if (k.save && !b.out) { const v = k.save; r.save = me.save(b, v.stat, v.dc); const m = harm(v.count, v.die, 0, false); r.damage += me.hurt(b, r.save.ok ? v.half ? floor(m / 2) : 0 : m, v.type); } return r;
     };
     me.hurt = (b, n, type, crit = false) => {
@@ -170,7 +178,7 @@
     me.join = u => { if (by(u.id)) return null; const v = seat(u); v.init = roll(20) + mod(v.dex); all.push(v); let at = me.order.findIndex(o => o.init < v.init); if (at < 0) at = me.order.length; me.order.splice(at, 0, v); if (at <= me.i) me.i++; return v; };
     me.over = () => { const side = s => all.some(u => u.side === s && up(u)); if (!side('enemigo')) return 'gana'; if (!side('jugador')) return 'pierde'; return null; };
     /* Lo que decide una criatura, con el mismo planeador de Blakpine. spots: [{unit, metres, seen, reach}] de sus enemigos. */
-    me.think = (u, spots, {stuck = false} = {}) => { const shot = {self: {id: u.id, hp: u.hp, maxHp: u.max, int: u.int, speedLeftFt: stuck ? 0 : u.move, actionAvailable: u.action > 0 || u.swings > 0, attackBonus: u.attacks[0]?.bonus, strikes: u.attacks.map(k => ({id: k.id, reach: k.reach, ranged: !!k.ranged, average: (k.count * (k.die + 1) / 2 + k.mod) * (k.times || 1)}))}, targets: spots.filter(s => up(s.unit)).map(s => ({id: s.unit.id, hp: s.unit.hp, maxHp: s.unit.max, ac: s.unit.ac, distanceFt: gap(s.metres), visible: s.seen, reachable: s.reach !== false})), allies: pals(u).length}, r = Goap.decide(shot); r.flee = Goap.wantsToFlee(shot);
+    me.think = (u, spots, {stuck = false} = {}) => { const shot = {self: {id: u.id, hp: u.brave ? u.max : u.hp, maxHp: u.max, int: u.int, speedLeftFt: stuck ? 0 : u.move, actionAvailable: u.action > 0 || u.swings > 0, attackBonus: u.attacks[0]?.bonus, strikes: u.attacks.map(k => ({id: k.id, reach: k.reach, ranged: !!k.ranged, average: (k.count * (k.die + 1) / 2 + k.mod) * (k.times || 1)}))}, targets: spots.filter(s => up(s.unit)).map(s => ({id: s.unit.id, hp: s.unit.hp, maxHp: s.unit.max, ac: s.unit.ac, distanceFt: gap(s.metres), visible: s.seen, reachable: s.reach !== false})), allies: pals(u).length}, r = Goap.decide(shot); r.flee = Goap.wantsToFlee(shot);
       // Sin heridas no se retira: si ya no alcanza a nadie, se cubre y espera.
       if (!r.flee && r.steps[0]?.do === 'retreat') r.steps = u.action > 0 ? [{do: 'dodge'}] : [{do: 'hold'}]; return r; };
     return me;

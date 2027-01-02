@@ -20,9 +20,9 @@
     'black-bear': ['Oso negro', 100], 'brown-bear': ['Oso pardo', 200], wolf: ['Lobo', 50], darkmantle: ['Manto oscuro', 100, 3], 'rust-monster': ['Monstruo de óxido', 100], grick: ['Grick', 450], mimic: ['Mímico', 450], roper: ['Roper', 1800, 3.3], 'violet-fungus': ['Hongo violeta', 50], 'gray-ooze': ['Cieno gris', 100], 'ochre-jelly': ['Gelatina ocre', 450], 'black-pudding': ['Pudín negro', 1100], 'gelatinous-cube': ['Cubo gelatinoso', 450, 3.3],
     'gibbering-mouther': ['Farfullador', 450], otyugh: ['Otyugh', 1800, 2.9], chuul: ['Chuul', 1100], cloaker: ['Capa acechante', 3900, 3.3], xorn: ['Xorn', 1800]
   });
-  const BODIES = new Set('skeleton zombie ghoul ghast shadow specter wight goblin hobgoblin bugbear kobold orc drow duergar grimlock lizardfolk cultist cult-fanatic bandit bandit-captain ogre troll minotaur gargoyle giant-spider gelatinous-cube mimic otyugh chuul cloaker xorn rust-monster roper gibbering-mouther darkmantle grick'.split(' '));
+  const BODIES = new Set('skeleton zombie ghoul ghast shadow specter wight goblin hobgoblin bugbear kobold orc drow duergar grimlock lizardfolk cultist cult-fanatic bandit bandit-captain ogre troll minotaur gargoyle giant-spider gelatinous-cube mimic otyugh chuul cloaker xorn rust-monster roper gibbering-mouther darkmantle grick giant-rat giant-crab swarm-of-rats swarm-of-bats black-bear brown-bear ochre-jelly black-pudding'.split(' '));
   // Las que traen cuerpo de bestia (fh-mundo-bestias-*). Sumar una: aquí, en BODIES y su hoja en fh-mundo-duelo.
-  const BEASTS = new Set(['giant-spider', 'gelatinous-cube', 'mimic', 'otyugh', 'chuul', 'cloaker', 'xorn', 'rust-monster', 'roper', 'gibbering-mouther', 'darkmantle', 'grick']);
+  const BEASTS = new Set(['giant-spider', 'gelatinous-cube', 'mimic', 'otyugh', 'chuul', 'cloaker', 'xorn', 'rust-monster', 'roper', 'gibbering-mouther', 'darkmantle', 'grick', 'giant-rat', 'giant-crab', 'swarm-of-rats', 'swarm-of-bats', 'black-bear', 'brown-bear', 'ochre-jelly', 'black-pudding']);
   // Las que se hacen pasar por otra cosa: a cuántos metros saltan y qué Percepción pasiva las descubre.
   const LURKERS = Object.freeze({mimic: [1.7, 15], roper: [6, 15], cloaker: [3, 15], darkmantle: [2.4, 13]});
   /* Botín por dueño. coins: cobres por punto de experiencia que traen encima. purse: lo que guardan. useful y fine: qué cosas
