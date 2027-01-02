@@ -65,7 +65,8 @@
     const ruedas = [TRAS, DEL].flatMap(e => [-1, 1].map(m => ({pivot: [m * .93, e.r, e.z], radio: e.r, piezas: rueda(e.r)})));
     // Asientos: at es la cadera en (x, z); y el piso bajo los pies; h la altura del asiento.
     const puesto = (x, z, yaw) => ({x, z, y: PISO, h: .5, yaw});
-    const puestos = {conductor: puesto(0, 1.36, 0), pasajeros: pasajeros ? [-1, 1].flatMap(m => [-.85, -.15, .55].map(z => puesto(m * .52, z, -m * PI / 2))) : [puesto(-.38, 1.36, 0)]};
+    // En el pescante caben dos: quien maneja y quien va junto, que puede recibir las riendas.
+    const puestos = {conductor: puesto(.3, 1.36, 0), pasajeros: [puesto(-.3, 1.36, 0), ...(pasajeros ? [-1, 1].flatMap(m => [-.85, -.15, .55].map(z => puesto(m * .52, z, -m * PI / 2))) : [])]};
     return {cuerpo: p, ruedas, puestos, caballo: {z: 3.35}};
   }
 

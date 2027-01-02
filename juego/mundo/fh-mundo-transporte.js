@@ -562,15 +562,15 @@
  function buildRig(view,C){const rig=mount(view,C.wagonRig({horseTint:'#bd8150',detail:view.state?.shadows===false?'medium':true}),C);rig.offset=3.12;if(horseURL&&THREE.GLTFLoader)loadHorse(rig,!!view.flat);return rig;}
  function buildHorse(view,C,o={}){
    const rig=mount(view,C.horseRig(o),C);rig.node.scale.setScalar(HORSE_RIG_SCALE*(o.talla||1));rig.floorAt=o.floorAt;rig.pelaje=o.pelaje;
-   if(o.saddle){
-     for(const [id,list] of [['lumbar',C.saddle()],['cabeza',C.bridle()]]){
+   if(o.saddle||o.riendas){ // el de tiro lleva brida y riendas, sin silla
+     for(const [id,list] of [...(o.saddle?[['lumbar',C.saddle()]]:[]),['cabeza',C.bridle()]]){
        const b=rig.armature.bones.find(b=>b.id===id),p=b.p,node=view.model(C.put(list,{x:-p[0],y:-p[1],z:-p[2]}),{priority:true});b.bone.add(node);(rig.spare||=[]).push(node);
      }
      rig.reins=[-1,1].map(side=>({side,nodes:Array.from({length:3},()=>{
        const n=view.model([C.stick([0,0,0],[0,0,1],.022,'cuero',{tint:'#513724',ink:false})],{priority:true});
        rig.node.add(n);return n;
      })}));
-     rig.stirrups=[-1,1].map(side=>{
+     if(o.saddle)rig.stirrups=[-1,1].map(side=>{
        const rail=(a,b)=>C.stick(a,b,.026,'metal',{tint:'#89867a',ink:false});
        const loop=view.model([rail([-.081,0,0],[.081,0,0]),rail([-.081,0,0],[-.062,.12,0]),rail([.081,0,0],[.062,.12,0]),rail([-.062,.12,0],[.062,.12,0])],{priority:true}),
          strap=view.model([C.stick([0,0,0],[0,0,1],.032,'cuero',{h:.02,tint:'#523724',ink:false})],{priority:true});
@@ -621,7 +621,7 @@
      for(const h of list){
        const d=hypot(h.x-me[0],h.z-me[2]);let rig=active.get(h.id);
        if(d>far&&rig){active.delete(h.id);removeRig(view,rig);continue;}
-       if(d<range&&!rig){rig=buildHorse(view,C,{tint:h.tint,talla:h.talla,pelaje:h.pelaje,detail:view.state?.shadows!==false,saddle:h.rideable!==false,floorAt:floorAt?(x,z)=>floorAt(x,z,h):null});rig.clock=h.id.length*.79;rig.seed=h.id;active.set(h.id,rig);}
+       if(d<range&&!rig){rig=buildHorse(view,C,{tint:h.tint,talla:h.talla,pelaje:h.pelaje,detail:view.state?.shadows!==false,saddle:h.rideable!==false,riendas:!!h.riendas,floorAt:floorAt?(x,z)=>floorAt(x,z,h):null});rig.clock=h.id.length*.79;rig.seed=h.id;active.set(h.id,rig);}
        if(rig){rig.graze=grazes(h,soft);rig.tiro=!!h.tiro;rig.seen=sees(h,me);poseRig(rig,h,h.y,dt);rig.node.visible=true;}
      }
    }

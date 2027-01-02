@@ -8,7 +8,8 @@ Prueba en vivo: `juego/mundo/index.html`. Todo se mide en metros. Lo que se ve, 
 | `fh-mundo-bioma.js` | Relieve, agua, plantas y caminos de cada bioma desde los datos de Eirden; `zona(i, j)` da un cuadro de 96 m y `dato(q, r)` lo que sabrán las criaturas. Aún sin conectar al juego |
 | `fh-mundo-abierto.js` | El mundo a pie (`?mapa=mundo`): una ventana de 4 km que se llena alrededor de quien juega y se rearma al alejarse 1.5 km de su centro. Guarda la posición en metros del mundo (`lumen.mundo.pos`). El poblado que quede a menos de 1 km entra completo, donde marca su nodo; sin drenaje todavía |
 | `fh-mundo-caballos.js` | Los caballos que se venden: razas de D&D, pelajes, tamaño y precio según sus estadísticas. Las carretas del camino (`carromato`, `coche_noble`, `carro_militar`) están en `fh-mundo-cosas.js`. En el mundo a pie, el establo del poblado los vende y cada uno espera donde lo dejas |
-| `fh-mundo-carretas.js` | Los carros del camino con ruedas que giran y puestos para manejar y viajar. Por ahora solo el de carga, sin conectar al juego |
+| `fh-mundo-carretas.js` | Los carros del camino con ruedas que giran y puestos para manejar y viajar. Por ahora solo el de carga |
+| `fh-mundo-carreta.js` | La carreta en el juego: subir, manejar, llevar gente y pasar las riendas. Se compra en el establo |
 | `fh-mundo-campamento.js` | Una fogata por grupo y una casa de campaña por jugador (menú de Descanso, al aire libre). Montar no descansa: hay que dormirse |
 | `fh-mundo-forma.js` | Piezas sólidas (caja, poste, viga, roca, prisma), espacio, rayos, suelo, techo y empujes |
 | `fh-mundo-paso.js` | Caminar, saltar, pasar, trepar, colgarse, escalar, escaleras de mano, ventanas, puertas, agacharse, equilibrio y sigilo |
