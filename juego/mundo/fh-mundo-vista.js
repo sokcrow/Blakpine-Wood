@@ -179,6 +179,17 @@
       const n = ink.length / 6, p = new Float32Array(n * 12), q = new Float32Array(n * 12), m = new Float32Array(n * 4), ix = new Uint32Array(n * 6), O = [0, 1, 2, 2, 1, 3]; for (let i = 0; i < n; i++) { for (let k = 0; k < 4; k++) { const a = i * 6 + (k > 1 ? 3 : 0), b = i * 6 + (k > 1 ? 0 : 3); for (let e = 0; e < 3; e++) { p[i * 12 + k * 3 + e] = ink[a + e]; q[i * 12 + k * 3 + e] = ink[b + e]; } m[i * 4 + k] = k === 0 || k === 3 ? 1 : -1; } for (let k = 0; k < 6; k++) ix[i * 6 + k] = i * 4 + O[k]; }
       return {by, ink: {p, q, m, ix}};
   }
+  /* Vista sencilla: lo que se quita de enfrente para que nada tape la pantalla. Junto al personaje basta un hueco de un metro; hacia la cámara se abre como embudo,
+     porque un muro pegado a la lente la cubre entera. cubierto: está dentro de una casa o algo lo tapa; si no, solo se quita lo que roza la lente. */
+  function estorbo(cam, me, cubierto) {
+    const to = me.map((v, i) => v - cam[i]), L = hypot(...to) || 1, d = to.map(v => v / L);
+    return (x, y, z) => {
+      const a = x - cam[0], b = y - cam[1], c = z - cam[2], t = a * d[0] + b * d[1] + c * d[2];
+      if (t < .9) return true; if (!cubierto || t > L - .75) return false;
+      const r = max(1.05, (L * .62 - t) * 1.6); return (a - d[0] * t) ** 2 + (b - d[1] * t) ** 2 + (c - d[2] * t) ** 2 < r * r;
+    };
+  }
+
   function create({THREE, canvas, place, win = root, doc = root.document, quality, renderer: given, forceSoft = false, fogCone = false, fogConeStable = false, metricFogBounds = null, metricPhysics = null, nativeOwnerWindow = null} = {}) {
     const stableCone = fogCone === true && fogConeStable === true;
 
@@ -693,7 +704,7 @@ vec2 p=d.xz/(y+.18)*1.5+t*.01;float k=n(p)*.6+n(p*2.3)*.3+n(p*5.)*.1;float edge=
       { const e = camera.position, x = cos(cam.yaw) * .24, z = -sin(cam.yaw) * .24; let hid = 0; for (const [k, o] of [[.92, 0], [.6, 1], [.6, -1], [.25, 0]]) { const v = [p[0] + x * o - e.x, p[1] + height * k - e.y, p[2] + z * o - e.z], l = hypot(...v); if (place.space.ray([e.x, e.y, e.z], v.map(c => c / l), l - .5, {want: s => !s.ghost})) hid++; } state.gap = state.shaft ? 0 : hid > 1 ? 1 : hid ? state.gap || 0 : 0; const g = U.fhGap; g.value += (state.gap - g.value) * min(1, dt * 8); }
       // Casa de muñecas: un corte inclinado hacia la cámara quita techo y muro de enfrente.
       const h = state.inside?.mirador && p[1] > state.inside.y + state.inside.high - .3 ? null : state.inside; if (h) { const up = 1, tilt = .62, v = [sin(cam.yaw) * tilt, up, cos(cam.yaw) * tilt], l = hypot(...v), n = v.map(a => a / l), c = [p[0] - sin(cam.yaw) * .1, p[1] + height * 1.12, p[2] - cos(cam.yaw) * .1]; U.fhCut.value.set(n[0], n[1], n[2], n[0] * c[0] + n[1] * c[1] + n[2] * c[2]); U.fhBox.value.set(h.center[0], h.center[1], h.y + (floor(max(0, p[1] + tall_ - h.y) / h.high) + 1) * h.high - .16, h.yaw); U.fhSize.value.set(h.half[0] + .8, h.half[1] + .8 + (h.vuelo || 0)); } else U.fhSize.value.set(0, 0);
-      if (flat) { const C = U.fhCut.value, B = U.fhBox.value, S = U.fhSize.value, cs = cos(B.w), sn = sin(B.w), k = camera.position, m = U.fhMe.value, to = [m.x - k.x, m.y - k.y, m.z - k.z], L = hypot(...to), d = to.map(v => v / L); renderer.skip = (x, y, z, o) => { if (o.fhNever) return false; if (S.x > 0) { const a = x - B.x, b = z - B.y; if (abs(a * cs - b * sn) < S.x && abs(a * sn + b * cs) < S.y && (y > B.z || C.x * x + C.y * y + C.z * z > C.w)) return true; } if (o.userData.unit?.startsWith?.('suelo') || y < m.y - .35) return false; const v = [x - k.x, y - k.y, z - k.z], t = v[0] * d[0] + v[1] * d[1] + v[2] * d[2]; return state.gap && t > 0 && t < L - .75 && (v[0] - d[0] * t) ** 2 + (v[1] - d[1] * t) ** 2 + (v[2] - d[2] * t) ** 2 < 1.1; }; }
+      if (flat) { const C = U.fhCut.value, B = U.fhBox.value, S = U.fhSize.value, cs = cos(B.w), sn = sin(B.w), k = camera.position, m = U.fhMe.value, tapa = estorbo([k.x, k.y, k.z], [m.x, m.y, m.z], !!state.gap || !!state.inside); renderer.skip = (x, y, z, o) => { if (o.fhNever) return false; if (S.x > 0) { const a = x - B.x, b = z - B.y; if (abs(a * cs - b * sn) < S.x && abs(a * sn + b * cs) < S.y && (y > B.z || C.x * x + C.y * y + C.z * z > C.w)) return true; } if (o.userData.unit?.startsWith?.('suelo') || y < m.y - .35) return false; return tapa(x, y, z); }; }
       if (state.shadows) { sun.target.position.set(p[0], p[1], p[2]); sun.position.set(p[0] + lead.x * 22, p[1] + lead.y * 22, p[2] + lead.z * 22); } else if (lead.lengthSq()) sun.position.copy(lead).multiplyScalar(20);
       if (!flat) water.step(dt, p, (x, z) => eyes.sees(x, z, 1)); state.shake = fx ? fx.step(dt, camera) : 0;
       if (reveals.size) stepReveals(now);
@@ -735,5 +746,5 @@ vec2 p=d.xz/(y+.18)*1.5+t*.01;float k=n(p)*.6+n(p*2.3)*.3+n(p*5.)*.1;float edge=
     function quita(rec) { const fuera = new Set(rec.unidades || []); for (const u of fuera) if (u.node) free(u); for (let i = units.length - 1; i >= 0; i--) if (fuera.has(units[i])) units.splice(i, 1); if (rec.casa) { pintaCasa(rec.casa, -1); facades.delete(rec.casa); for (let i = exteriorDoors.length - 1; i >= 0; i--) if (fuera.has(exteriorDoors[i])) exteriorDoors.splice(i, 1); } parcha(rec); state.total = units.length; }
     return {suma, quita, above, model, unmodel, exhibit, icon, showcase, mirror, util, knows, get memo() { return memo; }, get sight() { return sight0; }, ripple, water, effects(f) { fx = f; return f; }, scene, camera, renderer, cam, eyes, state, frame, size, person, blob, screen, units, metricTerrainUnits, syncMetricWindow, beginNativeOwnerRender, prepareNativeOwnerRenderSlice, syncNativeOwnerWindow, cancelNativeOwnerRender, nativeOwnerRenderStage, load, flat, get roof() { return roof; }, storm, dispose() { cancelNativeOwnerRender(); storm.dispose(); water.dispose(); for (const u of units) free(u); memoMap.dispose(); renderer.dispose?.(); }};
   }
-  return {create, amasa, dialogueCamera, sight, PAINT, METRES, RAYS, FAR};
+  return {create, estorbo, amasa, dialogueCamera, sight, PAINT, METRES, RAYS, FAR};
 });

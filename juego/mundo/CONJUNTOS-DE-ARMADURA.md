@@ -293,7 +293,7 @@ De inicio: **Cota de malla**, 75 po, sin bono. Da desventaja en Sigilo.
 | Conjunto | Hecho de | Para quién nació | Bono con las cinco piezas | Lo hace | Precio |
 |---|---|---|---|---|---|
 | **Cota de malla de Marcha** | Acero remachado, con cinturón que pasa el peso a la cadera | Infantería de camino | *Exploración.* Ventaja en las salvaciones por marcha forzada. | herrero | 125 po |
-| **Cota de malla de Ventisca** | Acero sobre fieltro grueso | Guarniciones del norte | *Clima.* Suma 3 copos. A cambio: quita 1 sol. | herrero | 125 po |
+| **Cota de malla de Ventisca** | Acero sobre fieltro grueso | Guarniciones del norte | *Clima.* Suma 3 copos. A cambio: quita 1 sol. Es el único con capucha de malla; las demás mallas llevan casco abierto **[Sok]**. | herrero | 125 po |
 | **Cota de malla de Puerta** | Acero de anillo plano, doble en los brazos | Guardias de entrada | *Daño.* Resguardo contra cortante. | armero | 225 po |
 
 ### Bandas
