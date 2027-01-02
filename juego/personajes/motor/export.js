@@ -1,4 +1,5 @@
 // export.js — GLB (triangles, skin, clips, embedded atlas) and OBJ (original quads)
+import {fichaDe,CREDITO} from './fichas.js';
 import {mapUV,paintAtlas,inkOf} from './character.js';
 import {BONES as ALL,clipsOf,bake,parentOf} from './rig.js';
 import {effects,effect} from './effects.js';
@@ -35,7 +36,7 @@ export function toGLB(ch,png,{scale=ch.scale||1.7,ink=true,fx=true}={}){ch.slim?
  /* wings of light come last: the only paint whose transparency counts */const LUZ=1+(ink?hairInk?2:1:0)+(fxn.length?1:0)+(ch.face?1:0);let lit=0;for(const m of meshes)for(const p of m.primitives)if(p.material==-1){p.material=LUZ;lit=1}
  const penH=ch.parts.find(p=>p.headInk)?.headInk;for(const m of meshes)for(const p of m.primitives)if(p.material==-2)p.material=LUZ+lit;
  const root=nodes.length;nodes.push({name:ch.spec.name||'Personaje',children:[0,...fxn]});
- const js={asset:{version:'2.0',generator:'motor-personajes'},scene:0,scenes:[{nodes:[root,...mn]}],nodes,meshes,...(animations.length&&{animations}),skins:[{joints:BONES.map((_,i)=>i),inverseBindMatrices:ib,skeleton:0}],
+ const js={asset:{version:'2.0',generator:'motor-personajes',...(fichaDe(ch.spec)&&{copyright:CREDITO})},scene:0,scenes:[{nodes:[root,...mn],...(fichaDe(ch.spec)&&{extras:{enemigo:ch.spec.enemy.type,ficha:fichaDe(ch.spec)}})}],nodes,meshes,...(animations.length&&{animations}),skins:[{joints:BONES.map((_,i)=>i),inverseBindMatrices:ib,skeleton:0}],
   extensionsUsed:['KHR_materials_unlit'],materials:[{name:'Atlas',doubleSided:true,pbrMetallicRoughness:{baseColorTexture:{index:0},metallicFactor:0,roughnessFactor:1},extensions:{KHR_materials_unlit:{}}},...(ink?[{name:'Contorno',pbrMetallicRoughness:{baseColorFactor:[...[1,3,5].map(i=>lin(parseInt(pen.color.slice(i,i+2),16)/255)),1],metallicFactor:0,roughnessFactor:1},extensions:{KHR_materials_unlit:{}}},...(hairInk?[{name:'Contorno del cabello',pbrMetallicRoughness:{baseColorFactor:[...[1,3,5].map(i=>lin(parseInt(hairInk.slice(i,i+2),16)/255)),1],metallicFactor:0,roughnessFactor:1},extensions:{KHR_materials_unlit:{}}}]:[])]:[]),...(fxn.length?[FXMAT]:[]),...(ch.face?[FACEMAT]:[]),...(lit?[{name:'Alas de luz',doubleSided:true,alphaMode:'BLEND',pbrMetallicRoughness:{baseColorTexture:{index:0},metallicFactor:0,roughnessFactor:1},extensions:{KHR_materials_unlit:{}}}]:[]),...(ink&&penH?[{name:'Contorno de la cabeza',pbrMetallicRoughness:{baseColorFactor:[...[1,3,5].map(i=>lin(parseInt(penH.slice(i,i+2),16)/255)),1],metallicFactor:0,roughnessFactor:1},extensions:{KHR_materials_unlit:{}}}]:[])],textures:[{source:0,sampler:0}],samplers:[{magFilter:9729,minFilter:9987,wrapS:33071,wrapT:33071}],images:[{bufferView:pic,mimeType:'image/png'}],accessors:ac,bufferViews:bv,buffers:[{byteLength:off}]};
  return pack(js,bin,off)}
 // the living face: one mesh on the head bone; every control is a morph target, plus a blink as its own clip

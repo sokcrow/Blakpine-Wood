@@ -1,5 +1,6 @@
 // armor.js — armour by pieces: helmet, chest, shoulders, arms, legs and hips can each come from a different period.
 // `color` is the plate, `color2` the leather or cloth that ties it, `color3` the trim or the light.
+import {ALTOS} from './peinado.js';
 import {Shape,lerpP} from './kit.js';
 import {clamp,lerp,smooth,norm,rng} from './mesh.js';
 import {tools} from './uniform.js';
@@ -20,6 +21,7 @@ export const worn=a=>Object.keys(ARMOR).some(k=>a[k]!='ninguno');
 // open one only the fringe does. A brimmed iron hat, cloth hats and the beret let it fall, and the hood keeps its own way
 const SHUT=/^(yelmo|visera|integral|astronauta)$/,SNUG=/^(barbuta|nasal|kabuto|tactico|craneo|cofia_malla)$/;
 export function capped(h,helmet){if(helmet=='ninguno')return h;const o={...h,ahoge:0,volume:.95};
+ /* one head of hair: under a brim what was high is worn low; inside a snug helmet it is gathered like any other */if(o.estado){if(SHUT.test(helmet)||SNUG.test(helmet))delete o.estado;else{if(o.estado=='dormir')o.estado='suelto';else if(o.tied=='rastas')o.bajo=1;else if(ALTOS.test(o.tied)||/^medi[ao]_|pegada/.test(o.tied))o.tied={corona:'dos_trenzas',chongo_trenza:'trenza',pegada:'trenza',coletas_altas:'coletas_bajas',dos_chongos:'coletas_bajas',pompones:'coletas_bajas',media_cola:'nada',medio_chongo:'nada'}[o.tied]||'cola_baja';return o}}
  if(SHUT.test(helmet))return{...o,back:'calvo',fringe:'ninguno',sides:'ninguna',tied:'nada'};
  if(SNUG.test(helmet)){if(!/^(calvo|rapado|degradado|corto)$/.test(o.back)){if(/hongo|pixie/.test(o.back))o.back='corto';else{o.back='recogido';o.gathered=true}}if(o.fringe=='atras')o.fringe='ralo';return{...o,tied:'nada',sides:'ninguna'}}
  if(o.fringe=='atras')o.fringe='ralo';if(!/^capucha/.test(helmet)){/* a tail tied high comes out lower, under the brim */const T={cola_alta:'cola_baja',trenza_alta:'trenza'}[o.tied];if(T)o.tied=T;else if(/alta|chongo|media_cola/.test(o.tied))o.tied='nada';if(/hongo|pixie/.test(o.back))o.back='corto';return o}
@@ -61,7 +63,7 @@ export function mantle(X,ch,o={}){const{B,L,kx}=X,Y=L.Y,g=new Shape(o.name||'Esc
  const out=p=>{if(p[1]<Y[0]+6)return p;const l=Math.hypot(p[0],p[2]),q=L.at(L.sect(p[1],(X.topE||2)+14+e),Math.atan2(p[0],p[2])),m=Math.hypot(q[0],q[2]);return l<m?[p[0]*m/l,p[1],p[2]*m/l]:p};
  if(o.w)for(const j of[1,2])Q[j]=Q[j].map((p,i)=>lerpP(Q[0][i],p,o.w));Q.splice(2,0,Q[1].map((p,i)=>lerpP(p,Q[2][i],.45)));const N=r=>{r=r.map(out);const q=[r[0],r[1],lerpP(r[1],r[2],.62).map((v,i)=>i==2?v*1.12:v),r[2],r[3],r[4]];return[...q,r[5],...q.slice(1).reverse().map(([x,y,z])=>[-x,y,z])]};
  g.loft(Q.map((r,j)=>g.ring(N(r).map((p,i)=>j==3&&o.zig?[p[0],p[1]+(i%2?-o.zig:o.zig),p[2]]:p),p=>{const q=smooth(330,400,p[1])*smooth(96,170,Math.abs(p[0]))*.5;return{Chest:1-q,['UpperArm'+(p[0]>0?'L':'R')]:q}})),ch);return g}
-export function helmet(X){const{s,B,L,Y,paint,flat,put}=X;let a=s.armor;if(a.helmet=='ninguno'&&hooded(s))a={...a,helmet:'capucha',color:s.outer.color};const t=a.helmet;if(t=='ninguno')return;const c=a.color,c2=a.color2,c3=a.color3,HP=B.hp,cloth=/capucha|sombrero|chambergo|tricornio|boina|^gorro/.test(t),g=new Shape('Casco',{layer:10,mat:cloth?'tela':'metal'}),d=new Shape('Adorno del casco',{layer:11,mat:cloth?'tela':'metal'}),ch='casco',A=p=>HP(p);flat('casco2',c2,.35);flat('casco3',c3,.35);flat('casco_i',tone(cloth?c:'#3a3639',cloth?.6:1),.2);
+export function helmet(X){const{s,B,L,Y,paint,flat,put}=X;let a={...s.armor,...s.armor.helmetColors};if(a.helmet=='ninguno'&&hooded(s))a={...a,helmet:'capucha',color:s.outer.color};const t=a.helmet;if(t=='ninguno')return;const c=a.color,c2=a.color2,c3=a.color3,HP=B.hp,cloth=/capucha|sombrero|chambergo|tricornio|boina|^gorro/.test(t),g=new Shape('Casco',{layer:10,mat:cloth?'tela':'metal'}),d=new Shape('Adorno del casco',{layer:11,mat:cloth?'tela':'metal'}),ch='casco',A=p=>HP(p);flat('casco2',c2,.35);flat('casco3',c3,.35);flat('casco_i',tone(cloth?c:'#3a3639',cloth?.6:1),.2);
  // shell of revolution whose lower edge follows edge(|angle|)
  const dome=(o)=>{const N=o.N||16,top=o.top??30,T=o.t||[0,.12,.3,.55,.8,1],pr=o.prof||(y=>tab(PROF,y)),R=T.map((q,j)=>g.ring(Array.from({length:N},(_,i)=>{const an=i/N*TAU,a=an>Math.PI?an-TAU:an,y=lerp(top,o.edge(Math.abs(a)),q),k=j?pr(y):pr(top+10)*.75,C=Math.cos(a);let p=[Math.sin(a)*(o.w||112)*k,y,C*(C>0?o.f||136:o.b||136)*k-3];if(o.mod)p=o.mod(p,a,y,q);return HP(p)}),'Head'));g.loft(R,ch,{skip:o.skip});g.cap(R[0],ch);X.cap={w:o.w||112,f:o.f||136,b:o.b||136,top,pr,edge:o.hold||o.edge,hide:o.edge};X.capGap=o.gap;return R};
  const step=(lim,a,b,s=.12)=>q=>lerp(a,b,smooth(lim-s,lim+s,q)),bl=(sh,P,o={},w='Head',cc='casco2')=>sh.blade(P.map(q=>({p:HP(q.p),w:q.w,t:q.t,...(q.s&&{s:q.s})})),w,cc,o);

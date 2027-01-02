@@ -1,5 +1,6 @@
 // uniform.js — tailored layers and gear: waistcoats, the long coat (worn or hung on the shoulders), straps, badges, gloves, weapons.
 // Every function receives the build context X made in character.js, so pieces sit on whatever is worn underneath.
+import {pawColor} from './pelaje.js';
 import {manoOf} from './mano.js';
 import {Shape,H,FLOOR,lerpP,real} from './kit.js';
 import {clamp,lerp,smooth,norm,cross,sub,rng} from './mesh.js';
@@ -117,7 +118,7 @@ export function gear(X,a){const{s,B,L,Y,paint,flat,strip,put,topE}=X,n=a.type;if
  if(n=='diadema'){const HP=B.hp,V=s.hair.volume||1,rx=(q)=>q;paint(n,x=>{fillAll(x,c);for(let i=-14;i<15;i++){line(x,[[i*12-8,20],[i*12+8,300]],seam(c),2.6)}},.9);const pts=[];for(let i=0;i<=10;i++){const t=-1.42+i*.284;pts.push({p:HP([Math.sin(t)*(B.earX+30)*V,166-Math.cos(t)*146*V,4]),w:10,t:7})}g.blade(pts,'Head',n,{side:[0,0,1]});flat('diadema_m',c2,.4);const q=HP([(B.earX+30)*V,142,10]);for(const[dx,dy,w]of[[-26,-16,13],[28,-14,13],[-15,40,9],[17,44,9]])g.blade([{p:[q[0]+4,q[1],q[2]+8],w:4,t:4},{p:[q[0]+4+dx*.6,q[1]+dy*.6,q[2]+14],w,t:5},{p:[q[0]+4+dx,q[1]+dy,q[2]+10],w:w*.6,t:3}],'Head','diadema_m',{side:[-dy,dx,0]});g.disc([q[0]+4,q[1],q[2]+14],7,7,9,'Head','diadema_m',{n:6});g.mat='tela'}
  if(g.F.length)put(g);return true}
 // what covers one hand, for its own sheet
-export function handLook(X,S){const talon=/^(aviano|kenku)$/.test(X.s.race.type),c=talon?X.s.race.legColor:X.s.skin,A=X.s.accessories,on=t=>A.find(a=>a.type==t),m=on('brazo_mecanico'),G=on('guantelete'),g=G&&gauntSides(G).includes(S)?{...G,color:tone(G.color,...(X.B.D.mano?[.92,[1,1,1.02]]:[.98,[.94,1.03,1.10]]))}:on('guantes'),w=on('vendas');
+export function handLook(X,S){const talon=/^(aviano|kenku)$/.test(X.s.race.type),c=talon?X.s.race.legColor:pawColor(X.s),A=X.s.accessories,on=t=>A.find(a=>a.type==t),m=on('brazo_mecanico'),G=on('guantelete'),g=G&&gauntSides(G).includes(S)?{...G,color:tone(G.color,...(X.B.D.mano?[.92,[1,1,1.02]]:[.98,[.94,1.03,1.10]]))}:on('guantes'),w=on('vendas');
  return{c,talon,p:D.shade(c,.95,D.warm(c,[1,.90,.88])),s:D.shade(c,.86,D.warm(c,[1,.93,.90])),k:D.shade(c,.92,D.warm(c,[1,.96,.94])),d:D.shade(c,.72,D.warm(c,[1,.9,.86])),nail:tone(c,1.10,[1.02,.96,.98]),fine:X.B.D.handStyle?.fine,robot:m&&(m.side=='derecho'?'R':'L')==S&&{color:tone(m.color,.62),line:m.color2},glove:g&&{color:g.color,line:seam(g.color)},wrap:w&&{color:w.color,line:seam(w.color)}}}
 // gloves, wraps: painted on the arm itself, so they never separate from the hand
 export function armPaint(X,x,k){armPaint2(X,x,k);const{s,B}=X,A=B.D.arm,HD=B.D.hand;for(const a of s.accessories){if(!/^(guantes|vendas|guantelete)$/.test(a.type))continue;const gl=a.type!='vendas',t0=gl?.62:.1,P=lerpP(A[4],A[5],t0),d=[P[2]-P[0],P[3]-P[1]],l=Math.hypot(...d)||1,u=[d[0]/l,d[1]/l],f=[-u[1],u[0]],sg=f[1]<0?-1:1,w=[f[0]*sg,f[1]*sg],at=(i,j)=>[P[0]+u[0]*i+w[0]*j,P[1]+u[1]*i+w[1]*j];

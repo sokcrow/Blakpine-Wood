@@ -16,7 +16,7 @@ export const STYLED={
   'Pastoreo de invierno':look({top:top('camisa','recta','camisa','#e6dcc4'),bottom:P('recto','#5b6b52'),outer:warm('zamarra'),armor:cap('gorro_orejeras',{color:'#8a3f36'}),shoes:boot('bota_vuelta'),accessories:[A('manoplas','#8a3f36','#efe4cf')]})}},
  'Invierno':{mod:'moderna',looks:{
   'Día de nieve':look({top:top('sueter','recta','alto','#f1ece4'),bottom:P('recto','#3a4250'),outer:warm('plumon'),armor:cap('gorro_lana'),shoes:boot('bota_cordones','#4a3a34','#f1ece4'),accessories:[A('manoplas','#c0453f','#f1e9d8')]}),
-  'Expedición':look({top:top('sueter','recta','alto','#d8823f'),bottom:P('cargo','#4a4640'),outer:warm('parka'),armor:cap('gorro_ruso'),shoes:boot('bota_cordones','#3a302a','#c9a05a'),accessories:[A('manoplas','#3a3436','#a98a66')]}),
+  'Expedición':look({top:top('sueter','recta','alto','#d8823f'),bottom:P('recto','#4a4640'),outer:warm('parka'),armor:cap('gorro_ruso'),shoes:boot('bota_cordones','#3a302a','#c9a05a'),accessories:[A('manoplas','#3a3436','#a98a66')]}),
   'Tarde de invierno':look({top:top('sueter','recta','alto','#7a3030'),bottom:P('ajustado','#3a3844'),outer:warm('abrigo_lana'),armor:cap('gorro_orejeras'),shoes:boot('bota_alta','#4a3020')})}},
  'Trovadores':{mod:'medieval',looks:{
   'Voz de la plaza':look({top:top('camisa','globo_lazo','camisa','#efe6d2','#c9a24a'),vest:P('bardo','#2f5f6a','#7d2430'),bottom:P('pescador','#5a4636','#c9a878'),armor:hat('chambergo','#7d2430','#e8dcc0','#e0b04a'),shoes:boot('mocasin'),accessories:[A('bolsa','#d8b25a','#7a4a2c')]}),

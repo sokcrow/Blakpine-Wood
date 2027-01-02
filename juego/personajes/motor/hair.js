@@ -1,8 +1,9 @@
 // hair.js — separate tapering strands. Loose hair fans out of one crown point; tied hair is combed from the hairline into its tie.
 // A strand is a closed 4-sided blade: two edges resting on the skull, a raised ridge, a buried back.
+import {peinar,NUEVOS,ALTOS} from './peinado.js';
 import {Shape,lerpP,real} from './kit.js';
 import {smooth,lerp,table,clamp,norm,sub,add,mul,cross,rng} from './mesh.js';
-export const HAIR={fringe:['centro','lado','recto','cubre','abierto','cortina','barrido','ralo','mini','puntas','rizos','atras','ninguno'],back:['corto','pixie','hongo','bob','bob_redondo','bob_ondulado','melena','lobo','largo','melenon','cascada','puntas','rizado','vellon','oleada','vellon_largo','degradado','recogido','rapado','calvo'],sides:['ninguna','cortas','mejilla','bucles','tras_oreja','largas','una'],tied:['nada','coletas_bajas','coletas_altas','cola_baja','cola_lado','cola_alta','media_cola','chongo','dos_chongos','chongo_trenza','trenza','trenza_lateral','trenzas_frente','pompones'],locks:['ninguno','frente','uno','fleco','rayos','franjas','zorrillo']};
+export const HAIR={fringe:['centro','lado','recto','cubre','abierto','cortina','barrido','ralo','mini','puntas','rizos','atras','ninguno'],back:['corto','pixie','hongo','bob','bob_redondo','bob_ondulado','melena','lobo','largo','melenon','cascada','puntas','rizado','vellon','oleada','vellon_largo','degradado','recogido','rapado','calvo'],sides:['ninguna','cortas','mejilla','bucles','tras_oreja','largas','una'],tied:['nada','coletas_bajas','coletas_altas','cola_baja','cola_lado','cola_alta','media_cola','chongo','dos_chongos','chongo_trenza','trenza','trenza_lateral','trenzas_frente','pompones',...NUEVOS],locks:['ninguno','frente','uno','fleco','rayos','franjas','zorrillo']};
 // ---- the scalp: point of the bare head at column c and height y; `lim` is the lowest height that still follows the face
 const colAt=(row,c)=>{c=((c%12)+12)%12;const i=Math.floor(c);return lerpP(row[i],row[(i+1)%12],c-i)};
 export const scalp=(HD,c,y,lim)=>{const a=Math.abs((((c+6)%12)+12)%12-6),yc=Math.min(y,lim??(a<2.4?206:204)),r0=colAt(HD[0],c);if(yc<=r0[1]){const t=clamp((yc-44)/(r0[1]-44));return[r0[0]*Math.sqrt(t),yc,r0[2]*Math.sqrt(t)]}
@@ -54,7 +55,7 @@ export function buildHair(B,h){if(h.back=='calvo')return null;const g=new Shape(
   for(let j=f0;j<g.F.length;j++){const F=g.F[j],{r,i}=F.tag||{};F.chart=o.streak?'mecha':'mechon';F.uv=i<2?[[a+i*.1+.004,D[r]],[a+i*.1+.004,D[r+1]],[a+i*.1+.096,D[r+1]],[a+i*.1+.096,D[r]]]:F.f.map((_,q)=>[q<2?.88:.94,D[r??0]])}
   let x=0,y=0,z=0,n=0,wm=0;for(const q of pts){x+=q.p[0]*q.w;y+=q.p[1]*q.w;z+=q.p[2]*q.w;n+=q.w;wm=Math.max(wm,q.w)}recs.push({f0,f1:g.F.length,x:x/n,y:y/n,z:z/n,w:wm,g:o.lock??++lock,zone:o.zone||zone,under:!!(o.under??(zone=='back'&&layer==1&&!fade)),half:o.half})});
  const TR=B.D.torso,zF=TR[1][2]+TR[1][4]+14,zB=Math.min(TR[0][3],TR[1][3],TR[2][3])-14;const both=f=>{f(1);f(-1)},shaved=h.back=='rapado',fade=h.back=='degradado',E=shaved?3:12;
- const lowTie=/cola_baja|cola_lado|^trenza(_|$)/.test(h.tied)&&/corto|recogido/.test(h.back),up=/chongo|_alta|pompones/.test(h.tied)||h.back=='recogido'||lowTie;
+ const lowTie=!h.estado&&/cola_baja|cola_lado|^trenza(_|$)/.test(h.tied)&&/corto|recogido/.test(h.back),up=h.estado?h.estado=='peinado'&&ALTOS.test(h.tied):/chongo|_alta|pompones/.test(h.tied)||h.back=='recogido'||lowTie;
  // ---- skull shell, the ground every strand lies on
  // its rim lies on the skin along the hairline and it swells to full height a finger above, so hair grows out of the head
  const long=/melena|largo|oleada|melenon|cascada|bob|lobo/.test(h.back)&&!up,yb=[98,100,120,166,long?256:240,long?276:258,long?282:262],E0=fade?4:E;
@@ -106,7 +107,7 @@ export function buildHair(B,h){if(h.back=='calvo')return null;const g=new Shape(
   const S0=(R()>.5?1:-1)*(9+wave*34),one=(a,l,k,ww,cu)=>{const ca=Math.cos(a)*k,sa=Math.sin(a)*k,q=(f,y,m,tw=0)=>add(b,[out[0]*(f+sa*sp*m*.7)+sd[0]*(ca*sp*m+tw)+dr[0]*y,y*l,out[2]*(f+sa*sp*m*.7)+sd[2]*(ca*sp*m+tw)+dr[1]*y]),F=o.reach??38,nn=k?norm([sd[0]*ca+out[0]*(sa+.15),-.05,sd[2]*ca+out[2]*(sa+.15)]):out,v=S0+jit(4+wave*16);
    strand(spline([{p:q(0,0,.25),n:nn,w:ww*.4},{p:add(q(F*.8,.06,.75),[0,-lift,0]),n:nn,w:ww*.85},{p:q(F*1.1,.34,1.25,v*.7),n:nn,w:ww*1.12},{p:q(F*.75,.6,1.35,-v*.6),n:nn,w:ww*1.12},{p:q(F*.85,.83,1.1,v*.1),n:nn,w:ww*.8},{p:q(F*1.0+cu*(.8+wave),1,1.05,v*.8+cu*(1+wave)*(Math.cos(a)<0?-1:1)),n:nn,w:.3}],o.rows||clamp(Math.round(l/36),6,10)),{free:1,ridge:.42,depth:.36,roll:ca>0?.25:-.25,wt:o.wt||hang,d0:30,under:k?sa<-.2:false,half:h.tied=='cola_lado'?(k?ca:null)??undefined:undefined})};
   one(0,L*.9,0,w*1.05,0);for(let i=0;i<N;i++){const a=(i+.5)/N*2*Math.PI;one(a,L*(.72+.32*R()),1,w*(.85+.25*R()),10+R()*16)}};
- const tie=(p,r,ax=[0,1,0])=>{const u=norm(Math.abs(ax[1])>.8?[1,0,0]:cross(ax,[0,1,0])),v=cross(ax,u);g.solid(()=>{const rw=[-1,1].map(k=>g.ring(Array.from({length:6},(_,i)=>{const a=i*Math.PI/3;return add(p,add(mul(ax,k*6),add(mul(u,Math.cos(a)*r),mul(v,Math.sin(a)*r))))}),W));g.loft(rw,'liga');g.cap(rw[0],'liga');g.cap(rw[1],'liga',true)})};
+ const tie=(p,r,ax=[0,1,0],wt=W)=>{const u=norm(Math.abs(ax[1])>.8?[1,0,0]:cross(ax,[0,1,0])),v=cross(ax,u);g.solid(()=>{const rw=[-1,1].map(k=>g.ring(Array.from({length:6},(_,i)=>{const a=i*Math.PI/3;return add(p,add(mul(ax,k*6),add(mul(u,Math.cos(a)*r),mul(v,Math.sin(a)*r))))}),wt));g.loft(rw,'liga');g.cap(rw[0],'liga');g.cap(rw[1],'liga',true)})};
  // ---- plait: two columns of chunky lobes that lean into the middle, then a tie and a brush of points
  const plait=(C,q,steps,o={})=>{const Q=spline(C.map(([p,n])=>({p,n:norm(n),w:1})),steps*2),K=(i,a,b,f)=>{const j=clamp(i,0,Q.length-1.001),m=Math.floor(j),p=lerpP(Q[m].p,Q[m+1].p,j-m),d=norm(sub(Q[m+1].p,Q[m].p)),n=norm(lerpP(Q[m].n,Q[m+1].n,j-m)),s=norm(cross(d,n));return{p:add(add(p,mul(s,a)),mul(cross(s,d),b)),n:norm(add(cross(s,d),mul(s,f)))}},wt=o.wt||hang;
   for(let i=0;i<steps*2-1;i++){const m=i%2?1:-1,z=q*(1-.4*i/(steps*2)),L=[[-.8,.40,-.05,.36],[0,.66,.2,.78],[.9,.46,.24,.74],[1.8,-.05,-.05,.22]].map(([a,x,y,w])=>({...K(i+a,m*z*x,z*y,m*.5),w:z*w}));strand(L,{free:1,ridge:.8,depth:.85,roll:m*.2,wt,half:h.tied=='trenzas_frente'?undefined:m,under:h.tied!='trenzas_frente'&&i%4==3})}
@@ -117,9 +118,11 @@ export function buildHair(B,h){if(h.back=='calvo')return null;const g=new Shape(
  const bun=(c,ax,r,n=8)=>{ax=norm(ax);const u=norm(cross(ax,Math.abs(ax[1])>.8?[0,0,1]:[0,1,0])),v=cross(ax,u),dir=f=>add(mul(u,Math.cos(f)),mul(v,Math.sin(f)));
   for(let i=0;i<n;i++)strand([.06,.24,.44,.64,.86].map((t,k)=>{const f=i/n*2*Math.PI+t*1.1,th=Math.PI*t,o=add(mul(ax,Math.cos(th)*.86),mul(dir(f),Math.sin(th)));return{p:add(c,mul(o,r)),n:norm(o),w:Math.sin(th)*r*Math.sin(Math.PI/n)*1.22+1}}),{ridge:.42,depth:.5,roll:.3,half:h.tied=='dos_chongos'?c[0]:Math.cos(i/n*2*Math.PI+.55)*u[0]+Math.sin(i/n*2*Math.PI+.55)*v[0]});
   const N=9,b=add(c,mul(ax,-r*.56));for(let i=0;i<N;i++){const p=[-.62,0,.62].map((k,j)=>{const f=(i+k)/N*2*Math.PI,d=dir(f);return{p:add(b,add(mul(d,r*.80),mul(ax,(k*(i%2?1:-1))*7))),n:norm(add(d,mul(ax,.4))),w:j==1?r*.24:r*.10}});strand(p,{free:1,ridge:.7,depth:.6})}};
+ // ---- the same locks in four states (peinado.js): this replaces the back and the ties
+ if(h.estado)peinar(g,h,{surf,earE,outN,strand,tie,backAt,rest:B.rest,front:B.front,soon,hang,E,zB,zF,lean:B.lean});
  // ---- back
  const bk=(a,o={})=>++layer&&a.forEach(([c,y,w,f,d],i)=>{if(h.fringe=='atras'&&c<4.2)return;if(c==6)return fan(6,6+jit(.15),y,w,{flick:f,ph:i,...o});fan(c*.94,c-(d||0),y,w,{flick:f,ph:i*1.3,...o});fan(12-c,12-c+(d||0),y,w,{flick:f,ph:i*1.3+.8,...o,split:-(o.split||0),hook:-(o.hook||0)})});
- if(!up){const k=(len-.5)*50;
+ if(!up&&!h.estado){const k=(len-.5)*50;
   // blunt or curled jaw-length cuts: every lock ends on one line around the head
   if(/^bob/.test(h.back)){const y=286+len*34,st=h.back.slice(4),o=st=='redondo'?{ep:[[0,0],[.5,5],[.76,17],[.92,6],[1,-10]],rest:6,split:.7,jit:5}:st=='ondulado'?{ep:[[0,0],[.4,2],[.58,15],[.74,3],[.88,18],[1,10]],rest:12,sway:.20,split:.8,jit:9,lift:12}:{cut:1,rest:12,jit:1.5};
    const C=[[2.62,-8,26],[3.3,-3,30],[4.05,0,31],[4.8,2,31],[5.45,3,30],[6,4,28]];bk(C.map(([c,d,w],i)=>[c,y+d,w,0]),{e:3,bulge:15,free:1,ripple:0,...o});bk([[2.95,-10,24],[3.68,-5,26],[4.42,-2,27],[5.14,0,27],[5.76,2,24]].map(([c,d,w])=>[c,y+d-(h.innerColor?30:st?16:0),w*(h.innerColor?1.42:1),0]),{e:h.innerColor?11:8,bulge:16,free:1,ripple:0,...o,...(st?{split:-.7}:{})})}
@@ -206,7 +209,7 @@ export function buildHair(B,h){if(h.back=='calvo')return null;const g=new Shape(
  zone='back';layer=9;
  if(h.flicks)both(m=>{const q=c=>m>0?c:-c;fan(q(2.7),q(3.0),212,24,{flick:50,fp:4,e:8,lift:18,bulge:13});fan(q(3.3),q(3.65),238,25,{flick:50,fp:4,e:7,lift:16,bulge:13});fan(q(4.1),q(4.3),210,24,{flick:44,fp:4,e:10,lift:18,bulge:13})});
  // ---- tied hair
- zone='tied';const T=h.tied;
+ zone='tied';const T=h.estado?'nada':h.tied;
  // crown strands falling into a tie on the back of the head
  const into=(y1,n=5)=>{const lo=y1>200,N=lo?9:n;for(let i=0;i<N;i++){const u=(i/(N-1)-.5)*2;fan(6+u*(lo?3.1:2.5),6+u*.18,y1,23,{pow:1.1,e:4+(i%2)*2,bulge:9,jit:0,cut:1,roll:u>0?.25:-.25})}
   if(n<5)return;both(m=>{const q=c=>m>0?c:12-c;if(lo){comb(q(2.35),88,q(5.3),150,28,{roll:-.25*m,e:3});comb(q(2.65),122,q(5.6),205,27,{roll:-.25*m,e:2})}comb(q(2.75),104,q(5.8),y1,21,{roll:-.25*m});comb(q(3.0),148,q(5.85),y1+3,21,{roll:-.25*m});comb(q(3.65),204,q(5.88),y1+6,20,{roll:-.25*m});comb(q(4.5),250,q(5.92),y1+8,18,{roll:-.25*m});if(y1<200)comb(q(5.5),262,q(5.97),y1+10,17,{roll:-.25*m})})};

@@ -75,7 +75,7 @@ export function warm(X){const{s,B,L,Y,paint,flat,strip,put,cover,parts}=X,o=s.ou
  if(pie&&!/^capucha/.test(s.armor.helmet)){const q=mantle(X,'piel_inv',{k:.55,e:14,zig:13,name:'Piel de los hombros'});put(q.hem(6))}}
 
 // ---- caps. Called from helmet(), which has set the base colours: casco is the cloth, casco2 the fur or trim, casco3 the detail
-export function warmHat(X,g,d){const{s,B,Y,paint,flat,strip,put}=X,a=s.armor,t=a.helmet,c=a.color,c2=a.color2,c3=a.color3,HP=B.hp,PR=y=>[[10,.42],[24,.62],[44,.80],[70,.92],[100,.99],[150,1.02],[215,1.0],[262,.95],[300,.90]].reduce((r,q,i,l)=>i&&y>l[i-1][0]?y>=q[0]?q[1]:lerp(l[i-1][1],q[1],(y-l[i-1][0])/(q[0]-l[i-1][0])):r,.42);
+export function warmHat(X,g,d){const{s,B,Y,paint,flat,strip,put}=X,a={...s.armor,...s.armor.helmetColors},t=a.helmet,c=a.color,c2=a.color2,c3=a.color3,HP=B.hp,PR=y=>[[10,.42],[24,.62],[44,.80],[70,.92],[100,.99],[150,1.02],[215,1.0],[262,.95],[300,.90]].reduce((r,q,i,l)=>i&&y>l[i-1][0]?y>=q[0]?q[1]:lerp(l[i-1][1],q[1],(y-l[i-1][0])/(q[0]-l[i-1][0])):r,.42);
  paint('casco_p',pelaje(c2,15),1.4);d.plain=1;g.plain=t!='capucha_piel';
  // a cap over the hair whose lower edge follows edge(|angle|)
  const cap=(o)=>{const N=18,R=o.t.map(q=>g.ring(Array.from({length:N},(_,i)=>{const an=i/N*TAU,u=an>Math.PI?an-TAU:an,E=o.edge(Math.abs(u)),y=o.mid?q<=o.q?lerp(o.top,o.mid,q/o.q):lerp(o.mid,Math.max(o.mid+4,E),(q-o.q)/(1-o.q)):lerp(o.top,E,q),k=(o.pr||PR)(y),C=Math.cos(u);return HP([Math.sin(u)*o.w*k,y,C*(C>0?o.f:o.b)*k-3])}),'Head'));g.loft(R,o.strip?null:'casco',o.strip?{strip:o.strip,v:o.t}:{});g.cap(R[0],'casco');X.cap={w:o.w,f:o.f,b:o.b,top:o.top+8,pr:PR,edge:o.edge};return R};

@@ -4,7 +4,7 @@ import {CARRY,GUARD,guard,attack,duration,portrait,mirror} from './combat.js';
 import {idle,ready} from './stances.js';
 import {walk,run,rest} from './gait.js';
 import {FINGERS,HANDBONES,SHAPES} from './hand.js';import {FORMAS,cerrar} from './mano.js';
-import {TAILS,poseTail} from './tail.js';
+import {TAILS,poseTail,moodOf} from './tail.js';import {poseEars} from './fiera.js';
 import {WINGBONES,WINGUP,poseWings} from './wing.js';
 import {FAEBONES,FAEUP,poseFae} from './fae.js';
 import {HELP,HELPUP,helpers} from './hip.js';
@@ -13,11 +13,11 @@ export const SLIDE=['SkirtF','SkirtB','SkirtBL','SkirtBR'];
 export const COLS={SkirtF:0,SkirtFL:46,SkirtSL:94,SkirtBL:140,SkirtB:180,SkirtBR:-140,SkirtSR:-94,SkirtFR:-46};
 export const CLOTH=[...Object.keys(COLS),...Object.keys(COLS).map(k=>k+'Low'),'Cape','CapeLow','CapeL','CapeLMid','CapeLLow','CapeR','CapeRMid','CapeRLow','Pendant','HairBack','HairTip','HairL','HairR'];
 const BODY=['Hips','Spine','Chest','Neck','Head',...[...'LR'].flatMap(s=>['Shoulder','UpperArm','Forearm','Hand','Fingers','Thumb',...HANDBONES].map(b=>b+s)),...[...'LR'].flatMap(s=>['Thigh','Shin','Foot','Toes'].map(b=>b+s))];
-export const BONES=[...BODY,...CLOTH,'WeaponL','WeaponR','Gear1','Gear2','Gear3','Gear4','Jaw',...TAILS,...WINGBONES,...FAEBONES,...HELP];
-export const PARENT={Hips:null,Spine:'Hips',Chest:'Spine',Neck:'Chest',Head:'Neck',Cape:'Chest',CapeLow:'Cape',CapeL:'Chest',CapeR:'Chest',CapeLMid:'CapeL',CapeRMid:'CapeR',CapeLLow:'CapeLMid',CapeRLow:'CapeRMid',Pendant:'Chest',HairBack:'Head',HairTip:'HairBack',HairL:'Head',HairR:'Head',Jaw:'Head'};
+export const BONES=[...BODY,...CLOTH,'WeaponL','WeaponR','Gear1','Gear2','Gear3','Gear4','Jaw',...TAILS,...WINGBONES,...FAEBONES,...HELP,'EarL','EarR'];
+export const PARENT={Hips:null,Spine:'Hips',Chest:'Spine',Neck:'Chest',Head:'Neck',Cape:'Chest',CapeLow:'Cape',CapeL:'Chest',CapeR:'Chest',CapeLMid:'CapeL',CapeRMid:'CapeR',CapeLLow:'CapeLMid',CapeRLow:'CapeRMid',Pendant:'Chest',HairBack:'Head',HairTip:'HairBack',HairL:'Head',HairR:'Head',Jaw:'Head',EarL:'Head',EarR:'Head'};
 // moving parts of a weapon (string and arrow, chain, lash) hang from the hand that holds it
 for(let i=1;i<5;i++)PARENT['Gear'+i]=i>1?'Gear'+(i-1):'WeaponR';
-export const clipsOf=ch=>Object.keys(CLIPS).filter(k=>(!CLIPS[k].kid||ch.kid)&&(!CLIPS[k].wings||ch.wing&&(!CLIPS[k].fae||ch.wing.fae)));
+export const clipsOf=ch=>Object.keys(CLIPS).filter(k=>(!CLIPS[k].kid||ch.kid)&&(!CLIPS[k].lie||ch.lie)&&(!CLIPS[k].wings||ch.wing&&(!CLIPS[k].fae||ch.wing.fae)));
 export const parentOf=(ch,b)=>b=='Gear1'&&ch.grip?.side=='L'?'WeaponL':PARENT[b];
 TAILS.forEach((b,i)=>PARENT[b]=i?TAILS[i-1]:'Hips');
 Object.assign(PARENT,WINGUP,FAEUP,HELPUP);
@@ -82,6 +82,8 @@ export const CLIPS={
  Combo:{dur:2.6,durOf:(g,c)=>duration(g,2,c),fx:2,kind:'anim',n:104,f:(t,c,g)=>attack(g,t,2,c)},
  // sitting on something as high as the knee: the thighs lie level and the shins stand
  // children sit down on something as high as their knees and rest their hands on them
+ // flat on the back, arms at the sides: posed standing and then laid down (see lie in bake). Offered with the hair laid out for it
+ Acostada:{lie:1,dur:4.4,kind:'pose',n:24,f:(t,c)=>{const b=sin(t*TAU);return{hips:{p:[0,0,0],r:[0,0,0]},chest:[.012*b,0,0],head:[.10,0,0],foot:both({x:.02,yaw:.22}),arm:both({up:[.34,-.94,.04],fore:[.18,-.98,.10],hand:[0,0,0]})}}},
  Sentado:{kid:1,lap:1,dur:3.6,kind:'pose',n:36,f:(t,c)=>{const b=sin(t*TAU),q=sin(t*TAU-.8);return{hips:{p:[0,-c.seat*.94,-c.seat*.55],r:[-.04,0,.01*b]},spine:[.03,0,0],chest:[.02+.010*b,0,0],neck:[0,.04*q,0],head:[.02,.07*q,.03*b],lift:.012*b,foot:both({x:-.004,yaw:.02,z:c.seat*.42}),arm:both({up:[.24,-1,.42],fore:[-.10,-.45,1],hand:[0,0,0]})}}},
  'Prueba sentada':{lap:1,dur:3,kind:'pose',n:24,f:(t,c)=>{const b=sin(t*TAU);/* the pelvis rolls back, the small of the back goes round with it and the knees part a little */return{hips:{p:[0,-c.seat*.94,-c.seat*.55],r:[-.24,0,0]},spine:[.17,0,0],chest:[.10+.006*b,0,0],neck:[.02,0,0],head:[-.03,0,0],foot:both({x:.026,yaw:.20,z:c.seat*.42}),arm:both({up:[.24,-1,.34],fore:[-.04,-.24,1],hand:[0,0,0]})}}},
  'Prueba de flexión':{dur:3,kind:'pose',n:48,f:t=>{const b=(1-cos(t*TAU))/2;return{hips:{p:[0,-.006-.17*b,-.05*b],r:[.45*b,0,0]},spine:[.15*b,0,0],head:[-.4*b,.3*sin(t*2*TAU)*b,0],foot:{L:{x:.03*b,yaw:.25*b},R:{x:.03*b,yaw:.25*b}},arm:both({up:mix([.30,-1,.02],[.35,-.25,1],b),fore:mix([.14,-1,.26],[.05,.05,1],b)})}}}};
@@ -245,6 +247,7 @@ export function bake(ch,name){let m=cache.get(ch);if(!m)cache.set(ch,m={});if(m[
  if(ch.tail&&C.f){const used=ch.cloth||new Set(),thick=c.thigh||.052,sk=used.has('SkirtB')?Object.keys(COLS).filter(b=>/B|S/.test(b.slice(5))):null;poseTail(ch,fr,name,dur,go,{qm,qi,rot,arc,yawOf,calm,limbs:f=>limbs(f,'LR',LIMB,thick,c.limb),cols:sk&&(f=>{const y=yawOf(f.G.Hips);return sk.map(b=>{const m=b.at(-1)=='R'?-1:1,a=abs(COLS[b])*PI/180,l=b+'Low';return{n:rot(y,[m*sin(a),0,cos(a)]),p:[f.X[b],f.X[l],add(f.X[l],rot(f.G[l],sub(J['~'+b],J[l])))]}})})})}
  if(ch.wing?.fae&&C.f)poseFae(ch,fr,name,dur,{qm,qi,rot,sub,add});else if(ch.wing&&C.f)poseWings(ch,fr,name,dur,{qm,qi,rot,frame,sub,add,calm});
  const q={};for(const b of BONES)q[b]=fr.map(f=>f.Q[b]||I);
+ if(ch.ears&&J.EarL){const E=poseEars(ch,moodOf({who:'felinae',mood:ch.tail?.mood||'auto',face:ch.ears.face},name),N,dur);q.EarL=E.EarL;q.EarR=E.EarR}
  // who has a jaw of its own shouts with every blow
  q.Jaw=fr.map((_,i)=>{const a=J.Jaw&&C.durOf?.2*Math.sin(PI*i/N)**2:0;return[Math.sin(a/2),0,0,Math.cos(a/2)]});
  // cloth never snaps: where one frame turns too far from the last, the turn is spread over its neighbours
@@ -255,6 +258,7 @@ export function bake(ch,name){let m=cache.get(ch);if(!m)cache.set(ch,m={});if(m[
  const mv={};for(const f of fr)for(const b in f.mv||{})mv[b]??={p:[],s:[]};for(const b in mv)fr.forEach((f,i)=>{mv[b].p[i]=f.mv[b]?.p||[0,0,0];mv[b].s[i]=max(.001,f.mv[b]?.s??1)});
  // room the weapon needs, for whoever frames the picture
  let top=0,wide=0;if(gr?.side)for(const f of fr){const w='Weapon'+gr.side;for(const y of[gr.up,-gr.down]){const t=add(f.X[w],rot(f.G[w],[0,y,0]));top=max(top,t[1]);wide=max(wide,hypot(t[0],t[2]))}}
+ if(C.lie){const s=Math.SQRT1_2,h=ch.lie?.h??-Math.min(...ch.parts.flatMap(p=>p.name=='Cabello'?[]:p.P.map(v=>v[2])));q.Hips=q.Hips.map(a=>qm([-s,0,0,s],a));for(const f of fr){const[x,y,z]=f.X.Hips;f.X.Hips=[x,z+h,.55-y]}}
  return m[name]={dur,n:N,q,p:fr.map(f=>f.X.Hips),mv,top,wide}}
 // local rotations and hip position at phase t (0-1, loops)
 export function sample(B,t){const x=((t%1)+1)%1*B.n,i=Math.floor(x)%B.n,j=(i+1)%B.n,k=x-Math.floor(x),q={};for(const b in B.q)q[b]=slerp(B.q[b][i],B.q[b][j],k);const mv={};for(const b in B.mv){const M=B.mv[b],a=M.s[i],z=M.s[j];mv[b]={p:min(a,z)<.01?M.p[a>z?i:j]:mix(M.p[i],M.p[j],k),s:lerp(a,z,k)}}return{q,p:mix(B.p[i],B.p[j],k),mv}}
