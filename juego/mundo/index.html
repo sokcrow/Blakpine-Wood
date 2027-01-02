@@ -144,7 +144,7 @@
 <script src="fh-mundo-bioma.js?v=20270102-abierto2"></script>
 <script src="fh-mundo-abierto.js?v=20270102-abierto2"></script>
 <script src="fh-mundo-campamento.js?v=20270102-abierto2"></script>
-<script src="fh-mundo-juego.js?v=20270102-mapa1"></script>
+<script src="fh-mundo-juego.js?v=20270102-viejo1"></script>
 <script>
 (async function () {
   var wait = document.querySelector('.m-wait');
@@ -152,7 +152,7 @@
     // El mundo a pie (?mapa=mundo) necesita los datos de Eirden antes de empezar.
     var mapa = new URLSearchParams(location.search).get('mapa');
     if (!mapa) try { mapa = localStorage.getItem('lumen.mundo.lugar'); } catch (error) {}
-    if (mapa === 'mundo') await window.FHMundoAbierto.carga(new URL('data/', location.href), new URL('./', location.href));
+    if (mapa === 'mundo' || window.FHMundoJuego.viajeViejo()) await window.FHMundoAbierto.carga(new URL('data/', location.href), new URL('./', location.href));
     window.FHMundo = window.FHMundoJuego.start(); wait.remove();
   }
   catch (error) { console.error('[Lumen campo]', error); wait.innerHTML = 'No se pudo abrir el campo. <a href="">Intentar otra vez</a>'; }
