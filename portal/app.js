@@ -89,7 +89,7 @@ function home(number = '') {
     <section class="dirigir"><h2>${H.host}</h2><p>${H.hostText}</p><div class="acciones">${link(H.open, '#nueva', 'boton oro')}</div></section>
     <section class="mundos">${wheel('mundo', H.playable, Object.keys(M).map((k, i) => ({name: 'mundo', value: k, art: k, title: M[k].name, on: !i, cls: k})))}<div class="cubo" id="mundo-texto" aria-live="polite"></div></section>`, 'inicio');
   const about = k => paint('mundo-texto', `<p>${M[k].text}</p>${W[k]()}`); about('dnd'); spin('mundo', {pick: about}); leave.push(embers($('.chispas')));
-  form('entrar', enterWith); actions = {solo: () => play({map: 'odhar', id: 'solo'})};
+  form('entrar', enterWith); actions = {solo: () => play({map: 'mundo', id: 'solo'})};
 }
 
 // ---- mis partidas: una rueda de vitrales. La que tiene la mesa abierta sale primero y encendida.
