@@ -19,7 +19,7 @@
     moonfae: {name: 'Moonfae', note: 'Gente de la luna, con orejas y patas de liebre', bonuses: {dex: 2, cha: 1}, darkvisionFt: 60, keen: true, table: ['Conoce el truco Taumaturgia.', 'Puede tomar forma de conejo.']},
     elnae: {name: 'Elnae', note: 'Casi humanos, con alas y patas de ave', bonuses: {dex: 2, wis: 1}, darkvisionFt: 60, flyFt: 50, table: ['Magia de la naturaleza: Druidismo, y Enredar desde el nivel 3.']},
     undae: {name: 'Undae', note: 'Gente de río: aletas por orejas y membranas entre los dedos', bonuses: {wis: 2, con: 1}, darkvisionFt: 60, swimFt: 30, gills: true, resistances: ['poison'], table: ['Se regenera en combate si no lo hieren con fuego ni ácido.']},
-    fairy: {name: 'Hada', note: 'Pequeña gente de luz, con alas que se ven a través', bonuses: {dex: 1, cha: 1}, darkvisionFt: 60, flyFt: 30, table: ['Según su ala: magia de fuego, flores, hielo o luz.']},
+    fairy: {name: 'Hada', note: 'Pequeña gente de luz, con alas que se ven a través', bonuses: {dex: 1, cha: 1}, darkvisionFt: 60, table: ['Según su ala: magia de fuego, flores, hielo o luz.']},
     aarakocra: {name: 'Aarakocra', note: 'Gente ave: cabeza, plumaje y garras de rapaz o de paloma', bonuses: {dex: 2, wis: 1}, flyFt: 50, table: ['Garras: 1d6 cortante.']},
     kenku: {name: 'Kenku', note: 'Cuervos sin alas, chaparros y callados', bonuses: {dex: 2, wis: 1}, skills: ['stealth', 'acrobatics'], table: ['Imita voces y sonidos.', 'Falsifica escritura y artesanía con ventaja.']},
     goblin: {name: 'Goblin', note: 'Chicos, rápidos y de orejas largas', bonuses: {dex: 2, con: 1}, size: 'small', darkvisionFt: 60, table: ['Huida ágil: retirarse o esconderse como acción adicional.', 'Pega más fuerte a quien es más grande.']},

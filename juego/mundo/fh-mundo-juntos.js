@@ -12,7 +12,7 @@
   const {round, min, max, abs, hypot, sin, cos, atan2, PI} = Math, lerp = (a, b, k) => a + (b - a) * k, clamp = (v, a, b) => max(a, min(b, v));
   // Un lugar viaja como número: los escritos a mano por su sitio en la lista, y las villas generadas por su receta, de 100 en adelante.
   const Aldea = () => typeof module === 'object' && module.exports ? require('./fh-mundo-aldea.js') : globalThis.FHMundoAldea, placeNo = tag => { const k = MAPS.indexOf(tag), c = k < 0 ? Aldea()?.code(tag) ?? -1 : -1; return k >= 0 ? k : c >= 0 ? c + 100 : 0; }, placeId = n => MAPS[n] || (n >= 100 && Aldea()?.decode(n - 100)) || null;
-  const MODES = ['ground', 'air', 'climb', 'hang', 'ladder', 'swim', 'script', 'door', 'rest', 'mounted'], MAPS = ['odhar', 'villa', 'puerto', 'campo'], SKIES = ['auto', 'clear', 'cloudy', 'rain', 'storm', 'snow', 'fog'];
+  const MODES = ['ground', 'air', 'climb', 'hang', 'ladder', 'swim', 'script', 'door', 'rest', 'mounted', 'fly'], MAPS = ['odhar', 'villa', 'puerto', 'campo'], SKIES = ['auto', 'clear', 'cloudy', 'rain', 'storm', 'snow', 'fog'];
   // BEAT: cada cuánto se manda si algo cambió. ALIVE: aviso de que se sigue aquí. DELAY: cuánto se dibuja tarde para que el paso salga parejo. En ms.
   const AIRS = ['paso', 'trote', 'galope'];
   const BEAT = 100, ALIVE = 2500, DELAY = 160, QUIET = 7000, LOST = 25000, JUMP = 6, FAR = 1e6;
@@ -21,7 +21,7 @@
 
   // ---- lo que viaja: una lista de enteros. Metros en centímetros, giros en centésimas de radián.
   function pack(me, {tag = 'odhar', lamp = false, time = 0, horse = -1} = {}) {
-    const r = me.rest, out = [round(time), placeNo(tag), round(me.pos[0] * 100), round((me.pos[1] - (me.lift || 0)) * 100), round(me.pos[2] * 100), round(turn(me.yaw) * 100), max(0, MODES.indexOf(me.mode)), round((me.speed || 0) * 10), round((me.crouch || 0) * 10), round((me.prone || 0) * 10), round((me.slim || 0) * 10), round((me.draw || 0) * 10), lamp ? 1 : 0];
+    const r = me.rest, out = [round(time), placeNo(tag), round(me.pos[0] * 100), round((me.pos[1] - (me.lift || 0)) * 100), round(me.pos[2] * 100), round(turn(me.yaw) * 100), max(0, MODES.indexOf(me.mode === 'air' && me.aloft ? 'fly' : me.mode)), round((me.speed || 0) * 10), round((me.crouch || 0) * 10), round((me.prone || 0) * 10), round((me.slim || 0) * 10), round((me.draw || 0) * 10), lamp ? 1 : 0];
     if (r) out.push(r.seat.kind === 'acuesta' ? 1 : 0, r.seat.floor ? 1 : 0, round((r.seat.h || 0) * 100), round((r.k || 0) * 10), round((r.b || 0) * 10));
     // A caballo viaja también el caballo: cuál es, dónde pisa, hacia dónde mira y a qué aire va.
     const h = me.mode === 'mounted' && horse >= 0 && me.mount; if (h) out.push(horse, round(h.center[0] * 100), round(h.horseY * 100), round(h.center[1] * 100), round(turn(h.yaw) * 100), round(h.blend * 10), max(0, AIRS.indexOf(h.gait)) + (h.reversing ? 4 : 0) + (h.side < 0 ? 8 : 0));
@@ -74,6 +74,7 @@
     const f = [sin(s.yaw), 0, cos(s.yaw)], floor = space.floorAt(s.pos[0], s.pos[2], s.pos[1] + .35), high = s.pos[1] - floor.y; let mode = s.mode;
     if (mode === 'script' || mode === 'door' || mode === 'mounted' && !horse) mode = high > .3 ? 'air' : 'ground';
     if (mode === 'ladder') { let best = null, k = 1.6; for (const l of space.ladders || []) { const d = hypot(l.at[0] - s.pos[0], l.at[1] - s.pos[2]); if (d < k && s.pos[1] > l.y0 - 1 && s.pos[1] < l.y1 + 1) { best = l; k = d; } } if (best) w.ladder = best; else mode = 'climb'; }
+    w.aloft = mode === 'fly'; if (w.aloft) mode = 'air';
     w.pos = [...s.pos]; w.yaw = s.yaw; w.lift = 0; w.mode = mode; w.speed = s.speed; w.floor = floor; w.vel = [f[0] * s.speed, mode === 'air' ? s.rise : 0, f[2] * s.speed]; w.crouch = s.crouch; w.prone = s.prone; w.lying = s.prone > .5; w.slim = s.slim; w.draw = w.armed ? s.draw : 0; w.drawn = w.draw > .5; w.script = null; w.task = null;
     w.rest = mode === 'rest' ? {...s.rest, a: undefined} : null; if (mode === 'climb' || mode === 'hang' || mode === 'ladder') { w.wall = {n: [-f[0], 0, -f[2]]}; w.move = [0, s.rise]; w.armful = w.height * .3; w.beat = (w.beat || 0) + abs(s.rise) * dt / w.armful; }
     if (mode === 'mounted') { const r = s.ride; w.drawn = false; w.draw = 0; w.floor = {y: horse.y, n: [0, 1, 0], s: null}; w.mount = {blend: r.k, seatY: r.pos[1] + seat.y, seatZ: seat.z, horseScale: seat.scale, horseY: r.pos[1], center: [horse.x, horse.z], yaw: horse.yaw, gait: r.gait, speed: s.speed, reversing: r.back, phase: 'montado', side: r.side, saddle: seat.saddle, rise: seat.rise}; } else delete w.mount;
