@@ -435,7 +435,10 @@ El nivel del suelo sale de `suelo`; con más de 14 % de pendiente contesta `{ok:
 - **Plano:** con `cartografia` en la mochila, `fh-mundo-plano.js` dibuja las salas que pisas y cada pasillo hasta donde lo caminaste. Se guarda en `lumen.planos`.
 - **Quién vive ahí:** `QUIEN` pesa los renglones de `fh-mundo-encuentros` por lugar y por nivel.
 - **Cómo se entra:** un HEX con `lugar.cueva = {seed, tipo, at, out, yaw}` abre su recinto; sin `tipo`, su cueva. Todavía ningún HEX lleva `tipo`: que salgan solos en el mundo queda para después.
-- **Fosas:** no hay. Se baja de piso por escalera o por un tiro de mina con su escalera de mano.
+- **Trampas:** `fh-mundo-trampas.js`. El mapa dice dónde van (`cave.traps`) y ese archivo dice qué pasa: `fosa`, `dardos` y `losa`, una, dos o tres de cada una según el tamaño. Se notan con Percepción pasiva y se desarman con el botón de acción.
+- **Fosas:** solo donde hay un piso abajo. La casilla cae al piso siguiente y de ahí un túnel lleva a una sala; la sala de arriba siempre se cruza sin pisarla.
+- **Llave:** la última sala está cerrada (`cave.llave`). La trae quien manda en otra sala, de otro piso si se puede, y esa persona lleva `trae: ['llave']`. Al registrar su cuerpo se llama `trampas.tomaLlave()`. Mientras `combate.registrable(id)` no exista o diga que no, la llave queda en el piso junto a donde estaba, así que no se pierde al recargar. También se puede forzar la puerta, CD 22.
+- **Peso para el teléfono:** las peñas de los muros y el escombro usan `bulto` y `guijarro`, de 16 caras en vez de 68.
 - **Pruebas:** `node tools/recintos-test.cjs [semillas] [primera] [tipo] [con cuerpo]`. La página de muestra se arma con `node tools/armar-prueba-recintos.cjs <carpeta>`.
 
 ## Si una versión nueva llega a medias

@@ -15,15 +15,15 @@
     const pisos = c => c.room !== undefined ? [P.rooms[c.room].level] : c.link === undefined ? [0] : [...new Set([P.rooms[P.links[c.link].a].level, P.rooms[P.links[c.link].b].level])];
     function guarda() { const v = lee(); delete v[id]; v[id] = [...visto]; const all = Object.keys(v); for (const k of all.slice(0, max(0, all.length - 40))) delete v[k]; try { storage?.setItem(KEY, JSON.stringify(v)); } catch {} }
     // Apunta lo que se pisa. true si hubo algo nuevo.
-    function pisa(p) { const c = donde(p); if (!c || visto.has(c.i + ',' + c.j)) return false; if (c.room !== undefined) for (const k of P.rooms[c.room].tiles) visto.add(String(k)); else visto.add(c.i + ',' + c.j); guarda(); return true; }
+    function pisa(p) { const c = donde(p); if (!c || visto.has(c.i + ',' + c.j)) return false; if (c.room !== undefined) { const q = P.rooms[c.room]; for (const k of q.tiles) visto.add(String(k)); if (q.hoyo) visto.add(String(q.hoyo)); } else visto.add(c.i + ',' + c.j); guarda(); return true; }
     const piso = p => { const c = donde(p); if (!c) return 0; const l = pisos(c); return l.length < 2 ? l[0] : p[1] > (P.rooms[P.links[c.link].a].f + P.rooms[P.links[c.link].b].f) / 2 ? min(...l) : max(...l); };
     const conocidos = () => [...new Set([...visto].flatMap(k => pisos(cells.get(k))))].sort((a, b) => a - b), salas = () => P.rooms.filter(q => !q.paso && visto.has(String(q.tiles[0]))).length;
     function dibuja(doc, {yo = null, rumbo = 0, nivel = 0, cofres = []} = {}) {
-      const el = (n, a, t) => { const e = doc.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); if (t) e.textContent = t; return e; }, aqui = [...visto].map(k => cells.get(k)).filter(c => pisos(c).includes(nivel)); if (!aqui.length) return null;
+      const el = (n, a, t) => { const e = doc.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); if (t) e.textContent = t; return e; }, junta = (a, b) => { const o = a.hoyo !== undefined ? a : b.hoyo !== undefined ? b : null, v = o === a ? b : a; return !o || (nivel === pisos(o)[0] ? v.room !== undefined : v.room === undefined); }, aqui = [...visto].map(k => cells.get(k)).filter(c => pisos(c).includes(nivel)); if (!aqui.length) return null;
       const x0 = min(...aqui.map(c => c.i)) - 1, z0 = min(...aqui.map(c => c.j)) - 1, x1 = max(...aqui.map(c => c.i)) + 2, z1 = max(...aqui.map(c => c.j)) + 2, X = i => ((i - x0) * K).toFixed(1), Z = j => ((j - z0) * K).toFixed(1), suelo = [], muro = [], sigue = [], escalon = [];
       for (const c of aqui) {
         suelo.push(`M${X(c.i)} ${Z(c.j)}h${K}v${K}h${-K}z`);
-        for (const d of DIRS) { const q = (c.i + d[0]) + ',' + (c.j + d[1]), seg = d[0] ? `M${X(c.i + (d[0] > 0))} ${Z(c.j)}v${K}` : `M${X(c.i)} ${Z(c.j + (d[1] > 0))}h${K}`; if (!cells.has(q)) muro.push(seg); else if (!visto.has(q)) sigue.push(seg); }
+        for (const d of DIRS) { const q = (c.i + d[0]) + ',' + (c.j + d[1]), seg = d[0] ? `M${X(c.i + (d[0] > 0))} ${Z(c.j)}v${K}` : `M${X(c.i)} ${Z(c.j + (d[1] > 0))}h${K}`; const v = cells.get(q); if (!v || !junta(c, v)) muro.push(seg); else if (!visto.has(q)) sigue.push(seg); }
         if (c.way) for (let k = 1; k < 5; k++) escalon.push(c.d[0] ? `M${X(c.i + k / 5)} ${Z(c.j + .1)}v${K * .8}` : `M${X(c.i + .1)} ${Z(c.j + k / 5)}h${K * .8}`);
       }
       const s = el('svg', {viewBox: `0 0 ${(x1 - x0) * K} ${(z1 - z0) * K}`, role: 'img', 'aria-label': `Plano del piso ${nivel + 1}: ${salas()} salas dibujadas`, style: 'display:block;width:100%;max-height:min(62dvh,520px);background:#e5d3a8;border-radius:3px'});

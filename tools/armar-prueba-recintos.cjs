@@ -3,7 +3,7 @@
 'use strict';
 const fs = require('fs'), path = require('path'), root = path.join(__dirname, '..'), out = process.argv[2]; if (!out) throw Error('Falta la carpeta de salida');
 const put = (file, body) => { const to = path.join(out, file); fs.mkdirSync(path.dirname(to), {recursive: true}); fs.writeFileSync(to, body); }, read = f => fs.readFileSync(path.join(root, f)), html = read('juego/mundo/index.html').toString('utf8'), dir = 'juego/mundo/', seen = new Set(['juego/personajes/fh-personajes.js']);
-const list = [...html.matchAll(/<script src="([^"?]+)(?:\?[^"]*)?"( [^>]*)?><\/script>/g)].map(m => m[1]).filter(f => f !== 'fh-mundo-arranque.js'); list.splice(list.indexOf('fh-mundo-juego.js'), 0, 'fh-mundo-encuentros.js', 'fh-mundo-recintos.js', 'fh-mundo-plano.js');
+const list = [...html.matchAll(/<script src="([^"?]+)(?:\?[^"]*)?"( [^>]*)?><\/script>/g)].map(m => m[1]).filter(f => f !== 'fh-mundo-arranque.js'); list.splice(list.indexOf('fh-mundo-juego.js'), 0, 'fh-mundo-encuentros.js', 'fh-mundo-recintos.js', 'fh-mundo-plano.js', 'fh-mundo-trampas.js');
 // Todo el motor va junto en un archivo, en su carpeta de siempre: desde ahí pide los cuerpos de las criaturas.
 put(dir + 'motor.js', list.map(f => read(path.posix.normalize(dir + f)).toString('utf8')).join('\n;\n')); for (const f of fs.readdirSync(path.join(root, dir))) if (/^fh-mundo-bestias-.*\.js$/.test(f)) seen.add(dir + f);
 for (const f of seen) put(f, read(f)); put('muestra.js', read('tools/recintos-muestra.js')); for (const f of fs.readdirSync(path.join(root, 'portal/assets/letras'))) if (/woff2$/.test(f)) put('portal/assets/letras/' + f, read('portal/assets/letras/' + f)); put(dir + 'fh-mundo.css', read(dir + 'fh-mundo.css'));
