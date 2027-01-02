@@ -26,7 +26,7 @@
   // La primera vez, la bolsa, la carga y la hora se copian de donde estaba; lo que el mundo a pie ya tenga se queda.
   function pasaAlMundo(s, storage) {
     try {
-      const de = storage.getItem(WHERE), pon = (que, v) => { if (v && storage.getItem('lumen.mundo.' + que) === null) storage.setItem('lumen.mundo.' + que, v); };
+      const de = storage.getItem(WHERE) || 'odhar', pon = (que, v) => { if (v && storage.getItem('lumen.mundo.' + que) === null) storage.setItem('lumen.mundo.' + que, v); };
       const suya = de && de !== 'mundo' ? k => storage.getItem(`lumen.${de}.${k}`) : () => null;
       pon('mercado', s.traveler ? JSON.stringify(s.traveler) : suya('mercado')); pon('carga', suya('carga')); pon('cielo', suya('cielo'));
     } catch (error) { console.warn('[Lumen] No se pudo copiar la bolsa al mundo a pie', error); }
@@ -3404,5 +3404,5 @@ combate = root.FHMundoCombate.create({THREE, view, place, map, people, folk: tod
     }, 0);
     return api;
   }
-  root.FHMundoJuego = Object.freeze({viajeViejo, start, visit, visitRoute, cancelRoute, completeRoute, READY, KEY, buildGraphPilotSpec});
+  root.FHMundoJuego = Object.freeze({viajeViejo, pasaAlMundo, start, visit, visitRoute, cancelRoute, completeRoute, READY, KEY, buildGraphPilotSpec});
 })(typeof window !== 'undefined' ? window : globalThis);

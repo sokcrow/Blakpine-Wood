@@ -4,7 +4,7 @@
   'use strict';
   var J = window.FHMundoJuntos, G = window.FHMundoJuego, PT = window.FHMundoPartida, C = window.FHMundoCreador, q = new URLSearchParams(location.search), $ = function (s) { return document.querySelector(s); };
   var host = null; try { host = window.parent !== window && window.parent.lumenMesa || null; } catch (e) { /* otra dirección: se usa lo de la página */ }
-  var PLACES = {odhar: 'Beinn Odhar', villa: 'Vado del Sauce', puerto: 'Puerto costero'}, map = (host && host.map) || q.get('mapa'); var made = window.FHMundoAldea && window.FHMundoAldea.from(map); if (made) PLACES[map] = made.name; if (!Object.prototype.hasOwnProperty.call(PLACES, map)) map = 'odhar';
+  var PLACES = {odhar: 'Beinn Odhar', villa: 'Vado del Sauce', puerto: 'Puerto costero', mundo: 'Eirden'}, map = (host && host.map) || q.get('mapa'); var made = window.FHMundoAldea && window.FHMundoAldea.from(map); if (made) PLACES[map] = made.name; if (!Object.prototype.hasOwnProperty.call(PLACES, map)) map = 'odhar';
   var id = (host && host.id) || q.get('partida') || 'solo', box = $('.mesa-entrada'), list = $('.mesa-elenco'), line = $('.mesa-sala'), go = $('.mesa-entrar'), buttons = [], started = false, front = -1;
   function leave() { try { if (window.FHMundo && window.FHMundo.live) window.FHMundo.stop(); } catch (e) { /* ya estaba cerrado */ } if (host) host.onExit(); else if (window.parent !== window) window.parent.postMessage({type: 'LUMEN_SALIR'}, '*'); else location.href = new URL('../../portal/index.html', document.baseURI).href; }
 
@@ -47,11 +47,13 @@
   party.onchange = show; show();
   function enter(h) {
     if (started) return; started = true; if (host && host.onHero) host.onHero(h);
+    // Lo que traía del lugar anterior pasa al mundo a pie, antes de anotar que ahora está ahí.
+    if (map === 'mundo') G.pasaAlMundo({}, localStorage);
     try { localStorage.setItem(G.KEY, JSON.stringify(h)); localStorage.setItem('lumen.mundo.lugar', map); } catch (e) { /* se juega igual */ }
     var url = new URL(location.href); url.searchParams.set('mapa', map); history.replaceState(history.state, '', url.href);
     buttons.forEach(function (v) { v[0].disabled = true; }); go.disabled = true; box.classList.add('entrando'); line.textContent = 'Abriendo ' + PLACES[map] + '…';
     // Un respiro para que se alcance a pintar el aviso antes de armar el mapa.
-    setTimeout(function () { try { window.FHMundo = G.start({who: h, mesa: {salir: leave, solo: alone, dirige: leads}}); reveal(); } catch (error) { console.error('[Lumen mesa]', error); started = false; box.classList.remove('entrando'); buttons.forEach(function (v) { v[0].disabled = false; }); go.disabled = false; line.textContent = 'No se pudo abrir el mapa en este aparato. Cierra otras pestañas y vuelve a tocar tu personaje.'; } }, 80);
+    setTimeout(async function () { try { if (map === 'mundo') await window.FHMundoAbierto.carga(new URL('data/', location.href), new URL('./', location.href)); window.FHMundo = G.start({who: h, mesa: {salir: leave, solo: alone, dirige: leads}}); reveal(); } catch (error) { console.error('[Lumen mesa]', error); started = false; box.classList.remove('entrando'); buttons.forEach(function (v) { v[0].disabled = false; }); go.disabled = false; line.textContent = 'No se pudo abrir el mapa en este aparato. Cierra otras pestañas y vuelve a tocar tu personaje.'; } }, 80);
   }
   // La portada del lugar se queda hasta que el mapa ya tiene a quién enseñar: nada de pantalla negra.
   function reveal() {
