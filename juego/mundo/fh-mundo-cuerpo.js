@@ -867,7 +867,18 @@
     }
     // Al final de cada postura, el antebrazo reparte a lo largo el giro con que quedó la mano.
     const giro = torsion(b), tuerce = () => { if (giro) for (const s of ['L', 'R']) { const h = q(id['Hand' + s]), t = 2 * atan2(dot(h, L[s].f), h[3]); giro.turn(s, ((t + PI) % (2 * PI) + 2 * PI) % (2 * PI) - PI); } };
-    b.rig.pose = () => { pose(); tuerce(); }; return {set, resume, state: st, where: n => toWorld(X[id[n]] || [0, 0, 0]), detach() { b.rig.pose = b.rig.gear = null; }};
+    // Sin sentido o muerto: el muñeco de trapo manda sobre la pose.
+    const TRAPO = {cadera: 'Hips', pecho: 'Neck', cabeza: 'Head', hL: 'UpperArmL', cL: 'ForearmL', mL: 'HandL', hR: 'UpperArmR', cR: 'ForearmR', mR: 'HandR', iL: 'ThighL', rL: 'ShinL', pL: 'FootL', iR: 'ThighR', rR: 'ShinR', pR: 'FootR'};
+    function trapo() {
+      const T = globalThis.FHMundoTrapo; if (!T || !me) return; if (!me.limp) { st.trapo = null; return; }
+      if (!st.trapo) { trace(); const at = {}; for (const k in TRAPO) at[k] = toWorld(X[id[TRAPO[k]]]); at.cabeza[1] += .11 * height; st.trapo = T.create(at, (x, z, y) => space.floorAt(x, z, y).y, {from: me.limp.from, size: height}); }
+      st.trapo.step(dt); const m = k => toModel(st.trapo.points[k].p), dir = (a, b) => nrm(sub(m(b), m(a)));
+      for (const n of ['Spine', 'Chest', 'Neck', 'Head', 'HandL', 'HandR', 'FootL', 'FootR', 'ShoulderL', 'ShoulderR']) if (id[n] !== undefined) put(id[n], [0, 0, 0, 1]);
+      const up = dir('cadera', 'pecho'), s0 = dir('iR', 'iL'), side = nrm(sub(s0, mul(up, dot(s0, up)))), q1 = arc([0, 1, 0], up), q2 = arc(rot(q1, [1, 0, 0]), side), at = m('cadera'); hip[0] = at[0]; hip[1] = at[1]; hip[2] = at[2]; const H = id.Hips, whole = qm(q2, q1); trace(); put(H, parent[H] < 0 ? whole : qm(qi(Q[parent[H]]), whole)); trace();
+      const aim = (n, rest_, a, b) => { const p = parent[id[n]]; glob(n, qm(arc(rot(Q[p], rest_), dir(a, b)), Q[p])); trace(); };
+      aim('Head', [0, 1, 0], 'pecho', 'cabeza'); for (const s of ['L', 'R']) { aim('UpperArm' + s, L[s].u, 'h' + s, 'c' + s); aim('Forearm' + s, L[s].f, 'c' + s, 'm' + s); aim('Thigh' + s, L[s].d, 'i' + s, 'r' + s); aim('Shin' + s, L[s].e, 'r' + s, 'p' + s); }
+    }
+    b.rig.pose = () => { pose(); trapo(); tuerce(); }; return {set, resume, state: st, where: n => toWorld(X[id[n]] || [0, 0, 0]), detach() { b.rig.pose = b.rig.gear = null; }};
   }
   /* Cuánto ocupa de verdad este cuerpo, con su ropa: de frente (hombros) y de lado (pecho y espalda, o el ancho de la cabeza, que va volteada).
    * Se quitan los extremos, para que un mechón o la punta de una capa no cuenten como complexión. */

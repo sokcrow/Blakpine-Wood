@@ -62,7 +62,7 @@
     const w = Gear.weapons[h.weaponId] || {die: 1, ability: 'str', type: 'bludgeoning', range: 5, bare: true}, A = w.ability === 'dex' ? D : w.ability === 'finesse' ? max(S, D) : S, ranged = w.range > 10, monk = h.classId === 'monk', die = w.bare && monk ? [4, 6, 8, 10][floor((level + 1) / 6)] || 10 : w.die;
     const attacks = [arm('arma', w.bare ? 'Puño' : 'Arma', (w.bare && monk ? max(S, D) : A) + prof, w.count || 1, die, w.bare && monk ? max(S, D) : A, TYPES[w.type] || 'contundente', {reach: w.range || 5, ranged, ...(ranged && {far: w.range * 4}), str: w.ability === 'str' || w.ability === 'finesse' && S > D, fine: w.ability === 'finesse' || ranged, times: TWICE.has(h.classId) && level >= 5 ? h.classId === 'fighter' && level >= 11 ? 3 : 2 : 1})];
     const key = third(h.classId, subOf(h)) ? 'int' : CAST[h.classId], K = mod(h[key] ?? 14);
-    return {level, prof, max: max(1, cls.hitDie + C + (level - 1) * max(1, half + C)), hitDie: cls.hitDie, con, dex: h.dex ?? 10, int: h.int ?? 10, str: h.str ?? 10, wis: h.wis ?? 10, speed: h.speed || 30, attacks, saves: cls.saves, slots: slotsOf(h.classId, level, subOf(h)), spell: key ? {key, mod: K, bonus: K + prof, dc: 8 + K + prof} : null,
+    return {level, prof, max: max(1, cls.hitDie + C + (level - 1) * max(1, half + C)), hitDie: cls.hitDie, con, dex: h.dex ?? 10, int: h.int ?? 10, str: h.str ?? 10, wis: h.wis ?? 10, speed: h.speed || 30, attacks, saves: cls.saves, slots: slotsOf(h.classId, level, subOf(h)), medicine: mod(h.wis) + (h.medicine ? prof : 0), spell: key ? {key, mod: K, bonus: K + prof, dc: 8 + K + prof} : null,
       sneak: h.classId === 'rogue' ? ceil(level / 2) : 0, bare: h.classId === 'barbarian' ? 10 + D + C : monk ? 10 + D + mod(h.wis) : 10 + D, powers: Object.keys(POWERS).filter(k => POWERS[k].who === h.classId && level >= (POWERS[k].from || 1))};
   }
   // Lo que cada clase hace con su acción adicional, y cuántas veces. rest: 'corto' o 'largo', cuándo vuelve.
@@ -108,6 +108,8 @@
   const share = (purse, loot, n, i) => { n = max(1, n); const bag = {}; let turn = 0; for (const k of Object.keys(loot || {}).sort()) for (let j = 0; j < loot[k]; j++) if (turn++ % n === i) bag[k] = (bag[k] || 0) + 1; return {purse: floor((purse || 0) / n) + (i < (purse || 0) % n ? 1 : 0), bag}; };
 
   /* units: [{id, name, side: 'jugador'|'enemigo', hp, max, ac, dex, con, int, speed, attacks, …}]. roll(caras) tira un dado. */
+  // Una salvación contra la muerte: tres bien y queda estable, tres mal y muere; un 20 lo levanta y un 1 cuenta doble.
+  function breath(u, roll = s => 1 + floor(Math.random() * s)) { const d = roll(20), s = u.deaths; if (d === 20) { u.out = ''; u.hp = 1; return {d, ok: true, back: true}; } if (d >= 10) s.ok++; else s.bad += d === 1 ? 2 : 1; if (s.ok >= 3) u.out = 'estable'; if (s.bad >= 3) u.out = 'muerto'; return {d, ok: d >= 10, end: u.out !== 'muriendo'}; }
   function create({units, near = () => true, roll = s => 1 + floor(Math.random() * s)}) {
     const seat = u => ({speed: 30, saves: [], half: 1, ...u, max: u.max ?? u.hp, move: 0, action: 0, bonus: 0, reaction: 1, swings: 0, dodge: false, loose: false, rage: false, open: false, slow: 0, out: u.hp > 0 ? '' : 'caido', deaths: {ok: 0, bad: 0}});
     const all = units.map(seat), by = id => all.find(u => u.id === id);
@@ -139,11 +141,14 @@
       if (b.rage && ['cortante', 'perforante', 'contundente'].includes(type)) n = floor(n / 2); if ((b.resist || []).includes(type)) n = floor(n / 2); n = max(0, floor(n)); b.guarded = 0; if (!n) return 0;
       // El resguardo de su armadura: gasta la reacción y una sola vez. No se usa en un rasguño.
       if (b.guard === type && !b.out && b.reaction > 0 && (n >= 4 || n >= b.hp)) { const k = ceil(n / 2); b.guard = null; b.reaction = 0; b.guarded = k; n -= k; if (!n) return 0; }
-      if (b.out === 'muriendo') { b.deaths.bad += crit ? 2 : 1; if (b.deaths.bad >= 3 || n >= b.max) b.out = 'muerto'; return n; } const left = b.hp - n; b.hp = max(0, left); if (!b.hp) b.out = b.lead ? -left >= b.max ? 'muerto' : 'muriendo' : 'caido'; if (b.out) { b.rage = false; b.deaths = {ok: 0, bad: b.out === 'muerto' ? 3 : 0}; } return n;
+      if (b.out === 'estable') { b.out = 'muriendo'; b.deaths = {ok: 0, bad: 0}; }
+      if (b.out === 'muriendo') { b.deaths.bad += crit ? 2 : 1; if (b.deaths.bad >= 3 || n >= b.max) b.out = 'muerto'; return n; } const left = b.hp - n; b.hp = max(0, left); if (!b.hp) b.out = -left >= b.max ? 'muerto' : 'muriendo'; if (b.out) { b.rage = false; b.deaths = {ok: 0, bad: b.out === 'muerto' ? 3 : 0}; } return n;
     };
-    me.heal = (b, n) => { if (b.out && b.out !== 'muriendo') return 0; const was = b.hp; b.hp = min(b.max, b.hp + n); if (b.hp > 0) b.out = ''; return b.hp - was; };
+    me.heal = (b, n) => { if (b.out && !['muriendo', 'estable', 'caido'].includes(b.out)) return 0; const was = b.hp; b.hp = min(b.max, b.hp + n); if (b.hp > 0) b.out = ''; return b.hp - was; };
     me.save = (b, ability, dc, plus = 0) => { const x = roll(20), y = ability === 'dex' && b.dodge ? roll(20) : x, d = max(x, y), total = d + mod(b[ability]) + (b.saves.includes(ability) ? b.prof || 2 : 0) + (b.ward || 0) + plus; return {d, total, dc, ok: total >= dc}; };
-    me.lastBreath = u => { const d = roll(20), s = u.deaths; if (d === 20) { u.out = ''; u.hp = 1; return {d, ok: true, back: true}; } if (d >= 10) s.ok++; else s.bad += d === 1 ? 2 : 1; if (s.ok >= 3) u.out = 'estable'; if (s.bad >= 3) u.out = 'muerto'; return {d, ok: d >= 10, end: u.out !== 'muriendo'}; };
+    me.lastBreath = u => breath(u, roll);
+    // Medicina CD 10: quien va muriendo queda estable. Gasta la acción.
+    me.stabilize = (u, b, bonus = 0) => { if (b.out !== 'muriendo' || !pay(u)) return null; const d = roll(20), ok = d + bonus >= 10; if (ok) { b.out = 'estable'; b.deaths = {ok: 0, bad: 0}; } return {d, total: d + bonus, ok}; };
     // El conjuro ya con su blanco o blancos: tira lo que toque y reparte el daño. hits: [unidad, {cover}].
     me.cast = (a, id, hits, lift = 0) => {
       const s = SPELLS[id], out = []; if (!pay(a, s.bonus)) return null;
@@ -165,7 +170,7 @@
     };
     // Alguien llega a media pelea: tira su iniciativa y juega cuando le toque, sin mover el turno de nadie.
     me.join = u => { if (by(u.id)) return null; const v = seat(u); v.init = roll(20) + mod(v.dex); all.push(v); let at = me.order.findIndex(o => o.init < v.init); if (at < 0) at = me.order.length; me.order.splice(at, 0, v); if (at <= me.i) me.i++; return v; };
-    me.over = () => { const side = s => all.some(u => u.side === s && up(u)); if (!side('enemigo')) return 'gana'; if (!side('jugador')) return 'pierde'; return null; };
+    me.over = () => { const side = s => all.some(u => u.side === s && up(u)); if (all.some(u => u.side === 'jugador' && u.lead && u.out === 'muriendo')) return null; if (!side('enemigo')) return 'gana'; if (!side('jugador')) return 'pierde'; return null; };
     /* Lo que decide una criatura, con el mismo planeador de Blakpine. spots: [{unit, metres, seen, reach}] de sus enemigos. */
     me.think = (u, spots, {stuck = false} = {}) => { const shot = {self: {id: u.id, hp: u.hp, maxHp: u.max, int: u.int, speedLeftFt: stuck ? 0 : u.move, actionAvailable: u.action > 0 || u.swings > 0, attackBonus: u.attacks[0]?.bonus, strikes: u.attacks.map(k => ({id: k.id, reach: k.reach, ranged: !!k.ranged, average: (k.count * (k.die + 1) / 2 + k.mod) * (k.times || 1)}))}, targets: spots.filter(s => up(s.unit)).map(s => ({id: s.unit.id, hp: s.unit.hp, maxHp: s.unit.max, ac: s.unit.ac, distanceFt: gap(s.metres), visible: s.seen, reachable: s.reach !== false})), allies: pals(u).length}, r = Goap.decide(shot); r.flee = Goap.wantsToFlee(shot);
       // Sin heridas no se retira: si ya no alcanza a nadie, se cubre y espera.
@@ -174,5 +179,5 @@
   }
   // La hoja de una criatura, lista para pelear.
   let find = () => null; const lookup = f => { find = f; }, known = id => FOES[id] || find(id), foe = (id, more = {}) => ({...(known(id) || FOES.commoner), prof: 2, ...more});
-  return {grant, subOf, listOf, learn, lookup, known, improvised, OUTS, sound, share, FOES, POWERS, SPELLS, FT, SLACK, touch, stepIn, create, hero, vida, foe, gap, inReach, spellsOf, slotsOf, levelOf, mod};
+  return {breath, grant, subOf, listOf, learn, lookup, known, improvised, OUTS, sound, share, FOES, POWERS, SPELLS, FT, SLACK, touch, stepIn, create, hero, vida, foe, gap, inReach, spellsOf, slotsOf, levelOf, mod};
 });

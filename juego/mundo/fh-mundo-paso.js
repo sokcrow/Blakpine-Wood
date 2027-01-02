@@ -325,7 +325,7 @@
       for (const k of spine) { const c = along(q, yaw, k), f = space.floorAt(c[0], c[2], q[1] + .4); if (Site.blocked(space, c[0], c[2], .14, q[1] + .27, q[1] + flat - .05)) return null; if (k >= 0 && space.roomAbove(c[0], max(f.y, q[1] - .3) + .04, c[2]) + .04 < flat - .02) return null; }
       return reachable([[at[0], at[1] + .3, at[2]], [q[0], q[1] + .3, q[2]]]) ? q : null;
     }
-    function lie(v = !me.lying) { if (v && me.wet > .25) { say('aviso', {text: 'Aquí hay agua'}); return false; }
+    function lie(v = !me.lying) { if (!v) me.limp = null; if (v && me.wet > .25) { say('aviso', {text: 'Aquí hay agua'}); return false; }
       if (v === me.lying) return true; const p = me.pos; if (v) {
         if (me.mode !== 'ground' || me.slim > .3) return false; let q = null, yaw = me.yaw; for (const t of [0, .5, -.5, 1, -1, PI / 2, -PI / 2]) { q = lay(p, me.yaw + t, max(load(), me.packed)); if (q && hypot(q[0] - p[0], q[2] - p[2]) < .6) { yaw = me.yaw + t; break; } q = null; }
         if (!q) { if (me.packed && lay(p, me.yaw, load())) bulky(); else say('aviso', {text: 'Aquí no cabes acostado'}); return false; } me.lying = true; me.slide_ = [q[0] - p[0], q[2] - p[2], yaw]; me.vel = [0, 0, 0]; me.nook = null; say('suelo'); return true;
@@ -728,7 +728,7 @@
       me.task = null; me.backing = false;
       if (me.mode === 'door') me.mode = 'ground';
     };
-    me.step = step; me.sheathe = sheathe; me.busyHand = () => busy() ? me.armed.side : null; me.offerAt = offer; me.sit = sit; me.rise = rise; me.rug = rug; me.shore = shore; me.put = (p, y = me.yaw) => { me.releaseDoor(); O.release(me); me.approach = null; if (me.rest) { me.rest.seat.by = null; me.rest = null; } me.wet = me.sunk = 0; me.under = me.diving = false; me.pos = [...p]; me.yaw = y; me.vel = [0, 0, 0]; if (bounded) clipHorizontal(me.pos); me.mode = 'ground'; me.script = me.tight = me.nook = null; me.lying = false; me.prone = me.slim = me.lean = me.tilt = 0; const f = support(me.pos[0], me.pos[2], me.pos[1] + .5); me.pos[1] = f.y; me.floor = f; me.peak = f.y; me.lift = 0; };
+    me.step = step; me.sheathe = sheathe; me.busyHand = () => busy() ? me.armed.side : null; me.offerAt = offer; me.sit = sit; me.rise = rise; me.rug = rug; me.shore = shore; me.put = (p, y = me.yaw) => { me.limp = null; me.releaseDoor(); O.release(me); me.approach = null; if (me.rest) { me.rest.seat.by = null; me.rest = null; } me.wet = me.sunk = 0; me.under = me.diving = false; me.pos = [...p]; me.yaw = y; me.vel = [0, 0, 0]; if (bounded) clipHorizontal(me.pos); me.mode = 'ground'; me.script = me.tight = me.nook = null; me.lying = false; me.prone = me.slim = me.lean = me.tilt = 0; const f = support(me.pos[0], me.pos[2], me.pos[1] + .5); me.pos[1] = f.y; me.floor = f; me.peak = f.y; me.lift = 0; };
     me.put(at); return me;
   }
 

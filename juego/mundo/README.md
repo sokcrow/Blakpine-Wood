@@ -496,4 +496,8 @@ dibuja como antes.
 
 ## Pelear con quien no era enemigo
 
-Golpear o hechizar a una persona pregunta primero («Mejor no» queda bajo el dedo). Si atacas, empieza una riña por turnos (`combate.brawl`): nadie muere ni desaparece, quien cae queda sin sentido un par de minutos y se levanta, y se puede guardar el arma o alejarse. En poblado (`map.city`) responde `fh-mundo-alarma` y el delito se guarda en `fh-mundo-ley`; fuera de poblado no llega nadie.
+Antes de lanzar en pelea se apunta: el círculo, abanico o línea se dibuja en el suelo, dice a quién alcanza (tú incluido) y se mueve tocando; lo de un solo blanco se apunta como un ataque a distancia.
+
+**Caer y morir** (`fh-mundo-duelo`, igual para cualquiera): a 0 PG se cae inconsciente; si el daño que sobra iguala el máximo, muere. Inconsciente tira salvaciones contra la muerte (tres bien: estable; tres mal: muere; 20: se levanta) o lo estabilizan con Medicina CD 10, en su turno o a su lado fuera de pelea. El cuerpo cae como muñeco de trapo (`fh-mundo-trapo`). En poblado, matar se apunta como delito mayor.
+
+Golpear o hechizar a una persona pregunta primero («Mejor no» queda bajo el dedo). Si atacas, empieza una riña por turnos (`combate.brawl`): se puede guardar el arma o alejarse, y se puede matar (abajo, «Caer y morir»). En poblado (`map.city`) responde `fh-mundo-alarma` y el delito se guarda en `fh-mundo-ley`; fuera de poblado no llega nadie.

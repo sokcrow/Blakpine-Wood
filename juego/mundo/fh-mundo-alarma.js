@@ -12,7 +12,7 @@
   const {hypot, min, max, abs} = Math, HEAR = 11, RUN = 45, OFFER = 4, CALM = 150; // metros, metros, metros, segundos
   const dist = (a, b) => hypot(a[0] - b[0], a[2] - b[2]);
   // Lo que vale haberlo hecho, para la multa (fh-mundo-bienes la dobla).
-  const WORTH = Object.freeze({agresion: 100, herido: 200, guardia: 400});
+  const WORTH = Object.freeze({agresion: 100, herido: 200, guardia: 400, muerte: 1000});
   const seedOf = p => { let h = 7; for (const c of String(p.id)) h = (h * 31 + c.codePointAt(0)) >>> 0; return h % 7 - 3; }, valor = p => p.nature?.temper?.valor ?? seedOf(p);
   /* Qué hace quien se da cuenta y no es guardia. guard: hay uno a quien ir a buscar; home: tiene casa; down: hay alguien tirado. */
   function reaction(p, {guard = false, home = false, down = false} = {}) {
@@ -31,6 +31,9 @@
     // Un punto lejos del lío, con piso.
     function away(p, from, far = 12) { const q = p.w.pos, a = Math.atan2(q[0] - from[0], q[2] - from[2]); for (const t of [0, .7, -.7, 1.4, -1.4]) for (const d of [far, far * .6, 3]) { const x = q[0] + Math.sin(a + t) * d, z = q[2] + Math.cos(a + t) * d, y = place.space.floorAt(x, z, q[1] + .6).y; if (abs(y - q[1]) < .8) return [x, y, z]; } return [...q]; }
 
+    // Quien quedó tirado y muere después también se te cuenta.
+    let last = null;
+    function died(p) { const r = incident?.record || last; if (r) h.law()?.worsen(r, WORTH.muerte); }
     // Empieza algo violento. victims: a quién atacaste.
     function start(victims) {
       if (!map.city) return false;
@@ -92,7 +95,7 @@
     function finish() { if (!incident) return; for (const [p] of incident.roles) if (p.mind) free(p); incident = null; asked = 0; }
     /* La riña terminó. how: 'gana', 'pierde', 'rinde' o 'escapa'. true: ya se hizo cargo de lo que pasa si perdiste. */
     function over({how, fallen = []}) {
-      if (!incident) return false; if (fallen.length) record(fallen.find(v => !v.watch) || fallen[0], fallen.some(v => v.watch) ? WORTH.guardia : WORTH.herido);
+      if (!incident) return false; if (fallen.length) record(fallen.find(v => !v.watch) || fallen[0], fallen.some(v => v.watch) ? WORTH.guardia : WORTH.herido); const dead = fallen.find(v => v.dead); if (dead) record(dead, WORTH.muerte); last = incident.record;
       for (const [p, r] of [...incident.roles]) if (r.role === 'ayuda') { const v = fallen.find(x => x !== p); if (v) { incident.roles.set(p, {role: 'socorre', v, t: 0}); send(p, v.w.pos, {run: true, near: 1.2, stay: true}); } }
       const guard = guards().filter(g => dist(g.w.pos, h.me().pos) < 9).sort((a, b) => dist(a.w.pos, h.me().pos) - dist(b.w.pos, h.me().pos))[0];
       if (how === 'pierde') { const watched = guard || [...incident.roles].some(([, r]) => r.role === 'acude') || fallen.some(v => v.watch); finish(); if (watched && h.law()) { h.jail(); return true; } return false; }
@@ -109,7 +112,7 @@
     }
     // Un estruendo sin víctima (fuego al aire, un trueno): la gente se asusta y la guardia va a ver.
     function scare(at, r = 14) { if (!map.city) return; for (const p of people) if (able(p) && dist(p.w.pos, at) < r && !fighting(p)) { if (p.watch) p.mind.hear?.({at: [...at], r: 18, what: 'golpe'}); else if (valor(p) < 2) p.mind.scare(at); } }
-    return {start, step, over, scare, stop: finish, get active() { return !!incident; }, get roles() { return incident ? [...incident.roles].map(([p, r]) => [p.id, r.role]) : []; }};
+    return {start, step, over, died, scare, stop: finish, get active() { return !!incident; }, get roles() { return incident ? [...incident.roles].map(([p, r]) => [p.id, r.role]) : []; }};
   }
   return {create, reaction, WORTH};
 });

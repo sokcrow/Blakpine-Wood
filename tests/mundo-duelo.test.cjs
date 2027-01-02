@@ -31,3 +31,9 @@ test('la pelea se copia a otro aparato y sigue igual', () => {
 });
 test('quien llega a media pelea entra al orden sin saltarse el turno de nadie', () => { const d = duel(dice([10, 12, 5])); d.begin([]); d.next(); d.next(); const now = d.now.id, v = d.join({id: 'n', name: 'Nim', side: 'jugador', lead: true, ...D.hero(HERO), hp: 9}); assert.equal(d.now.id, now); assert.ok(d.order.includes(v) && d.units.includes(v)); assert.equal(d.join({id: 'n', hp: 1}), null); const seen = new Set(); for (let i = 0; i < 4; i++) seen.add(d.next().id); assert.equal(seen.size, 4); });
 test('el botín se reparte completo entre los que pelearon', () => { const s = [0, 1, 2].map(i => D.share(1400, {raciones: 2, antorcha: 3}, 3, i)); assert.equal(s.reduce((n, v) => n + v.purse, 0), 1400); for (const [k, n] of [['raciones', 2], ['antorcha', 3]]) assert.equal(s.reduce((m, v) => m + (v.bag[k] || 0), 0), n); assert.deepEqual(D.share(1400, {raciones: 2}, 1, 0), {purse: 1400, bag: {raciones: 2}}); });
+test('a 0 PG cualquiera queda inconsciente; si el daño de más iguala su máximo, muere', () => {
+  const d = duel(dice([10])); d.begin([]); const u = d.by('e'); d.hurt(u, u.hp, 'cortante'); assert.equal(u.out, 'muriendo'); const e = duel(dice([10])); e.begin([]); const v = e.by('e'); e.hurt(v, v.hp + v.max, 'cortante'); assert.equal(v.out, 'muerto');
+});
+test('estabilizar es Medicina CD 10 y un golpe vuelve a poner en peligro al estable', () => {
+  const d = duel(dice([10])); d.begin([]); const u = d.by('yo'), v = d.by('e'); d.hurt(v, v.hp, 'cortante'); u.action = 1; assert.equal(d.stabilize(u, v, -1).ok, false); assert.equal(v.out, 'muriendo'); u.action = 1; assert.equal(d.stabilize(u, v, 0).ok, true); assert.equal(v.out, 'estable'); d.hurt(v, 1, 'cortante'); assert.equal(v.out, 'muriendo');
+});
