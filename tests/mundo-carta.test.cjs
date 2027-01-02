@@ -63,3 +63,16 @@ test('cada asentamiento dice quiénes viven ahí', () => {
   const e = json('especies.json').lugares;
   for (const v of new Set(carta.sitios.values())) if (v.tipo !== 'fortaleza') assert.ok(e[v.id]?.length, v.id);
 });
+
+test('el mapa de zona deja ver solo su zona; el continental no delata biomas ni poblados', () => {
+  const s = [...carta.sitios.values()].find(v => v.tipo === 'villa'), [q, r] = s.celdas[0], mem = D.memoria(almacen());
+  const zona = [{tipo: 'mapa', zona: {q, r, radio: 3}}];
+  assert.equal(D.ve(mem, zona, q, r).suelo, true); assert.equal(D.ve(mem, zona, q, r).sitio(s), true);
+  assert.equal(D.ve(mem, zona, q + 4, r).suelo, false); assert.equal(D.amplio(zona), false);
+  const cont = [{tipo: 'mapa_continental'}];
+  assert.equal(D.ve(mem, cont, q, r).suelo, false); assert.equal(D.ve(mem, cont, q, r).sitio(s), false); assert.equal(D.amplio(cont), true);
+});
+
+test('felinae reemplaza a tabaxi', () => {
+  assert.ok(!Object.values(json('especies.json').lugares).flat().includes('tabaxi'));
+});

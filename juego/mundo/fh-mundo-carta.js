@@ -23,17 +23,20 @@
   function estilos(doc) { if (doc.getElementById('carta-css')) return; const s = doc.createElement('style'); s.id = 'carta-css'; s.textContent = CSS; doc.head.append(s); }
 
   /* Pinta lo que se sabe. s: pixeles por metro; (cx, cz): metro al centro. */
-  function pinta(g, w, h, {carta, mem, lugares, mapas, geo, yo, rumbo = 0, cx, cz, s, elegido}) {
+  function pinta(g, w, h, {carta, mem, lugares, mapas, costa, geo, yo, rumbo = 0, cx, cz, s, elegido}) {
     g.fillStyle = FONDO; g.fillRect(0, 0, w, h);
     const X = x => (x - cx) * s + w / 2, Z = z => (z - cz) * s + h / 2, r = R * s, ancho = D.HEX_M * s, fino = ancho < 7;
     const forma = (x, z, k) => { g.beginPath(); ESQUINAS.forEach(([a, b], i) => g[i ? 'lineTo' : 'moveTo'](x + a * k, z + b * k)); g.closePath(); };
     const geologicos = mapas.filter(p => p.tipo === 'mapa_geologico'), iconos = [], celdas = new Map();
     for (const [q, rr] of mem.todos()) celdas.set(q + ',' + rr, [q, rr]);
+    const lam = i => g.drawImage(i, X(-D.ORIGEN[0] * D.ESCALA), Z(-D.ORIGEN[1] * D.ESCALA), 1536 * D.ESCALA * s, 1024 * D.ESCALA * s);
+    if (costa) lam(costa); // el continental: dónde hay tierra y dónde mar
+    for (const {tipo, zona} of mapas) if (tipo === 'mapa' && zona) for (let a = -zona.radio; a <= zona.radio; a++) for (let b = Math.max(-zona.radio, -a - zona.radio); b <= Math.min(zona.radio, zona.radio - a); b++) celdas.set((zona.q + a) + ',' + (zona.r + b), [zona.q + a, zona.r + b]);
     // De cerca, el mapa geológico se pinta HEX por HEX; de lejos, con la lámina de todo el mundo.
     if (geologicos.length && !fino) { const j0 = Math.floor((cz - h / 2 / s) / D.ROW_M) - 1, j1 = Math.ceil((cz + h / 2 / s) / D.ROW_M) + 1; for (let j = j0; j <= j1; j++) for (let i = Math.floor((cx - w / 2 / s) / D.HEX_M - j / 2) - 1, n = Math.ceil((cx + w / 2 / s) / D.HEX_M - j / 2) + 1; i <= n; i++) if (D.cubre(mapas, 'mapa_geologico', i, j)) celdas.set(i + ',' + j, [i, j]); }
     if (geo && fino) {
       g.save(); if (geologicos.every(p => p.zona)) { g.beginPath(); for (const p of geologicos) { const [mx, mz] = D.centro(p.zona.q, p.zona.r), x = X(mx), z = Z(mz); g.moveTo(x + (p.zona.radio + .5) * ancho, z); g.arc(x, z, (p.zona.radio + .5) * ancho, 0, PI * 2); } g.clip(); }
-      g.drawImage(geo, X(-D.ORIGEN[0] * D.ESCALA), Z(-D.ORIGEN[1] * D.ESCALA), 1536 * D.ESCALA * s, 1024 * D.ESCALA * s); g.restore();
+      lam(geo); g.restore();
     }
     for (const [q, rr] of celdas.values()) {
       const [mx, mz] = D.centro(q, rr), x = X(mx), z = Z(mz); if (x < -r || z < -r || x > w + r || z > h + r) continue;
@@ -83,13 +86,13 @@
   const el = (doc, tag, cls, text) => { const e = doc.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   function lienzo(canvas) { const dpr = root.devicePixelRatio || 1, w = canvas.clientWidth || 1, h = canvas.clientHeight || 1; if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) { canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); } const g = canvas.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); return [g, w, h]; }
 
-  // La lámina geológica: el bioma de todo el mundo, a una celda de cada dos.
-  function lamina(doc, carta) {
+  // Láminas de todo el mundo, a una celda de cada dos: la geológica (biomas) y la continental (tierra y mar).
+  function lamina(doc, carta, color) {
     const c = el(doc, 'canvas'); c.width = 768; c.height = 512; const g = c.getContext('2d');
-    for (let y = 0; y < 512; y++) for (let x = 0; x < 768; x++) { const b = carta.suelo(x * 2, y * 2)?.bioma; if (b && b !== 'agua') { g.fillStyle = COLOR[b]; g.fillRect(x, y, 1, 1); } }
+    for (let y = 0; y < 512; y++) for (let x = 0; x < 768; x++) { const b = carta.suelo(x * 2, y * 2)?.bioma, t = b && color(b); if (t) { g.fillStyle = t; g.fillRect(x, y, 1, 1); } }
     return c;
   }
-  let geologia = null;
+  let geologia = null, continente = null;
 
   /* La carta. estado(): {yo: [x, z], rumbo, lugares, mapas}. Sin ningún mapa en el inventario devuelve null. */
   function abre(doc, host, {carta, mem, estado, cerrar}) {
@@ -99,13 +102,14 @@
     const caja = el(doc, 'div', 'carta'), c = el(doc, 'canvas'), cab = el(doc, 'header'), ficha = el(doc, 'div', 'ficha'), zoom = el(doc, 'div', 'zoom'), x = el(doc, 'button', 'cerrar', 'Cerrar');
     cab.append(el(doc, 'b', '', 'Eirden'), el(doc, 'span', 'escala')); caja.append(c, cab, x, zoom, ficha); host.append(caja);
     mem.pisa(...D.hex(...yo));
-    const geo = mapas.some(p => p.tipo === 'mapa_geologico') ? geologia ||= lamina(doc, carta) : null;
+    const geo = mapas.some(p => p.tipo === 'mapa_geologico') ? geologia ||= lamina(doc, carta, b => b !== 'agua' && COLOR[b]) : null;
+    const costa = mapas.some(p => p.tipo === 'mapa_continental') ? continente ||= lamina(doc, carta, b => b === 'agua' ? '#27414f' : '#8a7c5a') : null;
     let cx = yo[0], cz = yo[1], ancho = 46, elegido = D.hex(...yo), pendiente = 0;
     const s = () => ancho / D.HEX_M;
     const pide = () => { pendiente ||= root.requestAnimationFrame(dibuja); };
     function dibuja() {
       pendiente = 0; const q = estado(), [g, w, h] = lienzo(c);
-      pinta(g, w, h, {carta, mem, lugares, mapas, geo, yo: q.yo, rumbo: q.rumbo, cx, cz, s: s(), elegido});
+      pinta(g, w, h, {carta, mem, lugares, mapas, costa, geo, yo: q.yo, rumbo: q.rumbo, cx, cz, s: s(), elegido});
       cab.lastChild.textContent = `100 px = ${D.metros(100 / s())}`;
     }
     function detalle() {
@@ -125,7 +129,7 @@
     function acerca(k, px, py) {
       const [, w, h] = lienzo(c), nuevo = min(120, max(.7, ancho * k)), mx = cx + (px - w / 2) / s(), mz = cz + (py - h / 2) / s(); ancho = nuevo; cx = mx - (px - w / 2) / s(); cz = mz - (py - h / 2) / s(); pide();
     }
-    for (const [t, f] of [['+', () => acerca(2, c.clientWidth / 2, c.clientHeight / 2)], ['−', () => acerca(.5, c.clientWidth / 2, c.clientHeight / 2)], ['◎', () => { [cx, cz] = estado().yo; ancho = 46; elegido = D.hex(cx, cz); detalle(); pide(); }], ['Continente', () => { const [, w, h] = lienzo(c); cx = 768 * D.ESCALA - 80 * D.ESCALA; cz = 512 * D.ESCALA - 72 * D.ESCALA; ancho = min(w / 1536, h / 1024) * D.HEX_M / D.ESCALA; elegido = null; detalle(); pide(); }]]) { const b = el(doc, 'button', '', t); b.type = 'button'; b.onclick = f; zoom.append(b); }
+    for (const [t, f] of [['+', () => acerca(2, c.clientWidth / 2, c.clientHeight / 2)], ['−', () => acerca(.5, c.clientWidth / 2, c.clientHeight / 2)], ['◎', () => { [cx, cz] = estado().yo; ancho = 46; elegido = D.hex(cx, cz); detalle(); pide(); }], ...(D.amplio(mapas) ? [['Continente', () => { const [, w, h] = lienzo(c); cx = 768 * D.ESCALA - 80 * D.ESCALA; cz = 512 * D.ESCALA - 72 * D.ESCALA; ancho = min(w / 1536, h / 1024) * D.HEX_M / D.ESCALA; elegido = null; detalle(); pide(); }]] : [])]) { const b = el(doc, 'button', '', t); b.type = 'button'; b.onclick = f; zoom.append(b); }
     const dedos = new Map(); let movido = 0;
     const local = e => { const b = c.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
     c.onpointerdown = e => { c.setPointerCapture(e.pointerId); dedos.set(e.pointerId, local(e)); if (dedos.size === 1) movido = 0; };

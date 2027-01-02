@@ -99,14 +99,12 @@
   ],
   "D1": [
    "dragonborn",
-   "tabaxi",
    "humanos",
    "thri-kreen",
    "felinae"
   ],
   "D2": [
    "genasi",
-   "tabaxi",
    "humanos",
    "dragonborn",
    "felinae"
@@ -208,7 +206,6 @@
    "humanos"
   ],
   "PB-DAR1": [
-   "tabaxi",
    "humanos",
    "thri-kreen",
    "felinae"

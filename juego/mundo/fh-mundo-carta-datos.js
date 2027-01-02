@@ -91,15 +91,18 @@
     return {pisa, revela, guarda, estado: (q, r) => m.get(clave(q, r)) || 0, todos: () => [...m].map(([k, e]) => [...k.split(',').map(Number), e])};
   }
 
-  /* Los mapas que se traen. Sin ninguno no se consulta nada. El general enseña lo que has andado; el geológico
-     suma los biomas y el de locaciones las ciudades y pueblos. zona: {q, r, radio} en HEX; sin ella, todo el mundo. */
-  const MAPAS = Object.freeze({mapa: 'Mapa', mapa_geologico: 'Mapa geológico', mapa_locaciones: 'Mapa de locaciones'});
+  /* Los mapas que se traen. Sin ninguno no se consulta nada. El general enseña lo que has andado; el de zona
+     (un 'mapa' con zona), sus biomas y poblados; el continental, la tierra y el mar de todo Eirden; el geológico,
+     los biomas; el de locaciones, ciudades y pueblos. zona: {q, r, radio} en HEX; sin ella, todo el mundo. */
+  const MAPAS = Object.freeze({mapa: 'Mapa', mapa_continental: 'Mapa continental', mapa_geologico: 'Mapa geológico', mapa_locaciones: 'Mapa de locaciones'});
   const cubre = (mapas, tipo, q, r) => mapas.some(p => p.tipo === tipo && (!p.zona || max(abs(q - p.zona.q), abs(r - p.zona.r), abs(q + r - p.zona.q - p.zona.r)) <= p.zona.radio));
   const URBANOS = new Set(['villa', 'pueblo', 'puerto', 'ciudad', 'ciudad_chica', 'ciudad_grande', 'metropolis']);
+  // Si trae con qué ver el continente entero.
+  const amplio = mapas => mapas.some(p => p.tipo !== 'mapa' && !p.zona);
   /* Qué se sabe de un HEX. suelo: su bioma; todo: asentamiento, huella y lugares; urbe: si un mapa delata este tipo de sitio. */
   function ve(mem, mapas, q, r) {
-    const e = mem.estado(q, r), geo = cubre(mapas, 'mapa_geologico', q, r), loc = cubre(mapas, 'mapa_locaciones', q, r);
-    return {e, suelo: e > 0 || geo, todo: e === 2, urbes: loc, alfa: e === 1 && !geo ? .5 : 1, sitio: s => !!s && (e === 2 || loc && URBANOS.has(s.tipo))};
+    const e = mem.estado(q, r), zona = cubre(mapas.filter(p => p.zona), 'mapa', q, r), geo = zona || cubre(mapas, 'mapa_geologico', q, r), loc = cubre(mapas, 'mapa_locaciones', q, r);
+    return {e, suelo: e > 0 || geo, todo: e === 2, urbes: loc, alfa: e === 1 && !geo ? .5 : 1, sitio: s => !!s && (e === 2 || (loc || zona) && URBANOS.has(s.tipo))};
   }
 
   const distancia = (yo, q, r) => { const [x, z] = centro(q, r); return hypot(x - yo[0], z - yo[1]); };
@@ -112,5 +115,5 @@
   }
   const metros = m => m < 1000 ? `${round(m / 10) * 10} m` : `${(m / 1000).toFixed(m < 10000 ? 1 : 0)} km`;
 
-  return {HEX_M, ROW_M, ESCALA, ORIGEN, VECINOS, BIOMAS, STORE, MAPAS, cubre, ve, metro, atlas, centro, hex, bioma, clima, crea, memoria, distancia, conocidos, metros};
+  return {HEX_M, ROW_M, ESCALA, ORIGEN, VECINOS, BIOMAS, STORE, MAPAS, cubre, amplio, ve, metro, atlas, centro, hex, bioma, clima, crea, memoria, distancia, conocidos, metros};
 });
