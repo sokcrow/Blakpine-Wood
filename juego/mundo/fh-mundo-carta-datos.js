@@ -38,7 +38,7 @@
   const clima = (temp, lluvia) => (temp < 0 ? 'Helado' : temp < 7 ? 'Frío' : temp < 17 ? 'Templado' : temp < 24 ? 'Cálido' : 'Ardiente') + (lluvia < 300 ? ' y seco' : lluvia > 1400 ? ' y muy lluvioso' : lluvia > 800 ? ' y lluvioso' : '');
 
   /* terreno: terrain.bin. climas: función (x, y) → [temp, lluvia] o null. vectores: ríos y caminos en atlas. */
-  function crea({terreno, climas = () => null, nodos = [], pueblos = {}, facciones = [], vectores = {}, especies = {}}) {
+  function crea({terreno, climas = () => null, nodos = [], pueblos = {}, facciones = [], vectores = {}, especies = {}}) { // especies: {id del sitio: [quiénes viven ahí]}
     function celda(x, y) {
       if (x < 0 || y < 0 || x >= W || y >= H) return null;
       const i = (floor(y / LADO) * (W / LADO) + floor(x / LADO)) * LADO * LADO * 4 + ((y % LADO) * LADO + x % LADO) * 4, f = terreno[i + 3];
@@ -51,7 +51,7 @@
     const sitios = new Map(), nombres = new Map(facciones.map(f => [f.id, f.name]));
     for (const n of nodos) {
       if (n.type === 'posta' || !Number.isFinite(n.x)) continue;
-      const celdas = pueblos[n.id]?.cells || [hex(...metro(n.x, n.y))], s = {id: n.id, nombre: n.name, tipo: pueblos[n.id]?.size || n.type, reino: nombres.get(n.factionId) || null, especie: especies[n.factionId] || null, celdas};
+      const celdas = pueblos[n.id]?.cells || [hex(...metro(n.x, n.y))], s = {id: n.id, nombre: n.name, tipo: pueblos[n.id]?.size || n.type, reino: nombres.get(n.factionId) || null, especies: especies[n.id] || [], celdas};
       for (const c of celdas) sitios.set(clave(...c), s);
     }
     // El bioma de una celda del atlas, con sus vecinas: lo usan la carta y el terreno.
@@ -76,7 +76,7 @@
     return {info, celda, suelo, sitios, vectores};
   }
 
-  /* Lo explorado: 2 = pisado, 1 = visto de lejos. Se guarda aparte de la partida vieja. */
+  /* Lo explorado: 2 = pisado (o revelado por quien dirige), 1 = el HEX de junto: solo su terreno. */
   const STORE = 'lumen.carta';
   function memoria(storage, lugares = []) {
     const m = new Map();
@@ -84,20 +84,33 @@
     const ver = (q, r) => { const k = clave(q, r); if (!m.has(k)) m.set(k, 1); };
     const guarda = () => { try { storage?.setItem(STORE, JSON.stringify({v: 1, vistos: [...m].filter(e => e[1] === 1).map(e => e[0]), pisados: [...m].filter(e => e[1] === 2).map(e => e[0])})); } catch { /* lleno */ } };
     function pisa(q, r, calla) { if (m.get(clave(q, r)) === 2) return false; m.set(clave(q, r), 2); for (const [a, b] of VECINOS) ver(q + a, r + b); if (!calla) guarda(); return true; }
+    // Quien dirige descubre una zona entera: el HEX (q, r) y los que estén a radio pasos.
+    function revela(q, r, radio = 0) { for (let a = -radio; a <= radio; a++) for (let b = max(-radio, -a - radio); b <= min(radio, radio - a); b++) m.set(clave(q + a, r + b), 2); guarda(); }
     // Partidas anteriores: donde ya se descubrió algo, se estuvo.
     for (const p of lugares) pisa(p.q, p.r, true);
-    return {pisa, guarda, estado: (q, r) => m.get(clave(q, r)) || 0, todos: () => [...m].map(([k, e]) => [...k.split(',').map(Number), e])};
+    return {pisa, revela, guarda, estado: (q, r) => m.get(clave(q, r)) || 0, todos: () => [...m].map(([k, e]) => [...k.split(',').map(Number), e])};
+  }
+
+  /* Los mapas que se traen. Sin ninguno no se consulta nada. El general enseña lo que has andado; el geológico
+     suma los biomas y el de locaciones las ciudades y pueblos. zona: {q, r, radio} en HEX; sin ella, todo el mundo. */
+  const MAPAS = Object.freeze({mapa: 'Mapa', mapa_geologico: 'Mapa geológico', mapa_locaciones: 'Mapa de locaciones'});
+  const cubre = (mapas, tipo, q, r) => mapas.some(p => p.tipo === tipo && (!p.zona || max(abs(q - p.zona.q), abs(r - p.zona.r), abs(q + r - p.zona.q - p.zona.r)) <= p.zona.radio));
+  const URBANOS = new Set(['villa', 'pueblo', 'puerto', 'ciudad', 'ciudad_chica', 'ciudad_grande', 'metropolis']);
+  /* Qué se sabe de un HEX. suelo: su bioma; todo: asentamiento, huella y lugares; urbe: si un mapa delata este tipo de sitio. */
+  function ve(mem, mapas, q, r) {
+    const e = mem.estado(q, r), geo = cubre(mapas, 'mapa_geologico', q, r), loc = cubre(mapas, 'mapa_locaciones', q, r);
+    return {e, suelo: e > 0 || geo, todo: e === 2, urbes: loc, alfa: e === 1 && !geo ? .5 : 1, sitio: s => !!s && (e === 2 || loc && URBANOS.has(s.tipo))};
   }
 
   const distancia = (yo, q, r) => { const [x, z] = centro(q, r); return hypot(x - yo[0], z - yo[1]); };
   /* Lo que el jugador conoce, del más cercano al más lejano. lugares: [{q, r, kind, name}]. */
-  function conocidos({carta, mem, lugares = [], yo}) {
+  function conocidos({carta, mem, lugares = [], mapas = [], yo}) {
     const out = [], vistos = new Set();
-    for (const p of lugares) if (mem.estado(p.q, p.r)) out.push({q: p.q, r: p.r, clase: p.kind, nombre: p.name, m: distancia(yo, p.q, p.r)});
-    for (const [k, s] of carta.sitios) { if (vistos.has(s.id)) continue; const [q, r] = k.split(',').map(Number); if (!mem.estado(q, r)) continue; vistos.add(s.id); const c = s.celdas.filter(c => mem.estado(...c)).sort((a, b) => distancia(yo, ...a) - distancia(yo, ...b))[0]; out.push({q: c[0], r: c[1], clase: s.tipo, nombre: s.nombre, m: distancia(yo, ...c)}); }
+    for (const p of lugares) if (mem.estado(p.q, p.r) === 2) out.push({q: p.q, r: p.r, clase: p.kind, nombre: p.name, m: distancia(yo, p.q, p.r)});
+    for (const [k, s] of carta.sitios) { if (vistos.has(s.id)) continue; const c = s.celdas.filter(c => ve(mem, mapas, ...c).sitio(s)).sort((a, b) => distancia(yo, ...a) - distancia(yo, ...b))[0]; if (!c) continue; vistos.add(s.id); out.push({q: c[0], r: c[1], clase: s.tipo, nombre: s.nombre, m: distancia(yo, ...c)}); }
     return out.sort((a, b) => a.m - b.m);
   }
   const metros = m => m < 1000 ? `${round(m / 10) * 10} m` : `${(m / 1000).toFixed(m < 10000 ? 1 : 0)} km`;
 
-  return {HEX_M, ROW_M, ESCALA, ORIGEN, VECINOS, BIOMAS, STORE, metro, atlas, centro, hex, bioma, clima, crea, memoria, distancia, conocidos, metros};
+  return {HEX_M, ROW_M, ESCALA, ORIGEN, VECINOS, BIOMAS, STORE, MAPAS, cubre, ve, metro, atlas, centro, hex, bioma, clima, crea, memoria, distancia, conocidos, metros};
 });

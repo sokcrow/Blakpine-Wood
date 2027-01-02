@@ -41,3 +41,25 @@ test('salen los ocho biomas', () => {
   for (let r = 0; r < 1000; r += 3) for (let x = 0; x < 1500; x += 3) { const f = carta.info(...D.hex(...D.metro(x, r))); if (f) vistos.add(f.bioma); }
   for (const b of Object.keys(D.BIOMAS).filter(b => b !== 'artico')) assert.ok(vistos.has(b), b);
 });
+
+test('el HEX de junto no delata poblados; los mapas revelan solo lo suyo', () => {
+  const s = [...carta.sitios.values()].find(v => v.tipo === 'villa'), [q, r] = s.celdas[0], mem = D.memoria(almacen());
+  mem.pisa(q - 1, r);
+  let v = D.ve(mem, [{tipo: 'mapa'}], q, r);
+  assert.equal(v.e, 1); assert.equal(v.alfa, .5); assert.equal(v.sitio(s), false);
+  v = D.ve(D.memoria(almacen()), [{tipo: 'mapa_geologico'}], q, r);
+  assert.equal(v.suelo, true); assert.equal(v.sitio(s), false);
+  v = D.ve(D.memoria(almacen()), [{tipo: 'mapa_locaciones'}], q, r);
+  assert.equal(v.suelo, false); assert.equal(v.sitio(s), true);
+  assert.equal(D.ve(D.memoria(almacen()), [{tipo: 'mapa_locaciones', zona: {q: q + 9, r, radio: 2}}], q, r).sitio(s), false);
+});
+
+test('quien dirige revela una zona', () => {
+  const st = almacen(); D.memoria(st).revela(50, 50, 2);
+  const m = D.memoria(st); assert.equal(m.estado(52, 48), 2); assert.equal(m.estado(53, 50), 0); assert.equal(m.todos().length, 19);
+});
+
+test('cada asentamiento dice quiénes viven ahí', () => {
+  const e = json('especies.json').lugares;
+  for (const v of new Set(carta.sitios.values())) if (v.tipo !== 'fortaleza') assert.ok(e[v.id]?.length, v.id);
+});

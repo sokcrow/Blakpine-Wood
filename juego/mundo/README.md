@@ -4,7 +4,7 @@ Prueba en vivo: `juego/mundo/index.html`. Todo se mide en metros. Lo que se ve, 
 
 | Archivo | Qué hace |
 |---|---|
-| `fh-mundo-carta-datos.js` y `fh-mundo-carta.js` | La carta nueva: qué se sabe de cada HEX, lo explorado, el continente con zoom y el minimapa. Aún sin conectar al juego |
+| `fh-mundo-carta-datos.js` y `fh-mundo-carta.js` | La carta: se consulta solo con un mapa en el inventario. Lo no andado queda en negro; el HEX de junto, al 50 % y sin poblados. El geológico suma biomas; el de locaciones, ciudades y pueblos; quien dirige puede revelar zonas. Especies en `data/worlds/eirden/especies.json`. Aún sin conectar al juego |
 | `fh-mundo-bioma.js` | Relieve, agua, plantas y caminos de cada bioma desde los datos de Eirden; `zona(i, j)` da un cuadro de 96 m y `dato(q, r)` lo que sabrán las criaturas. Aún sin conectar al juego |
 | `fh-mundo-campamento.js` | Una fogata por grupo y una casa de campaña por jugador (menú de Descanso, al aire libre). Montar no descansa: hay que dormirse |
 | `fh-mundo-forma.js` | Piezas sólidas (caja, poste, viga, roca, prisma), espacio, rayos, suelo, techo y empujes |
