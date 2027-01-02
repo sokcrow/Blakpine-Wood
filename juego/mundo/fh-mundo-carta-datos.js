@@ -54,18 +54,26 @@
       const celdas = pueblos[n.id]?.cells || [hex(...metro(n.x, n.y))], s = {id: n.id, nombre: n.name, tipo: pueblos[n.id]?.size || n.type, reino: nombres.get(n.factionId) || null, especie: especies[n.factionId] || null, celdas};
       for (const c of celdas) sitios.set(clave(...c), s);
     }
-    function info(q, r) {
-      const [x, y] = atlas(...centro(q, r)).map(round), c = celda(x, y); if (!c) return null;
+    // El bioma de una celda del atlas, con sus vecinas: lo usan la carta y el terreno.
+    const hechas = new Map();
+    function suelo(x, y) {
+      const k = y * W + x; let v = hechas.get(k); if (v !== undefined) return v;
+      const c = celda(x, y); if (!c) return null;
       let bajo = c.alto, sube = c.alto, orilla = false;
-      for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const v = celda(x + i, y + j); if (!v) continue; if (!v.tierra) { orilla = true; continue; } bajo = min(bajo, v.alto); sube = max(sube, v.alto); }
-      const [temp, lluvia] = climas(x, y) || [12, 700], k = clave(q, r), sitio = sitios.get(k) || null;
-      const tipo = c.tierra ? bioma({code: c.code || 5, bosque: c.bosque, alto: c.alto, salto: sube - bajo, temp}) : 'agua';
+      for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const n = celda(x + i, y + j); if (!n) continue; if (!n.tierra) { orilla = true; continue; } bajo = min(bajo, n.alto); sube = max(sube, n.alto); }
+      const [temp, lluvia] = climas(x, y) || [12, 700];
+      v = {alto: c.alto, tierra: c.tierra, lago: c.lago, orilla, temp, lluvia, bioma: c.tierra ? bioma({code: c.code || 5, bosque: c.bosque, alto: c.alto, salto: sube - bajo, temp}) : 'agua'};
+      hechas.set(k, v); return v;
+    }
+    function info(q, r) {
+      const [x, y] = atlas(...centro(q, r)).map(round), c = suelo(x, y); if (!c) return null;
+      const {orilla, temp, lluvia, bioma: tipo} = c, k = clave(q, r), sitio = sitios.get(k) || null;
       const agua = [c.lago && 'lago', rios.has(k) && 'río', c.tierra && orilla && 'costa', tipo === 'pantano' && 'ciénaga'].filter(Boolean);
       // Un asentamiento aquí o al lado cambia la tierra: tala, campos y veredas.
       const cerca = sitio || VECINOS.map(([a, b]) => sitios.get(clave(q + a, r + b))).find(Boolean) || null;
       return {q, r, bioma: tipo, nombre: c.lago ? 'Lago' : BIOMAS[tipo], altura: round(c.alto), temperatura: temp, lluvia, clima: clima(temp, lluvia), agua, camino: caminos.has(k), asentamiento: sitio, huella: cerca && tipo !== 'agua' ? cerca.nombre : null};
     }
-    return {info, celda, sitios, vectores};
+    return {info, celda, suelo, sitios, vectores};
   }
 
   /* Lo explorado: 2 = pisado, 1 = visto de lejos. Se guarda aparte de la partida vieja. */
