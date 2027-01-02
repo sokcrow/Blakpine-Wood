@@ -67,7 +67,8 @@
   // Lo que se mueve, armado alrededor del origen: se coloca cuadro por cuadro.
   const MOVIL = {
     hoja: t => { const L = t.alto - .55, e = !!t.muro[0], ac = {mat: 'hierro', tint: '#b9c0c6', ghost: true}; return [F.beam([0, 0, 0], [0, -L + .2, 0], .06, .06, {mat: 'hierro', tint: '#4c4f54', ghost: true}), F.solid([[[-.5, -.02], [.5, -.02], [.34, -.34], [0, -.46], [-.34, -.34]].map(([a, b]) => e ? [a, -L + .2 + b, .025] : [.025, -L + .2 + b, a]), [[-.5, -.02], [-.34, -.34], [0, -.46], [.34, -.34], [.5, -.02]].map(([a, b]) => e ? [a, -L + .2 + b, -.025] : [-.025, -L + .2 + b, a])], {...ac, smooth: false})]; },
-    techo: t => t.tramo.map(([x, z]) => caja(x - t.x, 0, z - t.z, 2.36, .3, 2.36, {mat: t.piso[0], tint: tono(t.piso[1], .8), ghost: true})),
+    // Sin tapa de arriba: cuando baja más que la cámara, se sigue viendo a quien está abajo.
+    techo: t => t.tramo.map(([x, z]) => { const P = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => [x - t.x + a * 1.18, z - t.z + b * 1.18]); return F.solid([P.map(p => [p[0], 0, p[1]]), ...P.map((p, i) => { const q = P[(i + 1) % 4]; return [[p[0], 0, p[1]], [q[0], 0, q[1]], [q[0], .05, q[1]], [p[0], .05, p[1]]]; })], {mat: t.piso[0], tint: tono(t.piso[1], .8), ghost: true}); }),
     vagoneta: () => { const A = [[-.34, -.5], [.34, -.5], [.34, .5], [-.34, .5]], B = A.map(([a, b]) => [a * 1.4, b * 1.32]), M = {mat: 'tabla', tint: '#6f5a48', ghost: true}, H = {mat: 'hierro', tint: '#4b4e53', ghost: true}; return [F.solid([A.map(p => [p[0], .34, p[1]]), B.map(p => [p[0], .94, p[1]]), ...[0, 1, 2, 3].map(i => { const j = (i + 1) % 4; return [[A[i][0], .34, A[i][1]], [A[j][0], .34, A[j][1]], [B[j][0], .94, B[j][1]], [B[i][0], .94, B[i][1]]]; })], M), caja(0, .9, 0, 1.02, .08, 1.38, H), ...[-1, 1].flatMap(a => [-1, 1].map(b => caja(a * .36, .02, b * .36, .08, .32, .32, H)))]; }
   };
   const VAIVEN = 3.4, ABRE = .62; // la hoja: segundos de ida y vuelta, y cuánto se abre (radianes)

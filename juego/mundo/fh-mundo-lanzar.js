@@ -85,7 +85,7 @@
     const toggle = (d, boom) => { const w = d.open ? -Math.sign(d.angle) : d.only || -d.side(me().pos); if (!d.open) d.way = 0; d.thrower = null; d.spin = w * (boom ? 3.6 : 2); swinging.add(d); };
     function land(s, t, at) {
       const name = look(s).name || s.name;
-      if (s.heal) { const n = G.heal(s, mod(), h.die); if (t.kind === 'persona') return h.mend(t.p, n); const L = h.life(), was = L.hp; L.hp = min(L.max, L.hp + n); h.vital(); return say(`${name}: recuperas ${L.hp - was} PG.`, 'good'); }
+      if (s.heal) { const n = G.heal(s, mod(), h.die); if (t.kind === 'persona') return h.mend(t.p, n); const L = h.life(), was = L.hp; if (L.cursed) return say('Una maldición no deja que cierren tus heridas. Se quita al dormir la noche.', 'bad', {short: 'Maldito'}); L.hp = min(L.max, L.hp + n); h.vital(); return say(`${name}: recuperas ${L.hp - was} PG.`, 'good'); }
       if (s.id === 'luz') { lit(t.kind === 'yo' ? null : at); return say(t.kind === 'yo' ? 'Tu equipo brilla: luz clara a 20 pies y tenue otros 20, por una hora.' : 'Queda una luz ahí por una hora.', 'good', {short: 'Luz'}); }
       if (s.id === 'abrir') { t.d.cancelDeferred(); t.d.locked = false; h.noise({at: doorAt(t.d), r: 30, what: 'golpe'}); h.forced(t.d); return say('El cerrojo salta con un golpe que se oye en toda la calle.', 'good', {short: 'Sin llave'}); }
       if (t.kind === 'puerta') { const was = t.d.open; toggle(t.d, s.id === 'taumaturgia'); return say(was ? 'La puerta se cierra.' : 'La puerta se abre sola.', 'good'); }
