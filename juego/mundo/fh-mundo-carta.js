@@ -9,18 +9,23 @@
   const TIPO = {villa: 'Villa', pueblo: 'Pueblo', puerto: 'Puerto', ciudad: 'Ciudad', ciudad_chica: 'Ciudad', ciudad_grande: 'Gran ciudad', metropolis: 'Metrópolis', fortaleza: 'Fortaleza', caserio: 'Caserío', abandonado: 'Caserío abandonado', ruina: 'Ruinas', estanque: 'Estanque', cueva: 'Cueva'};
   const FONDO = '#17130f', ORO = '#d9b45a';
 
-  const CSS = `.carta{position:absolute;inset:0;background:${FONDO};color:#eadfc4;font:13px/1.35 Georgia,serif;overflow:hidden;touch-action:none;user-select:none;z-index:40}
+  const CSS = `.carta{position:absolute;inset:0;background:${FONDO};color:#f3e7cf;font:500 15px/1.35 "Alegreya Sans",system-ui,sans-serif;overflow:hidden;touch-action:none;user-select:none;z-index:40}
 .carta canvas{position:absolute;inset:0;width:100%;height:100%}
-.carta header{position:absolute;left:10px;top:8px;display:flex;gap:10px;align-items:center;text-shadow:0 1px 3px #000}
-.carta header b{font-size:16px;color:${ORO}}
-.carta button{font:inherit;color:#eadfc4;background:#241d15ee;border:1px solid #6d5a34;border-radius:8px;min-width:42px;min-height:42px;padding:0 10px}
-.carta .zoom{position:absolute;right:10px;bottom:10px;display:flex;flex-direction:column;gap:6px}
-.carta .cerrar{position:absolute;right:10px;top:8px}
-.carta .ficha{position:absolute;left:10px;bottom:10px;width:min(270px,46vw);max-height:calc(100% - 62px);overflow:auto;background:#241d15f2;border:1px solid #6d5a34;border-radius:10px;padding:8px 10px}
-.carta .ficha h3{margin:0 0 4px;font-size:15px;color:${ORO}}
-.carta .ficha p{margin:2px 0}
-.carta .ficha small{color:#b8a985}
-.carta .ficha button{display:block;width:100%;margin:4px 0;text-align:left}`;
+.carta header{position:absolute;left:max(10px,env(safe-area-inset-left));top:6px;display:flex;gap:12px;align-items:baseline;padding:4px 14px 6px;background:#0b0907e0;border-bottom:1px solid #8a6a41;border-radius:3px;pointer-events:none}
+.carta header b{font:600 26px/1 "Grenze Gotisch",Georgia,serif;color:#f4d493}
+.carta header span{font-size:13px;color:#bfae8c}
+.carta button{font:800 16px/1.15 "Alegreya Sans",system-ui,sans-serif;color:#f3e7cf;background:#1a120bf2;border:1px solid #8a6a41;border-radius:3px;box-shadow:inset 0 0 0 3px #1a120b,inset 0 0 0 4px #8a6a4166;min-width:44px;min-height:44px;padding:4px 12px;cursor:pointer;touch-action:manipulation}
+.carta button:active{background:#3a2a17}.carta button:focus-visible{outline:3px solid #f4d493;outline-offset:2px}
+.carta button.si{color:#180f06;background:#d9ad61;border-color:#f4d493;box-shadow:inset 0 0 0 3px #d9ad61,inset 0 0 0 4px #180f0666}
+.carta .zoom{position:absolute;right:max(10px,env(safe-area-inset-right));bottom:10px;display:flex;flex-direction:column;gap:6px}
+.carta .zoom button{width:48px;min-height:48px;padding:0;font-size:24px;color:#f4d493}
+.carta .cerrar{position:absolute;right:max(10px,env(safe-area-inset-right));top:8px}
+.carta .ficha{position:absolute;left:max(10px,env(safe-area-inset-left));bottom:10px;width:min(300px,46vw);max-height:calc(100% - 64px);box-sizing:border-box;overflow:auto;overscroll-behavior:contain;touch-action:pan-y;background:#0b0907f2;border:1px solid #8a6a41;border-top:2px solid #d9ad61;border-radius:4px;padding:10px;scrollbar-width:thin;scrollbar-color:#8a6a41 transparent}
+.carta .ficha h3{margin:0 0 4px;font:600 28px/1.05 "Grenze Gotisch",Georgia,serif;color:#f4d493}
+.carta .ficha p{margin:3px 0}
+.carta .ficha small{color:#bfae8c}
+.carta .ficha button{display:block;width:100%;margin:8px 0 0}
+.carta .ficha.lista{display:grid;grid-template-columns:1fr 1fr;gap:6px;align-content:start}.carta .ficha.lista button{margin:0;padding:4px 6px}`;
   function estilos(doc) { if (doc.getElementById('carta-css')) return; const s = doc.createElement('style'); s.id = 'carta-css'; s.textContent = CSS; doc.head.append(s); }
 
   /* Pinta lo que se sabe. s: pixeles por metro; (cx, cz): metro al centro. */
@@ -60,10 +65,10 @@
     // Un dibujo por cada HEX que ocupan y el nombre una vez.
     const puestos = new Set();
     for (const {x, z, sitio} of iconos) casas(g, x, z, max(inicio ? 11 : 4, min(r * .7, 22)), URBE[sitio.tipo] || 1);
-    g.font = '13px Georgia,serif'; g.textAlign = 'center'; g.lineJoin = 'round';
+    g.font = '13px "Alegreya Sans",sans-serif'; g.textAlign = 'center'; g.lineJoin = 'round';
     const rotulo = (t, x, z) => { g.lineWidth = 3; g.strokeStyle = '#000b'; g.strokeText(t, x, z); g.fillStyle = '#fff4d6'; g.fillText(t, x, z); };
     for (const {x, z, sitio} of iconos) if (!puestos.has(sitio.id) && (inicio || ancho > 14 || URBE[sitio.tipo] >= 4)) { puestos.add(sitio.id); rotulo(sitio.nombre, x, z + max(14, r * .75)); }
-    if (ancho > 16) for (const p of lugares) { if (mem.estado(p.q, p.r) !== 2) continue; const [mx, mz] = D.centro(p.q, p.r), x = X(mx), z = Z(mz), k = max(6, min(r * .34, 13)); g.beginPath(); g.arc(x, z, k, 0, PI * 2); g.fillStyle = '#241d15'; g.fill(); g.strokeStyle = ORO; g.lineWidth = 1.5; g.stroke(); g.fillStyle = '#fff4d6'; g.font = `${k * 1.4}px Georgia,serif`; g.textBaseline = 'middle'; g.fillText(LUGAR[p.kind] || '•', x, z + 1); g.textBaseline = 'alphabetic'; }
+    if (ancho > 16) for (const p of lugares) { if (mem.estado(p.q, p.r) !== 2) continue; const [mx, mz] = D.centro(p.q, p.r), x = X(mx), z = Z(mz), k = max(6, min(r * .34, 13)); g.beginPath(); g.arc(x, z, k, 0, PI * 2); g.fillStyle = '#241d15'; g.fill(); g.strokeStyle = ORO; g.lineWidth = 1.5; g.stroke(); g.fillStyle = '#fff4d6'; g.font = `${k * 1.4}px "Alegreya Sans",sans-serif`; g.textBaseline = 'middle'; g.fillText(LUGAR[p.kind] || '•', x, z + 1); g.textBaseline = 'alphabetic'; }
     if (elegido && ancho >= 7) { const [mx, mz] = D.centro(...elegido); forma(X(mx), Z(mz), r); g.strokeStyle = '#fff'; g.lineWidth = 2.5; g.stroke(); }
     // Tú.
     if (inicio) return;
@@ -132,16 +137,16 @@
     }
     const boton = (t, f) => { const b = el(doc, 'button', '', t); b.type = 'button'; b.onclick = f; return b; };
     function escoge() {
-      ficha.textContent = ''; ficha.hidden = false;
+      ficha.textContent = ''; ficha.hidden = false; ficha.classList.toggle('lista', !ciudad);
       if (!ciudad) { for (const k of inicio.ciudades) ficha.append(boton(k.nombre, () => mira(k))); return; }
       ficha.append(el(doc, 'h3', '', ciudad.nombre), el(doc, 'p', '', `${TIPO[ciudad.tipo] || 'Ciudad'}${ciudad.reino ? ' · ' + ciudad.reino : ''}`));
       if (ciudad.especies.length) ficha.append(el(doc, 'p', '', `Viven: ${ciudad.especies.join(', ')}`));
       const va = boton('Empezar aquí', async () => { va.disabled = true; va.textContent = 'Preparando…'; try { await inicio.elige(ciudad.id); } catch (e) { va.disabled = false; va.textContent = 'No se pudo. Otra vez'; console.warn('[Lumen carta]', e); } });
-      ficha.append(va, boton('Ver otra ciudad', () => { ciudad = null; elegido = null; todas(); }));
+      va.className = 'si'; ficha.append(va, boton('Ver otra ciudad', () => { ciudad = null; elegido = null; todas(); }));
     }
     function mira(k) { ciudad = k; ancho = max(ancho, 9); elegido = D.hex(...k.pos); const [, w] = lienzo(c); [cx, cz] = k.pos; cx -= (w > 520 ? 90 : 60) / s(); escoge(); pide(); }
     function todas() {
-      const xs = inicio.ciudades.map(k => k.pos[0]), zs = inicio.ciudades.map(k => k.pos[1]), [, w, h] = lienzo(c), lista = min(270, w * .46) + 80, botones = 110, libre = w - lista - botones;
+      const xs = inicio.ciudades.map(k => k.pos[0]), zs = inicio.ciudades.map(k => k.pos[1]), [, w, h] = lienzo(c), lista = min(300, w * .46) + 80, botones = 110, libre = w - lista - botones;
       ancho = max(.3, min(libre / (max(...xs) - min(...xs) || 1), (h - 120) / (max(...zs) - min(...zs) || 1)) * D.HEX_M);
       cx = (max(...xs) + min(...xs)) / 2 - (lista - botones) / 2 / s(); cz = (max(...zs) + min(...zs)) / 2; escoge(); pide();
     }
