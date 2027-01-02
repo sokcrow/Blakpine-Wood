@@ -3295,6 +3295,10 @@ combate = root.FHMundoCombate.create({THREE, view, place, map, people, folk: tod
     const emptied = new Set();
     function cofre() { return map.cave && me?.mode === 'ground' && !combate?.on ? map.cave.chests.find(c => !emptied.has(c.id) && abs(me.pos[1] - c.y) < 1 && hypot(me.pos[0] - c.x, me.pos[2] - c.z) < 1.5) || null : null; }
     // Los registros del drenaje: desde la calle se baja, desde abajo se sube.
+    // Oro de prueba para comprar caballos y carretas: 1000 po, una sola vez por partida y sobre lo que ya traigas.
+    if (Cab && market && !aparte && !root.localStorage.getItem('lumen.mundo.regalo')) {
+      root.setTimeout(() => { if (!alive || root.localStorage.getItem('lumen.mundo.regalo')) return; market.purse += 100000; stow(); try { root.localStorage.setItem('lumen.mundo.regalo', '1'); } catch {} say('Traes 1000 po de prueba para caballos y carretas.', 'good'); }, 0);
+    }
     const carretas = [], enCarro = () => me && carretas.find(k => k.gente.de(me)) || null;
     function ponCarreta(datos) {
       const o = map.abierto.origen; if (max(abs(datos.en[0] - o[0]), abs(datos.en[1] - o[1])) > place.bound - 8) return;
