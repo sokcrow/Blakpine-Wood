@@ -87,6 +87,14 @@
       return {y, tono, bioma: b, agua, camino: cam, huella: h};
     }
 
+    // El mar y los ríos de un cuadro de 2·half de lado centrado en (cx, cz), en metros locales.
+    function marcas(cx, cz, half, mar) {
+      const marks = [];
+      if (mar) marks.push({kind: 'agua_poligono', type: 'mar', level: 0, polygon: [[-half, -half], [half, -half], [half, half], [-half, half]]});
+      const vistos = new Set(); for (let x = cx - half; x <= cx + half + CAJON; x += CAJON) for (let z = cz - half; z <= cz + half + CAJON; z += CAJON) for (const t of enCajon(rios, min(x, cx + half), min(z, cz + half))) vistos.add(t);
+      for (const t of vistos) { if (aTramo(cx, cz, t.a, t.b)[0] > t.w / 2 + half * 1.5 + 180) continue; const largo = hypot(t.b[0] - t.a[0], t.b[1] - t.a[1]), pasos = max(2, round(largo / 200)), points = [], levels = []; for (let k = 0; k <= pasos; k++) { const f = k / pasos, x = t.a[0] + (t.b[0] - t.a[0]) * f, z = t.a[1] + (t.b[1] - t.a[1]) * f; let u = x, v = z; for (let m = 0; m < 3; m++) { const [a, b] = serpea(u, v); u += x - a; v += z - b; } if (abs(u - cx) > half + t.w / 2 + 400 || abs(v - cz) > half + t.w / 2 + 400) { if (points.length > 1) break; points.length = levels.length = 0; } points.push([u - cx, v - cz]); levels.push(t.na + (t.nb - t.na) * f); } if (points.length > 1) marks.push({kind: 'rio', type: 'rio', profile: 'U', w: t.w, deep: 3, bank: min(6, t.w / 2), points, levels}); }
+      return marks;
+    }
     /* El cuadro (i, j): de x = i·LADO a (i+1)·LADO. things va en metros locales, con el centro del cuadro en (0, 0). */
     function zona(i, j) {
       const cx = (i + .5) * LADO, cz = (j + .5) * LADO, n = LADO / PASO + 1, half = LADO / 2, Y = new Float32Array(n * n), tone = new Uint8Array(n * n);
@@ -94,9 +102,7 @@
       for (let b = 0; b < n; b++) for (let a = 0; a < n; a++) { const p = punto(cx - half + a * PASO, cz - half + b * PASO), k = b * n + a; Y[k] = p.y; tone[k] = p.tono; if (p.y < 0) mar = true; }
       const alto = (x, z) => { const u = tope((x + half) / LADO) * (n - 1), v = tope((z + half) / LADO) * (n - 1), a = min(n - 2, floor(u)), b = min(n - 2, floor(v)), f = u - a, g = v - b, k = b * n + a; return (Y[k] * (1 - f) + Y[k + 1] * f) * (1 - g) + (Y[k + n] * (1 - f) + Y[k + n + 1] * f) * g; };
       const marks = [], things = [];
-      if (mar) marks.push({kind: 'agua_poligono', type: 'mar', level: 0, polygon: [[-half, -half], [half, -half], [half, half], [-half, half]]});
-      // Los ríos que tocan el cuadro, con su nivel bajando.
-      for (const t of new Set(enCajon(rios, cx, cz))) { if (aTramo(cx, cz, t.a, t.b)[0] > t.w / 2 + LADO + 130) continue; const pasos = 24, points = [], levels = []; for (let k = 0; k <= pasos; k++) { const f = k / pasos, x = t.a[0] + (t.b[0] - t.a[0]) * f, z = t.a[1] + (t.b[1] - t.a[1]) * f; let u = x, v = z; for (let m = 0; m < 3; m++) { const [a, b] = serpea(u, v); u += x - a; v += z - b; } if (hypot(u - cx, v - cz) > t.w / 2 + LADO * 2 + t.a.reduce((q, _, m) => q + abs(t.b[m] - t.a[m]), 0) / pasos) continue; points.push([u - cx, v - cz]); levels.push(t.na + (t.nb - t.na) * f); } if (points.length > 1) marks.push({kind: 'rio', type: 'rio', profile: 'U', w: t.w, deep: 3, bank: min(6, t.w / 2), points, levels}); }
+      marks.push(...marcas(cx, cz, half, mar));
       // Siembra: una reja de todo el mundo, así los vecinos no repiten ni dejan huecos.
       for (let a = floor((cx - half) / REJA); a <= floor((cx + half) / REJA); a++) for (let b = floor((cz - half) / REJA); b <= floor((cz + half) / REJA); b++) {
         const x = (a + .15 + .7 * dado(a, b, s + 31)) * REJA, z = (b + .15 + .7 * dado(a, b, s + 32)) * REJA, lx = x - cx, lz = z - cz;
@@ -120,7 +126,7 @@
       const R = RASGOS[f.bioma];
       return {bioma: f.bioma, clima: {nombre: f.clima, temperatura: f.temperatura, lluvia: f.lluvia}, agua: f.agua, comida: max(0, R.comida - (f.lluvia < 300 ? 1 : 0)), peligro: max(0, R.peligro - (f.asentamiento ? 2 : f.huella ? 1 : 0))};
     }
-    return {zona, punto, tipo, dato};
+    return {zona, marcas, punto, tipo, dato, base};
   }
   return {crea, RASGOS, LADO, PASO};
 });

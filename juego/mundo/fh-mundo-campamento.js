@@ -21,14 +21,15 @@
     return null;
   }
 
-  function crea({place, view, store, clave, party = null, quien}) {
+  function crea({place, view, store, clave, party = null, quien, origen = [0, 0]}) { // origen: dónde queda en el mundo el (0, 0) de este lugar
     const puestos = new Map(), KEY = `lumen.${clave}.campamento`, HECHO = `c${clave}.`.slice(0, 20);
     const nombre = tipo => tipo === 'fogata' ? 'fogata' : ('carpa.' + quien).slice(0, 19);
     let datos = {};
     try { datos = JSON.parse(store?.getItem(KEY) || '{}') || {}; } catch { datos = {}; }
     const guarda = () => { try { store?.setItem(KEY, JSON.stringify(datos)); } catch { /* sin almacén dura la sesión */ } };
 
-    function levanta(id, [x, z, yaw = 0]) {
+    function levanta(id, [wx, wz, yaw = 0]) {
+      const x = wx - origen[0], z = wz - origen[1]; if (abs(x) > place.bound || abs(z) > place.bound) return; // quedó en otra parte del mundo
       const y = place.space.floorAt(x, z, 1e4).y, fogata = id === 'fogata';
       const list = fogata ? L.things.fogata({x, z, y, seed: 7}) : L.things.carpa({x, z, y, yaw});
       const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (const s of list) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], s.lo[k]); hi[k] = Math.max(hi[k], s.hi[k]); }
@@ -43,14 +44,15 @@
     for (const [id, v] of Object.entries(datos)) levanta(id, v);
 
     return {
-      tiene: tipo => puestos.has(nombre(tipo)),
+      // Puesto aquí o en otra parte: en cualquier caso, ya no hay otro que montar.
+      tiene: tipo => !!datos[nombre(tipo)],
       /* Lo monta un paso adelante de quien lo pide. Devuelve null, o por qué no se pudo. */
       pon(tipo, pos, yaw) {
-        if (puestos.has(nombre(tipo))) return tipo === 'fogata' ? 'El grupo ya tiene su fogata.' : 'Ya montaste tu casa de campaña.';
+        if (datos[nombre(tipo)]) return tipo === 'fogata' ? 'El grupo ya tiene su fogata.' : 'Ya montaste tu casa de campaña.';
         const lejos = tipo === 'fogata' ? 1.4 : 2, x = round((pos[0] + sin(yaw) * lejos) * 100) / 100, z = round((pos[2] + cos(yaw) * lejos) * 100) / 100;
         const no = estorbo(place, x, z, pos[1]) || ([...puestos.values()].some(p => hypot(p.x - x, p.z - z) < APARTE) ? 'Muy pegado a lo que ya está montado.' : null);
         if (no) return no;
-        cambia(nombre(tipo), [x, z, round(yaw * 100) / 100]); return null;
+        cambia(nombre(tipo), [x + origen[0], z + origen[1], round(yaw * 100) / 100]); return null;
       },
       quita(tipo, pos) { const p = puestos.get(nombre(tipo)); if (!p) return 'No está montado.'; if (pos && hypot(p.x - pos[0], p.z - pos[2]) > 4) return 'Acércate para levantarlo.'; cambia(nombre(tipo), null); return null; },
       /* Bajo una lona no cae lluvia ni nieve. */
