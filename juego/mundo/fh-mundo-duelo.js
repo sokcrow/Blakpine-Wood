@@ -10,7 +10,7 @@
   'use strict';
   const {floor, max, min, ceil} = Math, FT = .3048, mod = v => floor(((v ?? 10) - 10) / 2), SLACK = .55; // SLACK: lo que ocupan los dos cuerpos, en metros
   // Sin flechas, el arco sirve para pegar: arma improvisada, 1d4 y fuerza, sin competencia.
-  const improvised = h => arm('golpe', 'Golpe con el arma', mod(h.str), 1, 4, mod(h.str), 'contundente', {str: true});
+  const improvised = h => arm('golpe', 'Golpe con el arma', mod(h.str), 1, 4, mod(h.str), 'contundente', {str: true, wears: true});
   const arm = (id, name, bonus, count, die, plus, type, more = {}) => Object.freeze({id, name, bonus, count, die, mod: plus, type, reach: 5, ...more});
   // reach: pies que alcanza. far: pies a los que llega con desventaja. times: cuántas veces por acción.
   const FOES = Object.freeze({
@@ -61,8 +61,8 @@
     'swarm-of-bats': {hp: 22, ac: 12, dex: 15, con: 10, int: 2, cr: .25, xp: 50, swarm: true, resist: ['perforante', 'cortante', 'contundente'], attacks: [arm('mordidas', 'Mordidas', 4, 2, 4, 0, 'perforante')]},
     'black-bear': {hp: 19, ac: 11, dex: 10, con: 14, int: 2, cr: .5, xp: 100, speed: 40, attacks: [arm('garras', 'Garras', 3, 2, 4, 2, 'cortante', {times: 2})]},
     'brown-bear': {hp: 34, ac: 11, dex: 10, con: 16, int: 2, cr: 1, xp: 200, speed: 40, attacks: [arm('garras', 'Garras', 5, 2, 6, 4, 'cortante', {times: 2})]},
-    'ochre-jelly': {hp: 45, ac: 8, dex: 6, con: 14, int: 2, cr: 2, xp: 450, speed: 10, resist: ['ácido'], attacks: [arm('seudopodo', 'Seudópodo', 4, 2, 6, 2, 'contundente', {also: [1, 6, 'ácido']})]},
-    'black-pudding': {hp: 85, ac: 7, dex: 5, con: 16, int: 1, cr: 4, xp: 1100, speed: 20, attacks: [arm('seudopodo', 'Seudópodo', 5, 1, 6, 3, 'contundente', {also: [4, 8, 'ácido']})]},
+    'ochre-jelly': {hp: 45, ac: 8, dex: 6, con: 14, int: 2, cr: 2, xp: 450, speed: 10, resist: ['ácido'], splits: ['cortante', 'relámpago'], attacks: [arm('seudopodo', 'Seudópodo', 4, 2, 6, 2, 'contundente', {also: [1, 6, 'ácido']})]},
+    'black-pudding': {hp: 85, ac: 7, dex: 5, con: 16, int: 1, cr: 4, xp: 1100, speed: 20, rusts: true, attacks: [arm('seudopodo', 'Seudópodo', 5, 1, 6, 3, 'contundente', {also: [4, 8, 'ácido']})]},
     'bandit-captain': {hp: 65, ac: 15, dex: 16, con: 14, int: 14, cr: 2, xp: 450, attacks: [arm('cimitarra', 'Cimitarra', 5, 1, 6, 3, 'cortante', {times: 2}), arm('daga', 'Daga', 5, 1, 4, 3, 'perforante', {ranged: true, reach: 20, far: 60})]},
     bandit: {hp: 11, ac: 12, dex: 12, con: 12, int: 10, cr: .125, xp: 25, attacks: [arm('cimitarra', 'Cimitarra', 3, 1, 6, 1, 'cortante'), arm('ballesta', 'Ballesta ligera', 3, 1, 8, 1, 'perforante', {ranged: true, reach: 80, far: 320})]},
     veteran: {hp: 58, ac: 17, dex: 13, con: 14, int: 10, cr: 3, xp: 700, attacks: [arm('espada', 'Espada larga', 5, 1, 8, 3, 'cortante', {times: 2}), arm('ballesta', 'Ballesta pesada', 3, 1, 10, 1, 'perforante', {ranged: true, reach: 100, far: 400})]}
@@ -79,7 +79,7 @@
   function hero(h) {
     const level = levelOf(h), cls = Rules.classes[h.classId] || Rules.classes.fighter, con = h.con ?? 14, C = mod(con), prof = h.prof || Rules.proficiency(level), S = mod(h.str), D = mod(h.dex), half = floor(cls.hitDie / 2) + 1;
     const w = Gear.weapons[h.weaponId] || {die: 1, ability: 'str', type: 'bludgeoning', range: 5, bare: true}, A = w.ability === 'dex' ? D : w.ability === 'finesse' ? max(S, D) : S, ranged = w.range > 10, monk = h.classId === 'monk', die = w.bare && monk ? [4, 6, 8, 10][floor((level + 1) / 6)] || 10 : w.die;
-    const attacks = [arm('arma', w.bare ? 'Puño' : 'Arma', (w.bare && monk ? max(S, D) : A) + prof, w.count || 1, die, w.bare && monk ? max(S, D) : A, TYPES[w.type] || 'contundente', {reach: w.range || 5, ranged, ...(ranged && {far: w.range * 4}), str: w.ability === 'str' || w.ability === 'finesse' && S > D, fine: w.ability === 'finesse' || ranged, times: TWICE.has(h.classId) && level >= 5 ? h.classId === 'fighter' && level >= 11 ? 3 : 2 : 1})];
+    const attacks = [arm('arma', w.bare ? 'Puño' : 'Arma', (w.bare && monk ? max(S, D) : A) + prof, w.count || 1, die, w.bare && monk ? max(S, D) : A, TYPES[w.type] || 'contundente', {...(!w.bare && !ranged && {wears: true}), reach: w.range || 5, ranged, ...(ranged && {far: w.range * 4}), str: w.ability === 'str' || w.ability === 'finesse' && S > D, fine: w.ability === 'finesse' || ranged, times: TWICE.has(h.classId) && level >= 5 ? h.classId === 'fighter' && level >= 11 ? 3 : 2 : 1})];
     const key = CAST[h.classId], K = mod(h[key] ?? 14);
     return {level, prof, max: max(1, cls.hitDie + C + (level - 1) * max(1, half + C)), hitDie: cls.hitDie, con, dex: h.dex ?? 10, int: h.int ?? 10, str: h.str ?? 10, wis: h.wis ?? 10, speed: h.speed || 30, attacks, saves: cls.saves, slots: slotsOf(h.classId, level), spell: key ? {key, mod: K, bonus: K + prof, dc: 8 + K + prof} : null,
       sneak: h.classId === 'rogue' ? ceil(level / 2) : 0, bare: h.classId === 'barbarian' ? 10 + D + C : monk ? 10 + D + mod(h.wis) : 10 + D, powers: Object.keys(POWERS).filter(k => POWERS[k].who === h.classId && level >= (POWERS[k].from || 1))};
@@ -102,12 +102,14 @@
   /* El cuerpo entre pelea y pelea: PG, espacios de conjuro, usos y dados de golpe. Se guarda con la partida. */
   function vida(h, saved = null) {
     const s = hero(h), ok = saved && typeof saved === 'object' ? saved : {}, int = (v, lo, hi, d) => Number.isFinite(v) ? max(lo, min(hi, floor(v))) : d;
-    const me = {sheet: s, max: s.max, hp: int(ok.hp, 0, s.max, s.max), dice: int(ok.dice, 0, s.level, s.level), slots: s.slots.map((n, i) => int(ok.slots?.[i], 0, n, n)), used: Object.fromEntries(Object.keys(POWERS).map(k => [k, int(ok.used?.[k], 0, 9, 0)]))};
+    const me = {sheet: s, max: s.max, hp: int(ok.hp, 0, s.max, s.max), dice: int(ok.dice, 0, s.level, s.level), slots: s.slots.map((n, i) => int(ok.slots?.[i], 0, n, n)), used: Object.fromEntries(Object.keys(POWERS).map(k => [k, int(ok.used?.[k], 0, 9, 0)])),
+      // Lo que el ácido se ha comido del arma que trae: cada punto es −1 al daño y con 5 ya no sirve. Se arregla al dormir la noche.
+      wear: ok.wear?.[0] === h.weaponId ? int(ok.wear[1], 0, WORN, 0) : 0};
     me.left = k => POWERS[k].uses ? max(0, POWERS[k].uses - me.used[k]) : Infinity;
     me.slot = level => { if (!level) return true; for (let i = level - 1; i < me.slots.length; i++) if (me.slots[i] > 0) return i + 1; return false; };
     me.pay = level => { const i = me.slot(level); if (i === true) return 0; if (!i) return false; me.slots[i - 1]--; return i; };
-    me.rest = (long, roll) => { const was = me.hp; for (const k in POWERS) if (long || POWERS[k].rest === 'corto') me.used[k] = 0; if (long) { me.hp = me.max; me.slots = s.slots.slice(); me.dice = min(s.level, me.dice + max(1, floor(s.level / 2))); } else { if (h.classId === 'warlock') me.slots = s.slots.slice(); while (me.dice > 0 && me.max - me.hp >= s.hitDie / 2) { me.dice--; me.hp = min(me.max, me.hp + max(1, roll(s.hitDie) + mod(s.con))); } } return me.hp - was; };
-    me.save = () => ({hp: me.hp, dice: me.dice, slots: me.slots.slice(), used: {...me.used}}); return me;
+    me.rest = (long, roll) => { const was = me.hp; for (const k in POWERS) if (long || POWERS[k].rest === 'corto') me.used[k] = 0; if (long) { me.wear = 0; me.hp = me.max; me.slots = s.slots.slice(); me.dice = min(s.level, me.dice + max(1, floor(s.level / 2))); } else { if (h.classId === 'warlock') me.slots = s.slots.slice(); while (me.dice > 0 && me.max - me.hp >= s.hitDie / 2) { me.dice--; me.hp = min(me.max, me.hp + max(1, roll(s.hitDie) + mod(s.con))); } } return me.hp - was; };
+    me.save = () => ({hp: me.hp, dice: me.dice, slots: me.slots.slice(), used: {...me.used}, ...(me.wear && {wear: [h.weaponId, me.wear]})}); return me;
   }
 
   // Distancia entre dos cuerpos, en pies, ya descontado lo que ocupan.
@@ -116,14 +118,14 @@
   const touch = (height = 1.75, up = 0) => max(.95, (up ? height * .33 + up * .85 : height * .42) + .15), stepIn = (metres, contact) => max(0, min(1.6, metres - contact));
   const gap = metres => max(0, (metres - SLACK) / FT), inReach = (a, metres) => gap(metres) <= a.reach + .3;
 
-  const OUTS = ['', 'caido', 'muriendo', 'estable', 'muerto', 'huyo'], FLAGS = ['dodge', 'loose', 'rage', 'open', 'stabbed'];
+  const WORN = 5, OUTS = ['', 'caido', 'muriendo', 'estable', 'muerto', 'huyo'], FLAGS = ['dodge', 'loose', 'rage', 'open', 'stabbed'];
   const sound = rows => Array.isArray(rows) && rows.length > 1 && rows.length <= 24 && new Set(rows.map(r => r?.[0])).size === rows.length && rows.every(r => Array.isArray(r) && r.length >= 17 && typeof r[0] === 'string' && typeof r[2] === 'string' && r.slice(3, 17).every(v => Number.isFinite(v) && Math.abs(v) < 1e5) && (r[1] === 0 || r[1] === 1) && OUTS[r[7]] !== undefined && r[4] > 0);
   // Lo que se gana se reparte: monedas parejas y las cosas de una en una.
   const share = (purse, loot, n, i) => { n = max(1, n); const bag = {}; let turn = 0; for (const k of Object.keys(loot || {}).sort()) for (let j = 0; j < loot[k]; j++) if (turn++ % n === i) bag[k] = (bag[k] || 0) + 1; return {purse: floor((purse || 0) / n) + (i < (purse || 0) % n ? 1 : 0), bag}; };
 
   /* units: [{id, name, side: 'jugador'|'enemigo', hp, max, ac, dex, con, int, speed, attacks, …}]. roll(caras) tira un dado. */
   function create({units, near = () => true, roll = s => 1 + floor(Math.random() * s)}) {
-    const seat = u => ({speed: 30, saves: [], half: 1, ...u, max: u.max ?? u.hp, move: 0, action: 0, bonus: 0, reaction: 1, swings: 0, dodge: false, loose: false, rage: false, open: false, slow: 0, out: u.hp > 0 ? '' : 'caido', deaths: {ok: 0, bad: 0}});
+    const seat = u => ({wear: 0, speed: 30, saves: [], half: 1, ...u, max: u.max ?? u.hp, move: 0, action: 0, bonus: 0, reaction: 1, swings: 0, dodge: false, loose: false, rage: false, open: false, slow: 0, out: u.hp > 0 ? '' : 'caido', deaths: {ok: 0, bad: 0}});
     const all = units.map(seat), by = id => all.find(u => u.id === id);
     const me = {units: all, order: [], round: 0, i: -1, by, surprised: new Set(), get now() { return all.length && me.order[me.i] || null; }}, up = u => !u.out && u.hp > 0, foes = u => all.filter(v => v.side !== u.side && up(v)), pals = u => all.filter(v => v.side === u.side && v !== u && up(v));
     me.up = up; me.foes = foes; me.pals = pals;
@@ -147,15 +149,23 @@
     me.attack = (a, b, k, ctx = {}) => {
       if (ctx.react) a.reaction = 0; else if (a.swings > 0) a.swings--; else { if (!pay(a)) return null; a.swings = (k.times || 1) - 1; } if (a.reckless && !k.ranged) a.open = true;
       const e = edge(a, b, k, ctx), x = roll(20), y = e.k ? roll(20) : x, d = e.k > 0 ? max(x, y) : e.k < 0 ? min(x, y) : x, total = d + k.bonus, ac = b.ac + (ctx.cover || 0), crit = d === 20 || b.out === 'muriendo' && !k.ranged && d !== 1 && total >= ac, hit = d !== 1 && (crit || total >= ac), r = {a, b, k, d, total, ac, crit, hit, edge: e, damage: 0}; if (!hit) return r;
-      let n = harm(a.swarm && a.hp <= a.max / 2 ? ceil(k.count / 2) : k.count, k.die, k.mod + (a.rage && k.str && !k.ranged ? 2 : 0), crit); if (a.sneak && k.fine && !a.stabbed && e.k >= 0 && (e.k > 0 || ctx.flank)) { a.stabbed = true; r.sneak = harm(a.sneak, 6, 0, crit); n += r.sneak; } r.damage = me.hurt(b, n, k.type, crit); if (k.also && !b.out) r.damage += me.hurt(b, harm(k.also[0], k.also[1], 0, crit), k.also[2]);
+      let n = harm(a.swarm && a.hp <= a.max / 2 ? ceil(k.count / 2) : k.count, k.die, k.mod - (k.wears ? a.wear : 0) + (a.rage && k.str && !k.ranged ? 2 : 0), crit); if (a.sneak && k.fine && !a.stabbed && e.k >= 0 && (e.k > 0 || ctx.flank)) { a.stabbed = true; r.sneak = harm(a.sneak, 6, 0, crit); n += r.sneak; } r.damage = me.hurt(b, n, k.type, crit); if (k.also && !b.out) r.damage += me.hurt(b, harm(k.also[0], k.also[1], 0, crit), k.also[2]);
+      if (b.rusts) { if (k.wears) { a.wear = min(WORN, a.wear + 1); r.rust = a.wear; } else if (k.ranged) r.rust = 0; }
       if (k.save && !b.out) { const v = k.save; r.save = me.save(b, v.stat, v.dc); const m = harm(v.count, v.die, 0, false); r.damage += me.hurt(b, r.save.ok ? v.half ? floor(m / 2) : 0 : m, v.type); } return r;
     };
     me.hurt = (b, n, type, crit = false) => {
       if (b.rage && ['cortante', 'perforante', 'contundente'].includes(type)) n = floor(n / 2); if ((b.resist || []).includes(type)) n = floor(n / 2); n = max(0, floor(n)); b.guarded = 0; if (!n) return 0;
       // El resguardo de su armadura: gasta la reacción y una sola vez. No se usa en un rasguño.
       if (b.guard === type && !b.out && b.reaction > 0 && (n >= 4 || n >= b.hp)) { const k = ceil(n / 2); b.guard = null; b.reaction = 0; b.guarded = k; n -= k; if (!n) return 0; }
-      if (b.out === 'muriendo') { b.deaths.bad += crit ? 2 : 1; if (b.deaths.bad >= 3 || n >= b.max) b.out = 'muerto'; return n; } const left = b.hp - n; b.hp = max(0, left); if (!b.hp) b.out = b.lead ? -left >= b.max ? 'muerto' : 'muriendo' : 'caido'; if (b.out) { b.rage = false; b.deaths = {ok: 0, bad: b.out === 'muerto' ? 3 : 0}; } return n;
+      if (b.out === 'muriendo') { b.deaths.bad += crit ? 2 : 1; if (b.deaths.bad >= 3 || n >= b.max) b.out = 'muerto'; return n; } const left = b.hp - n; b.hp = max(0, left); if (!b.hp) b.out = b.lead ? -left >= b.max ? 'muerto' : 'muriendo' : 'caido'; if (b.out) { b.rage = false; b.deaths = {ok: 0, bad: b.out === 'muerto' ? 3 : 0}; }
+      if (!b.out && b.splits?.includes(type) && b.hp >= 10 && b.reaction > 0 && me.bud(b)) { b.reaction = 0; b.parted = true; } return n;
     };
+    /* Lo que se divide: con 10 PG o más, un corte o un relámpago lo parte en dos más chicos con la mitad de lo que le quedaba, y gasta su reacción.
+     * De grande a mediano y de mediano a chico; lo chico ya no se parte. El trozo lleva el id de donde salió: x → x~a, x~b; x~a → x~c. */
+    const origin = u => u.id.split('~'), born = (u, k) => !!by(origin(u)[0] + '~' + k);
+    me.shrunk = u => { const k = origin(u)[1]; return !k ? born(u, 'a') + born(u, 'b') : k === 'a' ? 1 + born(u, 'c') : 2; };
+    me.bud = u => me.shrunk(u) > 1 ? null : origin(u)[0] + '~' + (origin(u)[1] ? 'c' : born(u, 'a') ? 'b' : 'a');
+    me.split = (u, v) => { u.parted = false; if (by(v.id) || !up(u)) return null; const hp = floor(u.hp / 2), n = seat({...v, hp, max: hp}), at = me.order.indexOf(u) + 1; u.hp = u.max = hp; n.init = u.init; all.push(n); me.order.splice(at, 0, n); if (at <= me.i) me.i++; return n; };
     me.heal = (b, n) => { if (b.out && b.out !== 'muriendo') return 0; const was = b.hp; b.hp = min(b.max, b.hp + n); if (b.hp > 0) b.out = ''; return b.hp - was; };
     me.save = (b, ability, dc, plus = 0) => { const x = roll(20), y = ability === 'dex' && b.dodge ? roll(20) : x, d = max(x, y), total = d + mod(b[ability]) + (b.saves.includes(ability) ? b.prof || 2 : 0) + (b.ward || 0) + plus; return {d, total, dc, ok: total >= dc}; };
     me.lastBreath = u => { const d = roll(20), s = u.deaths; if (d === 20) { u.out = ''; u.hp = 1; return {d, ok: true, back: true}; } if (d >= 10) s.ok++; else s.bad += d === 1 ? 2 : 1; if (s.ok >= 3) u.out = 'estable'; if (s.bad >= 3) u.out = 'muerto'; return {d, ok: d >= 10, end: u.out !== 'muriendo'}; };
@@ -187,5 +197,5 @@
   }
   // La hoja de una criatura, lista para pelear.
   const foe = (id, more = {}) => ({...(FOES[id] || FOES.commoner), prof: 2, ...more});
-  return {improvised, OUTS, sound, share, FOES, POWERS, SPELLS, FT, SLACK, touch, stepIn, create, hero, vida, foe, gap, inReach, spellsOf, slotsOf, levelOf, mod};
+  return {improvised, WORN, OUTS, sound, share, FOES, POWERS, SPELLS, FT, SLACK, touch, stepIn, create, hero, vida, foe, gap, inReach, spellsOf, slotsOf, levelOf, mod};
 });
