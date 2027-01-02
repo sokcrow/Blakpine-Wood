@@ -439,6 +439,9 @@
           },'main');
           walk.push(start);
         }
+        if (here && hooks.hexTravel && session === hooks.session) walk.push(button('Viajar por HEX', () => {
+          if (!hooks.ready() || !hooks.hexTravel()) status('Termina la actividad actual antes de viajar.');
+        }));
         if (hooks.walkingExit) walk.push(button('Quitar guía', () => hooks.markRoad(null)));
         travelButtons.replaceChildren(...walk,go,enter,el('small','m-world-distance', route ? route.travelDays.toFixed(1)+' jornadas · '+route.stops.length+' postas' : here ? 'Ubicación actual' : 'Sin ruta accesible'));
       }

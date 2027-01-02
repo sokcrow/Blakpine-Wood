@@ -39,7 +39,7 @@
     function close() { releaseTalk(); drawer.hidden = true; drawer.classList.remove('talk', 'm-dialogue'); }
     function talk(p) {
       if (p.mind.asleep) return say(`${label(p)} duerme.`, 'ya', {short: 'Duerme'}); const armed = c.bare() && !c.focus(), v = Mente.prudent(p, 'platica', {armed}); c.turnTo(p.w.pos); p.chat = 5; sky.pass(1);
-      const r = N.talk(p, {drawn: c.bare(), focus: c.focus(), mod: c.sheet().persuasion, roll: c.roll()}), st = c.state?.() || {}; hero = c.hero(); turn = {said: [], minute: sky.view.minute || 0, doing: rumor?.doing(p)};
+      const r = N.talk(p, {drawn: c.bare(), focus: c.focus(), mod: c.sheet().persuasion, roll: c.sway ? c.sway(p, 'persuasion') : c.roll()}), st = c.state?.() || {}; hero = c.hero(); turn = {said: [], minute: sky.view.minute || 0, doing: rumor?.doing(p)};
       if (p.soul) {
         const feeling = p.b?.feeling;
         const mood = ['feliz', 'triste', 'enojo'].includes(feeling) ? feeling : 'neutral';
@@ -117,9 +117,15 @@
       if (p.soul && follow) { add('Pienso igual', '', () => chat(p, 'si')); add('No lo veo así', '', () => chat(p, 'no')); add('¿Por qué?', '', () => chat(p, 'porque')); add('Otra cosa', '', () => { follow = null; show(text, small); }); add('Adiós', '', close); return paint(); }
       if (p.watch && c.denuncia?.()) add('Denunciar el robo', '', () => show('«' + c.denuncia(p) + '»'));
       if (J) { for (const j of J.ready(p.id)) add('Entregar ' + J.thing(j), '', () => { const t = J.deliver(j); if (t) show(t); }); if (J.has(p.id)) add('¿Hay trabajo?', '', () => { const o = J.ask(p.id); open.deal = o.options; show(`«${o.text}»`); }); }
+      if (!hospedaje && market && p.shop && p.mind.selling && c.closet?.(p)) add('Ver ropa y armaduras', '', () => { drawer.classList.remove('talk'); open = null; p.chat = 8; drawer.hidden = true; c.closet(p, true); });
+      if (market && p.shop === 'herreria' && !open.asked.armas) add('¿Quién hace armaduras?', '', () => { open.asked.armas = true; show(armorer()); });
       if (!Mente.met(p, book)) add('¿Cómo te llamas?', '', () => ask(p)); if (!hospedaje && market && p.shop && p.mind.selling) add(p.shop === 'herreria' ? 'Herramientas y reparaciones' : p.shop === 'almacen' ? 'Comercio y abasto' : 'Vender lo que traes', '', () => { drawer.classList.remove('talk'); open = null; p.chat = 8; c.trade(p, r); });
       if (p.soul) { const l = charla.subjects(p, hero, {...turn, storm: sky.view.fall > .3, night: sky.view.night > .6, temp: sky.view.temp}).filter(o => !open.asked[o.id]), mine = l.filter(o => !o.id.startsWith('tema:')); for (const o of [...l.filter(o => o.id.startsWith('tema:')), ...mine.slice(-1)]) add(o.title, '', () => chat(p, o.id)); if (!read[p.id] && Object.keys(open.asked).length) add('Fijarte en cómo es', 'Perspicacia', () => gaze(p)); }
       if (rumor) { const own = rumor.options(p.id).slice(0, 3); if (!own.some(o => o.verb === 'rumors')) add('¿Qué se oye por ahí?', '', () => hearsay(p)); for (const o of own) add(veil(o.title), o.help, () => pick(p, o)); } add('Adiós', '', close); paint();
+      function armorer() {
+const at = k => Object.values(market.shops).find(v => v.craft === k), go = [[at('armero'), 'medias y pesadas'], [at('curtidor'), 'cuero'], [at('peletero'), 'pieles'], [at('sastre'), 'acolchadas']].filter(v => v[0]).map(([s, what]) => `${s.name}, ${what}`), own = at('herrero') ? 'Yo, anillas y cota de malla. ' : '';
+        return `«${own}${go.length ? 'También ' + go.join('; ') + '. ' : ''}${at('armero') ? 'Lo que no tengan, se encarga a tu medida.' : 'Armero no hay aquí: está en Beinn Odhar.'}»`;
+      }
       function paint() {
         drawer.className = 'm-panel talk m-dialogue';
         drawer.setAttribute('aria-label', 'Plática con ' + label(p));
@@ -292,7 +298,7 @@
     }
     function hearsay(p) { sky.pass(2); const t = open.asked.news ? null : rumor.gossip(p.id); open.asked.news = true; if (!t) return show('«Nada que no sepas ya.»'); const x = 'Dicen que ' + t; Mente.overhear(x, census, book); show(`«${x}»`); }
     function pick(p, o) {
-      let roll = null, extra = {}; const mod = {persuasion: c.sheet().persuasion}[o.skill] ?? max(0, c.sheet().persuasion - 1); sky.pass(o.skill ? 3 : 2); if (o.skill) { const d = c.roll(), dc = rumor.dc(p.id, o.verb), total = d + mod; roll = {total, dc, ok: d === 20 || d > 1 && total >= dc}; extra = {success: roll.ok, natural: d, margin: total - dc}; }
+      let roll = null, extra = {}; const mod = {persuasion: c.sheet().persuasion}[o.skill] ?? max(0, c.sheet().persuasion - 1); sky.pass(o.skill ? 3 : 2); if (o.skill) { const d = c.sway ? c.sway(p, o.skill) : c.roll(), dc = rumor.dc(p.id, o.verb), total = d + mod; roll = {total, dc, ok: d === 20 || d > 1 && total >= dc}; extra = {success: roll.ok, natural: d, margin: total - dc}; }
       const out = rumor.choose(p.id, o.verb, extra), lines = out.lines.filter(l => l.id === p.id).map(l => l.text); for (const t of lines) for (const n of Mente.overhear(t, census, book)) note(`El jugador oyó el nombre de ${n}.`); const SKILL = {persuasion: 'Persuasión', insight: 'Perspicacia', deception: 'Engaño', intimidation: 'Intimidación'}[o.skill] || 'Tirada'; if (roll) say(`${SKILL}: ${roll.total} contra CD ${roll.dc}.`, roll.ok ? 'good' : 'bad', {die: {n: roll.total, dc: roll.dc, ok: roll.ok, name: SKILL}}); if (lines[0] && !open) bubble(p, lines[0], 12); keep(); if (open) show(lines.map(t => `«${t}»`).join(' ') || veil(out.notes[0] || '') || '«…»', lines.length ? veil(out.notes.join(' ')) : '');
     }
 

@@ -48,8 +48,8 @@
     gorro_piel: ['cabeza', 'Gorro de piel', 300, 2, 1, 1, 'Paño arriba y piel alrededor.', 'gorro', '#7a2f35', '#8a6a4a', hat('gorro_piel', '#7a2f35', '#8a6a4a', '#d8b25a'), 'Abriga mucho la cabeza'],
     capucha_piel: ['cabeza', 'Capucha forrada', 350, 2, 2, 2, 'La orilla de piel corta el viento en la cara.', 'gorro', '#5b6b52', '#d9c7a6', hat('capucha_piel', '#5b6b52', '#d9c7a6', '#5a3d2c'), 'Abriga cabeza y cuello'],
     sombrero: ['cabeza', 'Sombrero de ala ancha', 100, 2, 2, 1, 'De fieltro y con punta. Da su propia sombra.', 'sombrero', '#4b3f63', GOLD, hat('sombrero_mago', '#4b3f63', '#2b2240'), 'Da sombra'],
-    capellina: ['cabeza', 'Capellina', 500, 2, 2, 5, 'Casco de ala: para la lluvia de flechas y la del cielo.', 'casco', '#aeb4ba', '#5a3d2c', hat('capellina', '#aeb4ba', '#5a3d2c'), 'Da sombra'],
-    casco_nasal: ['cabeza', 'Casco nasal', 500, 2, 2, 5, 'De una pieza, con guarda en la nariz.', 'casco', '#9aa2a8', '#5a3d2c', hat('nasal', '#9aa2a8', '#5a3d2c'), 'De batalla'],
+    capellina: ['casco', 'Capellina', 500, 2, 2, 4, 'Casco de ala: para la lluvia de flechas y la del cielo.', 'casco', '#aeb4ba', '#5a3d2c', hat('capellina', '#aeb4ba', '#5a3d2c'), 'Da sombra'],
+    casco_nasal: ['casco', 'Casco nasal', 300, 2, 2, 4, 'De una pieza, con guarda en la nariz.', 'casco', '#9aa2a8', '#5a3d2c', hat('nasal', '#9aa2a8', '#5a3d2c'), 'De batalla'],
     tiara: ['cabeza', 'Tiara de plata', 2500, 1, 1, .3, 'Fina. Se nota cuando entras a un salón.', 'aro', '#dfe3e8', '#7fb0cf', adorn('cabeza', 'tiara', '#dfe3e8', '#7fb0cf'), 'De gala'],
     // torso
     camisa: ['torso', 'Camisa de lino', 50, 2, 2, 1, 'Fresca y fácil de lavar.', 'camisa', '#e9dfc8', '#8a6a41', top(cloth('camisa', '#e9dfc8', '#8a6a41', sash)), 'Ligera'],
@@ -117,7 +117,10 @@
     bufanda_brasa: ['cuello', 'Bufanda de brasa', 15000, 2, 1, .5, 'Tibia al tacto. Dicen que la tejieron junto a una forja.', 'rollo', '#d8653a', '#ffd98a', adorn('cuello', 'bufanda', '#d8653a', '#ffd98a'), 'Quita mucho frío', {warm: .3, ours: true}],
     camisa_brisa: ['torso', 'Camisa de brisa', 15000, 2, 2, .5, 'Se mueve aunque no haya viento.', 'camisa', '#bfe0e6', '#5d9ab0', top(cloth('blusa', '#bfe0e6', '#5d9ab0', {sleeve: 'campana', neck: 'v'})), 'Quita mucho calor', {cool: .7, ours: true}]
   };
+  // Los de 'casco' se venden y se doblan como ropa, pero se ponen con la armadura (fh-mundo-arnes).
   const PIECES = Object.freeze(Object.fromEntries(Object.entries(L).map(([id, [slot, name, cost, w, h, lb, text, fold, color, color2, look, perk, magic = null]]) => [id, Object.freeze({slot, name, cost, w, h, lb, text, fold, color, color2, look, perk, magic, icon: {cabeza: 'casco', torso: 'ropa', manos: 'guante', piernas: 'pantalon', pies: 'bota', hombros: 'capa', cuello: fold === 'collar' ? 'collar' : 'bufanda', cintura: 'cinto', cara: 'antifaz'}[slot]})])));
+  // Copos y soles: lo que cada prenda ayuda contra el frío y el calor. Lo que no está aquí da 0.
+  const COPOS = Object.freeze({cinta: 1, caperuza: 1, gorro_lana: 1, gorro_piel: 1, capucha_piel: 1, sueter: 1, sobretunica: 1, habito: 1, sayo_piel: 2, calzas_piel: 1, guantes: 1, manoplas: 1, botas_nieve: 1, botas_invierno: 2, capa: 1, capa_corta: 1, poncho: 1, chaqueta_pieles: 1, capa_proteccion: 1, capa_elfica: 1, cuello_piel: 1, manto: 2, pelliza: 2, zamarra: 2, bufanda: 1, bufanda_brasa: 2, guantes_trepar: 1}), SOLES = Object.freeze({sombrero: 1, sin_mangas: 1, calzon: 1, falda: 1, sandalias: 1, camisa_brisa: 2});
   const TIES = 3;
 
   // Quitar lo que hay en un lugar: así se sabe cuánto aporta, sea comprado o lo que ya traía.
@@ -135,5 +138,5 @@
     if (seed !== null) { const pool = Object.keys(PIECES).filter(k => PIECES[k].magic && !(PIECES[k].magic.warm && hot > .5) && !(PIECES[k].magic.cool && cold > .5)); out[pool[Math.abs(seed) % pool.length]] = 1; }
     return Object.fromEntries(Object.entries(out).filter(e => e[1] > 0));
   }
-  return {WHERE, MAIN, PIECES, TIES, plated, strip, has, goods, things, rack};
+  return {WHERE, MAIN, PIECES, COPOS, SOLES, TIES, plated, strip, has, goods, things, rack};
 });

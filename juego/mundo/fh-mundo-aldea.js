@@ -3,11 +3,12 @@
  * De una receta (zona, tamaño y número) sale siempre la misma villa: un lugar igual a los escritos a mano (fh-mundo-lugar). Puro. */
 (function (root, factory) {
   'use strict';
-  const node = typeof module === 'object' && module.exports, api = Object.freeze(factory(...(node ? [require('./fh-mundo-rutina.js'), require('./fh-mundo-eirden.js'), require('../rules/dnd/fh-dnd-soul.js'), require('./fh-mundo-villa.js'), require('./fh-mundo-calor.js'), require('./fh-mundo-ropero.js'), require('./fh-mundo-taberna.js')] : [root.FHMundoRutina, root.FHMundoEirden, root.FHDndSoul, root.FHMundoVilla, root.FHMundoCalor, root.FHMundoRopero, root.FHMundoTaberna])));
+  const node = typeof module === 'object' && module.exports, api = Object.freeze(factory(...(node ? [require('./fh-mundo-rutina.js'), require('./fh-mundo-eirden.js'), require('../rules/dnd/fh-dnd-soul.js'), require('./fh-mundo-villa.js'), require('./fh-mundo-calor.js'), require('./fh-mundo-ropero.js'), require('./fh-mundo-taberna.js'), require('./fh-mundo-casas.js')] : [root.FHMundoRutina, root.FHMundoEirden, root.FHDndSoul, root.FHMundoVilla, root.FHMundoCalor, root.FHMundoRopero, root.FHMundoTaberna, root.FHMundoCasas])));
   if (node) module.exports = api;
   root.FHMundoAldea = api;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function (Rutina, Eirden, Soul, Villa, Calor, Ropero, Taberna) {
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (Rutina, Eirden, Soul, Villa, Calor, Ropero, Taberna, Casas) {
   'use strict';
+  const Murallas = typeof module === 'object' && module.exports ? require('./fh-mundo-murallas.js') : globalThis.FHMundoMurallas;
   const {sin, cos, hypot, atan2, min, max, abs, floor, round, PI} = Math, sat = v => min(1, max(0, v)), lerp = (a, b, k) => a + (b - a) * k;
   // temp: los grados que suele hacer. month: el mes en que empieza si no se viene de otro lugar.
   const ZONES = Object.freeze({
@@ -44,7 +45,7 @@
   const edge = (L, step = 1.2) => { const out = [[L.x, L.z]]; for (let i = 0; i < 4; i++) { const a = L.corners[i], b = L.corners[(i + 1) % 4], n = max(1, round(hypot(b[0] - a[0], b[1] - a[1]) / step)); for (let k = 0; k < n; k++) out.push([a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n]); } return out; };
   const toLine = (l, x, z) => { let best = 1e9; for (let i = 0; i + 1 < l.length; i++) { const [a, b] = l[i], [c, d] = l[i + 1], q = (c - a) ** 2 + (d - b) ** 2, t = sat(((x - a) * (c - a) + (z - b) * (d - b)) / (q || 1)); best = min(best, hypot(x - a - (c - a) * t, z - b - (d - b) * t)); } return best; };
 
-  const PLAN = Object.fromEntries(Villa.things.filter(t => t.kind === 'casa').map(t => [t.id, t])), WAREHOUSE = {...PLAN.tienda, furnish: PLAN.tienda.furnish.map(f => ({...f, ...(f.name?.startsWith('tienda.') && {name: 'almacen' + f.name.slice('tienda'.length)}), ...(f.tienda === 'tienda' && {tienda: 'almacen'})}))}, FORJA = PLAN.herreria, YARD = Villa.things.filter(t => /^(fragua|barrel|herramientas|amolar|escudos|mesa_venta)$/.test(t.kind) && t.x > 14.5 && t.x < 17.2 && t.z < -2 && t.z > -15);
+  const PLAN = Object.fromEntries(Villa.things.filter(t => t.kind === 'casa').map(t => [t.id, t.id !== 'tienda' ? t : {...t, furnish: t.furnish.map(f => f.vende?.includes('medallon') ? {...f, vende: ['manto', 'cartera', 'botas_nieve', 'guantes']} : f)}])), WAREHOUSE = {...PLAN.tienda, furnish: PLAN.tienda.furnish.map(f => ({...f, ...(f.name?.startsWith('tienda.') && {name: 'almacen' + f.name.slice('tienda'.length)}), ...(f.tienda === 'tienda' && {tienda: 'almacen'})}))}, FORJA = PLAN.herreria, YARD = Villa.things.filter(t => /^(fragua|barrel|herramientas|amolar|escudos|mesa_venta)$/.test(t.kind) && t.x > 14.5 && t.x < 17.2 && t.z < -2 && t.z > -15);
   // Un plano ya probado puesto en otro lado, con las ventanas, el techo y los colores que pide el clima.
   function build(from, name, lot, L, zone, n, o = PLAN[from]) {
     const tag = s => typeof s === 'string' && s.startsWith(from + '.') ? name + s.slice(from.length) : s, windows = L.windows > 2 ? o.windows : o.windows.filter((w, i, l) => l.findIndex(q => (q.floor || 0) === (w.floor || 0)) === i || from === 'templo');
@@ -59,7 +60,7 @@
   function create({zone = 'nieve', size = 'chica', seed = 1, forge = false} = {}) {
     const key = id(zone, size, seed) + (forge && size === 'chica' ? '.forja' : ''); if (made.has(key)) return made.get(key); let spec; const shape = SIZES[size], G = forge && size === 'chica' ? {...shape, with: ['herreria']} : shape, whole = 4 + G.homes + G.with.length;
     // Si no caben todas las casas, el terreno crece un poco y se vuelve a trazar.
-    for (let room = 0; room < 8; room++) { spec = raise(key, zone, size, seed, room * 2.5, G); if (spec.things.filter(t => t.kind === 'casa').length === whole) break; }
+    for (let room = 0; room < 8; room++) { spec = raise(key, zone, size, seed, room * 2.5, G); if (spec.things.filter(t => t.kind === 'casa' && !t.caracol && t.uso !== 'puerta').length === whole) break; }
     made.clear(); made.set(key, spec); return spec;
   }
   function raise(key, zone, size, seed, room, G) {
@@ -111,7 +112,7 @@
     const street = (l, k) => { const p = l[k]; return [p[0], p[1]]; }, loop = [street(main, 1), street(main, 2), [0, -5.6], street(cross, 1), street(cross, 2), [0, 5.6], street(main, 6), street(main, 7), [5.6, 0], street(cross, 4), street(cross, 5), [0, -5.6]].map(p => [...p]);
     if (has('puestos')) for (const k of Object.keys(spots).filter(k => k.startsWith('puerta'))) { const s = spots[k], m = s.at[0] > 0 ? 1 : -1; things.push({kind: 'brasero', x: s.at[0] + 1.55 * m, z: s.at[1] + (s.yaw ? .4 : -.4)}); }
     if (has('ronda')) for (const p of [street(main, 2), street(main, 6), street(cross, 1), street(cross, 5)]) { const l = p[0] === 0 || abs(p[1]) > abs(p[0]) ? [2.5, 0] : [0, 2.5]; for (const m of [1, -1]) { const x = p[0] + l[0] * m, z = p[1] + l[1] * m, lot = lotAt(x, z, 0, [-.35, .35, -.35, .35], {from: 'brasero'}); if (roads.every(q => toLine(q, x, z) > 2) && lots.every(q => apart(lot, q, .5))) { lots.push(lot); things.push({kind: 'brasero', x, z}); break; } } }
-    if (G.wall) { const part = (a, b) => { const n = max(1, round(hypot(b[0] - a[0], b[1] - a[1]) / 20)), p = k => [a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n]; for (let i = 0; i < n; i++) things.push({kind: 'muralla', a: p(i), b: p(i + 1), y: 0, out: 1}); }; part([-H, -H], [-3, -H]); part([3, -H], [H, -H]); part([H, -H + 1], [H, H - 1]); part([H, H], [-H, H]); part([-H, H - 1], [-H, -H + 1]); things.push({kind: 'muralla', a: [-3, -H], b: [3, -H], y: 5, h: 0, out: 1}, {kind: 'porton', x: 0, y: 0, z: -H}, ...[[-H, -H], [H, -H], [-H, H], [H, H]].map(([x, z]) => ({kind: 'torre', x: x + Math.sign(x) * 2, z: z + Math.sign(z) * 2, y: 0, r: 3, h: 7.6, roof: Z.roofs[0]}))); }
+    if (G.wall) things.push(...Murallas.cerco({id: 'muralla', puntos: [[-H, -H], [H, -H], [H, H], [-H, H]], cerrada: true, centro: [0, 0], puertas: [{at: [0, -H], id: 'puerta', turno: false}], y: 0, clima: zone, pueblo: name, color: Z.roofs[0]}).things);
     else if (has('viento')) things.push({kind: 'lowwall', points: [[-R + 5, -R - .5], [-R * .5, -R - 1.8], [-4.2, -R - 1]], h: 1.15}, {kind: 'lowwall', points: [[4.6, -R - 1], [R * .5, -R - 1.8], [R - 5, -R - .5]], h: 1.15});
 
     // ---- el trabajo de afuera
@@ -142,11 +143,11 @@
     const who = k => people.find(p => p.id === k), news = [{text: L.cold > .5 ? 'aquí nadie presume su casa: el dinero se va en leña.' : L.hot > .5 ? 'quien cuida el pozo manda más que quien cobra los impuestos.' : 'este año sobró para adornar la plaza.', who: ['mando', 'posada']}, {text: L.cold > .5 ? 'el guardia que deja apagar su brasero no llega al relevo.' : 'por el camino del norte casi no pasa nadie.', who: ['guardia-dia', 'guardia-noche']}], guiones = [{kind: 'dispute', title: L.cold > .5 ? 'La leña del común' : 'El turno del pozo', issue: L.cold > .5 ? 'la leña del común' : 'el turno del pozo', witness: 'tienda', wantA: 'repartir por familia', villain: 'posada', wantB: 'cobrar a quien gasta más', right: 'both', place: 'la plaza', leader: 'mando', violent: 'no'}];
     const jobs = [...(yard ? [{id: 'lena', who: 'posada', good: 'lena', n: 2, pays: 30, ask: 'Se me acaba la leña y la noche viene fría.', how: 'Hay un hacha junto al tocón, donde la leña del común.', thanks: 'Con esto no se apaga el fogón.'}] : []), {id: 'costales', who: 'tienda', shift: 'athletics', ask: 'Tengo costales que mover y nadie que me ayude.'}], refuge = houses.find(h => h.id === (has_('templo') ? 'templo' : 'posada')), people_ = houses.length * Eirden.SIZES.caserio.hogar;
     const half = (G.wall ? H + 24 : R + 22), hills = Array.from({length: 7}, (_, i) => { const a = (i + r.in(.2, .8)) / 7 * 2 * PI, q = half + 4, x = sin(a) * q, z = cos(a) * q; return abs(x) < 26 ? null : {kind: 'colina', x, z, r: r.in(16, 24), h: r.in(4, 7) * (1 + 1.1 * L.cold), steep: 1.4}; }).filter(Boolean);
-    return {
+    return Casas.visteLugar({
       id: key, name, city: true, aldea: true, zone, size, seed, settlement: {people: people_, realm: 'ARE', kind: 'caserio'}, spawn: [0, gate + (G.wall ? 7 : 5)], yaw: 0, tempo: 'vivo', sky: .3525, chill: chill(zone, Z.month), start: {clock: {year: 1492, month: Z.month, day: 3, minutes: 570}, ...(Z.snow && {snow: Z.snow})}, refuge: refuge && {at: [refuge.x, refuge.z], yaw: refuge.yaw, name: has_('templo') ? 'el templo' : 'la posada'},
       land: {size: half * 2, seed: seed % 997 + 3, wave: .8, ...(Z.ground && {tonos: Z.ground}), marks: [...hills, {kind: 'llano', x: 0, z: 0, w: (G.wall ? H + 6 : R + 1) * 2, d: (G.wall ? H + 6 : R + 1) * 2, y: 0, soft: 7}, {kind: 'camino', w: 3.4, points: [[main[0][0], -half - 4], ...main, ...(G.wall ? [] : [[main[8][0], half + 4]])]}, ...roads.slice(1).map(points => ({kind: 'camino', w: 3, points})), {kind: 'llano', x: 0, z: 0, w: P * 1.72, d: P * 1.72, y: 0, soft: .6, path: 1, stone: true}]},
-      streets: {points, links}, things, spots, wells, rounds: {calles: loop}, shops, tasks, signs, people, jobs, news, guiones, oficios: ['tejido', 'talla', 'cesto', 'mandados', ...(has_('templo') ? ['costura', 'retiro'] : [])], budget: {got: buy.got.map(v => v.name), left: buy.left.map(v => v.name)}, plan: {r: R, half: G.wall ? H : R, wall: !!G.wall, plaza: P, roads, lots}
-    };
+      streets: {points, links}, things, spots, wells, rounds: {calles: G.wall ? [...loop, [14, -H, 5.6], [-14, -H, 5.6]] : loop}, shops, tasks, signs, people, jobs, news, guiones, oficios: ['tejido', 'talla', 'cesto', 'mandados', ...(has_('templo') ? ['costura', 'retiro'] : [])], budget: {got: buy.got.map(v => v.name), left: buy.left.map(v => v.name)}, plan: {r: R, half: G.wall ? H : R, wall: !!G.wall, plaza: P, roads, lots}
+    }, {clima: zone});
   }
   const roots = {
     R: ['Ar', 'Bel', 'Cor', 'Dun', 'El', 'Fen', 'Glen', 'Kel', 'Mor', 'Tor'],
@@ -695,7 +696,8 @@
     if (materials.includes('adobe')) {h.tone='#bd9469';h.roof='#a27952';h.pitch=.28;}
     if (materials.includes('caña')) h.roof='#ad925b';
     if (materials.includes('piedra') && L.cold>.5) h.tone='#a5a6a0';
-    return h;
+    const conserva = {...(materials.includes('caña') && {techo:'balago',tinte:h.roof})};
+    return Casas.viste({...h,traje:null}, {clima:L.cold>.4?'nieve':L.hot>.4?'calor':'templado', ...(materials.includes('adobe') && {cultura:'llano'}), pueblo:lot.pueblo || 'lumen', n:i, conserva});
   }
   function smithYard(h,graph,add,point) {
     const angle=h.yaw-FORJA.yaw+(graph?PI:0);
@@ -1424,7 +1426,7 @@
         add('muralla',at,{a:[x-1.7,z],b:[x+1.7,z],y:0,h:2.1,t:2.4,plain:true});
         continue;
       }
-      const h=siteHouse({...lot,x,z},i,huesar,L,Z,materials);
+      const h=siteHouse({...lot,x,z,pueblo:node.id},i,huesar,L,Z,materials);
       const {id}=h;
       things.push(h);
       flat(at,h.w+.8,h.d+1.4,h.yaw);

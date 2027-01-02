@@ -10,7 +10,7 @@
   else root.FHSoftRenderer = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (root) {
   'use strict';
-  const NEAR = .12, REACH = 17, PIECE = 1.6, LIMIT = 12000;
+  const LENS = 1.3, NEAR = .12, REACH = 17, PIECE = 1.6, LIMIT = 9000, TRAZOS = 4000;
 
   function hasWebGL(doc) {
     try {
@@ -69,7 +69,11 @@
       const image = o.material.map?.image, tex = image?.width ? atlas(image) : null, g = o.geometry.attributes, m = o.matrixWorld.elements; if (!tex || !o.skeleton) return null;
       const spot = (x, y, z) => { const w = e[3] * x + e[7] * y + e[11] * z + e[15]; return [((e[0] * x + e[4] * y + e[8] * z + e[12]) / w * .5 + .5) * W, (.5 - (e[1] * x + e[5] * y + e[9] * z + e[13]) / w * .5) * H, w]; };
       const foot = spot(m[12], m[13], m[14]); if (!(foot[2] > NEAR)) return null; let b = bodies.get(o); const t = now();
-      if (b && t - b.at < 90 + b.cost * 3) return { b, foot };
+      // Quien pasa pegado a la lente no se dibuja: taparía la pantalla entera.
+      if (Math.min(foot[2], spot(m[12], m[13] + 1.2, m[14])[2]) < LENS) return null;
+      // La figura guardada sirve mientras siga casi a la misma distancia; si no, se estiraría hasta cubrirlo todo.
+      const grown = b ? b.deep / foot[2] : 1;
+      if (b && t - b.at < 90 + b.cost * 3 && grown < 1.3 && grown > .6) return { b, foot };
       if (!b) bodies.set(o, b = { canvas: root.document.createElement('canvas'), at: 0, cost: 0 });
       o.skeleton.update(); const B = o.skeleton.boneMatrices, P = g.position.array, I = g.skinIndex.array, K = g.skinWeight.array, n = g.position.count, S = b.spots?.length === n * 3 ? b.spots : b.spots = new Float32Array(n * 3); let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
       for (let v = 0; v < n; v++) {
@@ -77,7 +81,7 @@
         for (let k = v * 4; k < v * 4 + 4; k++) { const q = K[k] / 255; if (!q) break; const a = I[k] * 16; x += q * (B[a] * px + B[a + 4] * py + B[a + 8] * pz + B[a + 12]); y += q * (B[a + 1] * px + B[a + 5] * py + B[a + 9] * pz + B[a + 13]); z += q * (B[a + 2] * px + B[a + 6] * py + B[a + 10] * pz + B[a + 14]); }
         const p = spot(x, y, z); S[v * 3] = p[0]; S[v * 3 + 1] = p[1]; S[v * 3 + 2] = p[2]; if (p[0] < x0) x0 = p[0]; if (p[0] > x1) x1 = p[0]; if (p[1] < y0) y0 = p[1]; if (p[1] > y1) y1 = p[1];
       }
-      x0 = Math.floor(Math.max(x0, -40)) - 2; y0 = Math.floor(Math.max(y0, -40)) - 2; const w = Math.min(700, Math.ceil(Math.min(x1, W + 40)) + 2 - x0), h = Math.min(900, Math.ceil(Math.min(y1, H + 40)) + 2 - y0); if (!(w > 3 && h > 3)) { b.w = 0; b.at = t; return null; }
+      x0 = Math.floor(Math.max(x0, -40)) - 2; y0 = Math.floor(Math.max(y0, -40)) - 2; const w = Math.min(700, Math.ceil(Math.min(x1, W + 40)) + 2 - x0), h = Math.min(900, Math.ceil(Math.min(y1, H + 40)) + 2 - y0); if (!(w > 3 && h > 3)) { b.w = 0; b.at = t; b.deep = foot[2]; return null; }
       const c = b.canvas; if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } const ctx2 = c.getContext('2d'), img = ctx2.createImageData(w, h), D = img.data, Z = new Float32Array(w * h), U = g.uv.array, C = g.color.array, X = o.geometry.index.array, tone = o.material.color, glow = !!o.userData.glow;
       const gamma = b.gamma || (b.gamma = Uint8Array.from({ length: 256 }, (_, i) => Math.round(Math.pow(i / 255, 1 / 2.2) * 255)));
       for (let i = 0; i < X.length; i += 3) {
@@ -124,7 +128,7 @@
       frustum.setFromProjectionMatrix(viewProjection);
       cameraAt.setFromMatrixPosition(camera.matrixWorld);
       camera.getWorldDirection(focus); focus.multiplyScalar(9).add(cameraAt);
-      let drawn = 0;
+      let drawn = 0, trazos = 0; // Los contornos tienen su propio tope: no le quitan lugar a los muros.
       const fog = readMask(), faces = [], W = canvas.width, H = canvas.height, e = viewProjection.elements;
       let ambient = .34;
       // Lo que pisa la heroína es la base: los suelos se pintan primero y de abajo arriba, sin pelear por el orden.
@@ -140,12 +144,13 @@
       const near = p => e[3] * p[0] + e[7] * p[1] + e[11] * p[2] + e[15] > NEAR;
 
       function face(a, b, c, look, depth) {
-        if (faces.length >= LIMIT) return;
+        if (faces.length - trazos >= LIMIT) return;
         const cx = (a[0] + b[0] + c[0]) / 3, cy = (a[1] + b[1] + c[1]) / 3, cz = (a[2] + b[2] + c[2]) / 3;
         const ab = Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]), bc = Math.hypot(b[0] - c[0], b[1] - c[1], b[2] - c[2]),
           ca = Math.hypot(c[0] - a[0], c[1] - a[1], c[2] - a[2]), longest = Math.max(ab, bc, ca);
         if (Math.hypot(cx - focus.x, cz - focus.z) - longest > self.reach) return;
-        if (depth && longest > PIECE) {
+        // De lejos bastan pedazos más grandes: así alcanza para dibujar más casas.
+        if (depth && longest > Math.max(PIECE, Math.hypot(cx - ox, cz - oz) * .22)) {
           const mid = (p, q) => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2];
           if (longest === ab) { const m = mid(a, b); face(a, m, c, look, depth - 1); face(m, b, c, look, depth - 1); }
           else if (longest === bc) { const m = mid(b, c); face(a, b, m, look, depth - 1); face(a, m, c, look, depth - 1); }
@@ -238,18 +243,34 @@
           for (let k = 0; k < parts; k++) {
             const p = part(k), q = part(k + 1), cx = (p[0] + q[0]) / 2, cz = (p[2] + q[2]) / 2;
             if (Math.hypot(cx - focus.x, cz - focus.z) > self.reach || fog && o.material.depthTest !== false && !seen(fog, cx, cz) || !near(p) || !near(q)) continue;
-            const A = project(p), B = project(q); if (faces.length < LIMIT) faces.push({ d: (A[2] + B[2]) / 2 - .5, line: [A, B], look });
+            // El contorno se quita junto con la cara que estorba: si no, queda el alambre del muro.
+            if (self.skip && self.skip(cx, (p[1] + q[1]) / 2, cz, o)) continue;
+            const A = project(p), B = project(q); if (trazos < TRAZOS) trazos++, faces.push({ d: (A[2] + B[2]) / 2 - .5, line: [A, B], look });
           }
         }
       }
 
+      // Hay un tope de caras: primero lo que está junto al personaje, para que se quede fuera lo de lejos y no el muro de enfrente. `drawn` guarda el orden del mapa.
+      const cola = [], ox = hero ? hero[12] : focus.x, oz = hero ? hero[14] : focus.z;
       scene.traverseVisible(o => {
+        if (!o.isMesh && !o.isSprite && !o.isLineSegments) return;
+        let far = 0;
+        if (!o.isSkinnedMesh && !o.isInstancedMesh && !o.isSprite && !o.userData.fhPlayerVisual && o.geometry?.attributes?.position) {
+          if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
+          sphere.copy(o.geometry.boundingSphere).applyMatrix4(o.matrixWorld);
+          far = Math.max(0, Math.hypot(sphere.center.x - ox, sphere.center.z - oz) - sphere.radius);
+        }
+        cola.push({ o, far, n: cola.length });
+      });
+      cola.sort((a, b) => a.far - b.far || a.n - b.n);
+      for (const { o, n } of cola) {
+        drawn = n * 64;
         if (o.isInstancedMesh) {
           for (let i = 0; i < Math.min(o.count, 600); i++) { o.getMatrixAt(i, instance); world.multiplyMatrices(o.matrixWorld, instance); mesh(o, world); }
         } else if (o.isMesh) mesh(o, o.matrixWorld);
         else if (o.isSprite) sprite(o);
-        else if (o.isLineSegments) lines(o);
-      });
+        else lines(o);
+      }
       faces.sort((a, b) => a.ground != null && b.ground != null ? a.ground - b.ground || a.look.n - b.look.n || b.d - a.d : a.ground != null ? -1 : b.ground != null ? 1 : b.d - a.d);
       ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.fillStyle = clear; ctx.fillRect(0, 0, W, H);
       ctx.lineWidth = 1; ctx.lineJoin = 'round';

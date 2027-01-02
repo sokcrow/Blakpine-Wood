@@ -12,7 +12,7 @@ test('hay de dónde escoger en los nueve lugares, doblada cabe en 2×2 y tiene f
   for (const id of ids) { const p = P.PIECES[id]; assert.ok(p.w * p.h <= (id === 'manto' ? 6 : 4), id); const l = S.figure(id); assert.ok(l.length && l.every(s => s.faces.every(f => f.every(v => v.every(Number.isFinite)))), id); }
 });
 test('cada pieza aporta lo suyo: puras botas no bastan', () => {
-  const g = l => A.gain(A.perks(base), A.perks(A.wear(base, l), l)); const b = g(['botas_nieve']), all = g(['botas_nieve', 'sueter', 'guantes', 'calzas_piel', 'cinta', 'manto']); assert.ok(b.cold > 0 && all.cold > b.cold * 4, JSON.stringify([b, all])); assert.ok(g(['sueter']).heat < 0 && g(['sandalias']).heat > 0);
+  const g = l => A.gain(A.perks(base), A.perks(A.wear(base, l), l)); const b = g(['botas_nieve']), all = g(['botas_nieve', 'sueter', 'guantes', 'calzas_piel', 'cinta', 'manto']); assert.ok(b.cold > 0 && all.cold > b.cold * 4, JSON.stringify([b, all])); assert.ok(g(['manto']).heat < 0 && g(['sandalias']).heat > 0);
   const s = A.wear(base, ['guantes', 'manto']), on = ['guantes', 'manto']; assert.ok(A.share(s, 'manos', on).cold > 0 && A.share(s, 'hombros', on).cold > A.share(s, 'manos', on).cold); assert.equal(A.share(s, 'cara', on).cold, 0);
 });
 test('ya muy abrigada, cada prenda sigue diciendo lo que aporta', () => { const on = ['botas_invierno', 'manto', 'guantes', 'sueter', 'bufanda_brasa'], s = A.wear(base, on); for (const w of ['pies', 'hombros', 'manos', 'cuello']) assert.ok(A.share(s, w, on).cold > 0, w); });
