@@ -64,8 +64,8 @@
   const turn = (l, shop, day, n = 2) => { if (l.length <= n) return [...l]; const w = Math.floor(Math.max(0, day) / 7); let h = 7; for (const c of String(shop)) h = (h * 31 + c.charCodeAt(0)) >>> 0; const at = (h + w * n) % l.length; return Array.from({length: n}, (_, i) => l[(at + i) % l.length]); };
   const week = (k, shop, day = 0) => turn(sets(k), shop, day), bases = (k, shop, day = 0) => { const t = trade(k); return t ? turn(t.sells, shop, day, t.bases || t.sells.length) : []; };
   // La hoja de fotos: una por pieza, en el orden de ALL.
-  const SHEET = Object.freeze({cols: 10, rows: Math.ceil(ALL.length / 10), cell: 160}), cell = p => { const i = p ? ALL.findIndex(q => q.slot === p.slot && q.id === E.base(p.id)) : -1; return i < 0 ? null : [i % SHEET.cols * SHEET.cell, floor(i / SHEET.cols) * SHEET.cell, SHEET.cell]; };
+  const PICS = Object.freeze([...ALL, ...Object.entries(E.PROPIO).flatMap(([slot, l]) => Object.keys(l).map(id => Object.freeze({slot, id})))]), SHEET = Object.freeze({cols: 10, rows: Math.ceil(PICS.length / 10), cell: 160}), cell = p => { const find = id => PICS.findIndex(q => q.slot === p.slot && q.id === id), i = !p ? -1 : find(p.id) >= 0 ? find(p.id) : find(E.base(p.id)); return i < 0 ? null : [i % SHEET.cols * SHEET.cell, floor(i / SHEET.cols) * SHEET.cell, SHEET.cell]; };
   // Lo que pesa lo puesto: el pecho y sus piezas.
   const weigh = h => SLOTS.reduce((n, s) => { const id = at(h, s); return n + (id ? row({slot: s, id})[3] : 0); }, 0) * (E.suit(h.armorId, h.piezas).fx.light ? .5 : 1);
-  return {IDS, SLOTS, NAMES, ALL, FINE, good, of, type, name, at, all, any, trained, drags, turns, bespoke, minutes, strip, ac, change, look, off, full, tag, crossed, born, same, clean, goods, things, TRADES, rack, week, bases, fits, weigh, SHEET, cell};
+  return {IDS, SLOTS, NAMES, ALL, PICS, FINE, good, of, type, name, at, all, any, trained, drags, turns, bespoke, minutes, strip, ac, change, look, off, full, tag, crossed, born, same, clean, goods, things, TRADES, rack, week, bases, fits, weigh, SHEET, cell};
 });
