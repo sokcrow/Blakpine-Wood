@@ -170,7 +170,7 @@
   /* Quién vive en la cueva sale de las tablas de fh-mundo-encuentros: primero la dueña de la cueva, luego lo que anda suelto
      en otras salas. Muchas quedan vacías. Cada tirada es oculta. */
   const GROUPS = {chica: [1, 1], mediana: [1, 3], grande: [3, 5]}, CHESTS = {chica: 1, mediana: 2, grande: 4};
-  function dwellers(P, r, level, depth, deepest, stand, size) {
+  function dwellers(P, r, level, depth, deepest, stand, size, roomy, door) {
     const people = [], encounters = [], lairs = [], all = P.rooms.slice(1).concat(P.below?.rooms || []), table = id => E.roll(r, id, {level, water: P.ponds.length > 0, size});
     let owner = table('cueva'); const [a, b] = GROUPS[size], want = r.int(a, b) + (P.below && size !== 'chica' ? 1 : 0), rooms = [deepest, ...r.mix(all.filter(q => q !== deepest))];
     for (const [n, q] of rooms.concat(rooms).entries()) {
@@ -179,8 +179,8 @@
       // La dueña tiene su guarida al fondo; en las demás salas, a veces es su gente y a veces otra cosa que se metió.
       const found = !lairs.length ? owner : r() < .6 ? E.again(r, owner, {level}) : table('suelto'); if (!found || !found.crew.length) continue;
       const list = found.crew, id = 'sala-' + q.name, spots = stand(q, list.length, list.some(v => v.wide)); if (!spots.length) continue; const at = spots.map(s => s.at), mid = [0, 1].map(n => at.reduce((u, v) => u + v[n], 0) / at.length);
-      let xp = 0; spots.forEach((s, n) => { const {being, name, tall} = list[n], pid = id + '-' + n, many = list.filter(v => v.name === name); xp += list[n].xp; people.push({id: pid, name: many.length > 1 && spots.length > 1 ? `${name} ${many.indexOf(list[n]) + 1}` : name, oficio: name, beingId: being, seed: `cueva-${P.seed}-${pid}`, foe: id, stream: true, bent: {codicia: 1, sana: 1, miedo: 1}, stats: [[1, being]], at: s.at, y: s.y, yaw: s.yaw, sheet: {str: 12, dex: 12}, dc: 13, darkvision: 18.3}); if (tall) q.need = max(q.need || 0, tall); });
-      encounters.push({id, name: found.name, at: mid, r: 9, purse: found.loot.coins ? round(xp * r.int(...found.loot.coins)) : 0, loot: {}, lead: id + '-0', size: spots.length, wild: true, won: 'La sala quedó en silencio.'}); lairs.push({room: q, found});
+      let xp = 0; spots.forEach((s, n) => { const {being, name, tall} = list[n], pid = id + '-' + n, many = list.filter(v => v.name === name); xp += list[n].xp; people.push({id: pid, name: many.length > 1 && spots.length > 1 ? `${name} ${many.indexOf(list[n]) + 1}` : name, oficio: name, beingId: being, seed: `cueva-${P.seed}-${pid}`, foe: id, stream: true, bent: {codicia: 1, sana: 1, miedo: 1}, stats: [[1, being]], at: s.at, y: s.y, yaw: s.yaw, sheet: {str: 12, dex: 12}, dc: 13, darkvision: 18.3, ...(E.BEASTS.has(being) && {beast: true}), ...(E.LURKERS[being] && {lurk: true}), ...(list[n].wide && {den: roomy(q)})}); if (tall) q.need = max(q.need || 0, tall); });
+      encounters.push({id, name: found.name, at: mid, r: 9, purse: found.loot.coins ? round(xp * r.int(...found.loot.coins)) : 0, loot: {}, lead: id + '-0', size: spots.length, wild: true, home: door(q), ...(E.LURKERS[list[0].being] && {lurk: E.LURKERS[list[0].being]}), won: 'La sala quedó en silencio.'}); lairs.push({room: q, found});
     }
     return {owner, people, encounters, lairs};
   }
@@ -192,11 +192,13 @@
     // Cada piso lleva sus casillas: la misma columna puede tener cueva arriba y sótano abajo.
     for (const L of layers) {
       const map = new Map(L.cells.map(c => [c.i + ',' + c.j, c])), cell = k => map.get(String(k)), taken = new Set(L.links.flatMap(l => [l.from, l.to]).concat(L.spurs.map(v => v.from), L === P ? [[1, 2]] : [], P.pits.flatMap(o => L === P ? [o.exit[1]] : o.cells)).map(String)), solid = new Set();
+      // Cabe algo de 3 m de ancho si la casilla y sus cuatro lados son piso parejo y seco: las esquinas quedan a 1.7 m.
+      const roomy = k => DIRS.every(d => { const c = cell([k[0] + d[0], k[1] + d[1]]); return c && abs(c.f - cell(k).f) < .5 && !c.hole && c.pond === undefined; });
       const ring = k => { let n = 0; for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) { const c = cell([k[0] + a, k[1] + b]); if (c && abs(c.f - cell(k).f) < .5) n++; } return n; }, open4 = k => DIRS.filter(d => { const c = cell([k[0] + d[0], k[1] + d[1]]); return c && abs(c.f - cell(k).f) < .5; }).length;
       // Las casillas libres: lejos de los pasos, con aire alrededor, mirando a la entrada de su sala. wide: lo que no cabe en un pasillo pide una sala ancha.
-      const pick = (list, door, n, wide) => list.filter(k => !taken.has(String(k)) && !cell(k).shaft && open4(k) > 1 && (!wide || ring(k) > 8) && clear(at(k), cell(k).f)).sort((u, v) => min(3, open4(v)) - min(3, open4(u)) || hypot(v[0] - door[0], v[1] - door[1]) - hypot(u[0] - door[0], u[1] - door[1])).reduce((l, k) => { if (l.length < n && clear(at(k), cell(k).f)) { const p = at(k), d = at(door), y = cell(k).f; used.push([...p, y]); l.push({k, at: p, y, yaw: Math.atan2(d[0] - p[0], d[1] - p[1])}); } return l; }, []);
+      const pick = (list, door, n, wide) => list.filter(k => !taken.has(String(k)) && !cell(k).shaft && open4(k) > 1 && (!wide || roomy(k)) && clear(at(k), cell(k).f)).sort((u, v) => min(3, open4(v)) - min(3, open4(u)) || hypot(v[0] - door[0], v[1] - door[1]) - hypot(u[0] - door[0], u[1] - door[1])).reduce((l, k) => { if (l.length < n && clear(at(k), cell(k).f)) { const p = at(k), d = at(door), y = cell(k).f; used.push([...p, y]); l.push({k, at: p, y, yaw: Math.atan2(d[0] - p[0], d[1] - p[1])}); } return l; }, []);
       const doorOf = q => L.links.find(l => l.b === q.id)?.to || [q.x, q.z];
-      Object.assign(L, {cell, stand: (q, n, wide) => pick(q.tiles, doorOf(q), n, wide)});
+      Object.assign(L, {cell, out: q => at(doorOf(q)), roomy: q => q.tiles.filter(k => open4(k) > 2 && !cell(k).hole && cell(k).pond === undefined && !cell(k).shaft).map(k => [...at(k), cell(k).f]), stand: (q, n, wide) => pick(q.tiles, doorOf(q), n, wide)});
       // Lo macizo (cofres, braseros) nunca tapa el único paso de una sala.
       L.free = (q, n) => { const l = pick(q.tiles.filter(k => whole(q.tiles, new Set([...solid, String(k)]))), doorOf(q), n); for (const s of l) solid.add(String(s.k)); return l; };
       for (const q of L.rooms) { q.layer = L; q.name = (L === P ? '' : 's') + q.id; }
@@ -204,7 +206,7 @@
     const depth = new Map([[0, 0]]); for (const q of P.rooms.slice(1)) depth.set(q.id, depth.get(q.from) + 1);
     // La guarida de la dueña: lo más hondo del sótano si lo hay; si no, la sala más lejana.
     const low = P.below?.rooms.slice().sort((a, b) => (a.under !== undefined) - (b.under !== undefined) || b.tiles.length - a.tiles.length)[0], deepest = low && P.size !== 'chica' ? low : P.rooms.reduce((a, b) => depth.get(b.id) > depth.get(a.id) ? b : a), free = (q, n) => q.layer.free(q, n);
-    const pack = dwellers(P, R2, level, depth, deepest, (q, n, wide) => q.layer.stand(q, n, wide), P.size), chests = [], stash = (cid, s, loot, look) => { if (!s) return; chests.push({id: cid, x: s.at[0], z: s.at[1], y: s.y, ...loot, look}); if (look === 'baul') things.push({kind: 'baul', id: cid, x: s.at[0], z: s.at[1], y: s.y, yaw: s.yaw}); else things.push({kind: 'costal', id: cid, x: s.at[0], z: s.at[1], y: s.y, yaw: s.yaw}, {kind: 'huesos', id: cid + '-huesos', x: s.at[0], z: s.at[1], y: s.y, yaw: s.yaw, seed: 1 + R2.int(0, 98)}); };
+    const pack = dwellers(P, R2, level, depth, deepest, (q, n, wide) => q.layer.stand(q, n, wide), P.size, q => q.layer.roomy(q), q => q.layer.out(q)), chests = [], stash = (cid, s, loot, look) => { if (!s) return; chests.push({id: cid, x: s.at[0], z: s.at[1], y: s.y, ...loot, look}); if (look === 'baul') things.push({kind: 'baul', id: cid, x: s.at[0], z: s.at[1], y: s.y, yaw: s.yaw}); else things.push({kind: 'costal', id: cid, x: s.at[0], z: s.at[1], y: s.y, yaw: s.yaw}, {kind: 'huesos', id: cid + '-huesos', x: s.at[0], z: s.at[1], y: s.y, yaw: s.yaw, seed: 1 + R2.int(0, 98)}); };
     // El botín es de quien vive ahí: la banda guarda un cofre, la bestia solo deja los restos de quien se comió.
     for (const {room, found} of pack.lairs) if (chests.length < CHESTS[P.size]) { const s = free(room, 1)[0]; stash('cofre-' + room.name, s, E.treasure(R2, found, {size: P.size, last: room === pack.lairs[0].room}), found.loot.chest ? 'baul' : 'restos'); }
     if (!chests.length) for (const q of P.rooms.slice(1)) { const s = free(q, 1)[0]; if (s) { stash('cofre-' + q.name, s, E.treasure(R2, E.lost, {size: P.size}), 'restos'); break; } }
@@ -232,7 +234,7 @@
     const pits = P.pits.map(o => ({id: o.kind + '-' + o.id, kind: o.kind, cells: o.cells.map(at), y: o.deep, feet: Math.round((o.deep - FLOOR) / .3048 / 5) * 5, dc: o.kind === 'fosa' ? 9 + R2.int(0, 6) : 0, out: at(o.exit[0]), low: FLOOR}));
     for (const o of layers.flatMap(L => L.ponds)) if (o.kind === 'poza') hints.push({kind: 'agua', say: 'Agua quieta y honda: se puede nadar.', near: 2.4, ends: o.cells.map(at), y: o.level + .2});
     // El trazo que se entrega es solo datos.
-    for (const L of layers) { delete L.cell; delete L.stand; delete L.free; for (const q of L.rooms) { delete q.layer; delete q.need; } }
+    for (const L of layers) { delete L.cell; delete L.roomy; delete L.out; delete L.stand; delete L.free; for (const q of L.rooms) { delete q.layer; delete q.need; } }
     return {
       id, name: SIZES[P.size].label, zone, ...(climateLocal && {climateLocal}), refuge: {at: at([1, 3]), y, yaw: 0, name: 'la entrada de la cueva'}, encounters: pack.encounters.filter(e => !over.has(e.id)),
       cave: {seed, size: P.size, band: pack.owner.id, chests: chests.filter(c => !over.has(c.id)), rooms: P.rooms.length + (P.below?.rooms.length || 0), levels: new Set(P.rooms.map(q => q.level)).size + (P.below ? 1 : 0), cellar: !!P.below, ...(P.below && {split: {y: plane, wells: P.pits.flatMap(o => o.cells.map(k => [at(k)[0], o.deep, at(k)[1]]))}}), high: max(...P.cells.map(c => c.c)), exit: {x: ex, z: ez, half: S / 2}, hints, pits},
