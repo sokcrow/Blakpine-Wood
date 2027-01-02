@@ -7,7 +7,7 @@
   root.FHMundoMonedas = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
-  const {floor, min, max, round} = Math, VALE = Object.freeze({ppt: 1000, po: 100, pe: 50, pp: 10, pc: 1}), CLASES = Object.keys(VALE), NAMES = Object.freeze({ppt: 'platino', po: 'oro', pe: 'electro', pp: 'plata', pc: 'cobre'}), CABEN = Object.freeze({bolsita: 150, bolsa: 300}), LIBRA = 50, MOST = 1e9;
+  const {floor, min, max, round, abs} = Math, VALE = Object.freeze({ppt: 1000, po: 100, pe: 50, pp: 10, pc: 1}), CLASES = Object.keys(VALE), NAMES = Object.freeze({ppt: 'platino', po: 'oro', pe: 'electro', pp: 'plata', pc: 'cobre'}), CABEN = Object.freeze({bolsita: 150, bolsa: 300}), LIBRA = 50, MOST = 1e9;
   const whole = v => Number.isFinite(v) ? min(MOST, max(0, round(v))) : 0;
   // Solo clases que existen y cantidades enteras.
   const clean = v => { const o = {}; if (v && typeof v === 'object') for (const k of CLASES) if (Number.isSafeInteger(v[k]) && v[k] > 0 && v[k] <= MOST) o[k] = v[k]; return o; };
@@ -45,21 +45,43 @@
    * cuando se vuelven a ver. link: {key, facts, fact(k, v), mates() → [{key, name}]}. store guarda lo apartado y los recibos. */
   function giving({store, get, set, now = () => Date.now(), rnd = Math.random}) {
     const read = (k, d) => { try { return JSON.parse(store.getItem(k)) ?? d; } catch { return d; } }, write = (k, v) => { try { store.setItem(k, JSON.stringify(v)); return true; } catch { return false; } }, OUT = 'lumen.envio', IN = 'lumen.recibos';
-    let out = read(OUT, null); if (!out || typeof out.id !== 'string' || typeof out.name !== 'string' || !Number.isSafeInteger(out.cp) || out.cp < 1) out = null; let sent = '';
+    const ok = o => o && typeof o.id === 'string' && typeof o.name === 'string' && Number.isSafeInteger(o.cp) && o.cp > 0, was = read(OUT, null); // antes era uno solo; ahora hacen fila
+    let line = (Array.isArray(was) ? was : [was]).filter(ok), sent = ''; const save = l => write(OUT, l.length ? l : null), drop = o => { line = line.filter(q => q !== o); save(line); };
+    const queue = (to, cp, tag, take) => { if (!Number.isSafeInteger(cp) || cp < 1 || get() < cp || line.length >= 12) return false; const o = {id: floor(now()).toString(36) + floor(rnd() * 46656).toString(36), to: to.key, name: to.name, cp, ...(tag && {tag}), told: false}; while (line.some(q => q.id === o.id)) o.id += '+'; if (!save([...line, o])) return false; line.push(o); if (take) take(); else set(get() - cp); return true; };
     return {
-      get pending() { return out && {...out}; },
-      give(link, to, cp, take = null) { if (!link || out || !Number.isSafeInteger(cp) || cp < 1 || get() < cp) return false; const o = {id: floor(now()).toString(36) + floor(rnd() * 46656).toString(36), to: to.key, name: to.name, cp}; if (!write(OUT, o)) return false; out = o; sent = ''; if (take) take(); else set(get() - cp); return true; },
-      // Un paso: devuelve lo que acaba de pasar, {got, from} o {done, to}, o null.
+      get pending() { return line[0] ? {...line[0]} : null; }, get waiting() { return line.map(o => ({...o})); },
+      // tag: para qué es: el pedido de otra persona, o 'd' si es una devolución.
+      give: (link, to, cp, take = null, tag = '') => !!link && queue(to, cp, tag, take), owe: (to, cp) => queue(to, cp, 'd'),
+      /* Arrepentirse. Si nunca se anunció, regresa de inmediato. Si se anunció, quizá ya lo tomó: su aparato dice, y solo regresa si promete no tomarlo después. */
+      recall(id) { const o = line.find(q => q.id === id); if (!o) return false; if (o.told === false) { drop(o); set(get() + o.cp); return 'ya'; } o.back = true; sent = ''; save(line); return 'espera'; },
+      // Un paso: devuelve lo que acaba de pasar, {got, from, key, tag}, {done, to} o {back, to}, o null.
       step(link) {
         if (!link) { sent = ''; return null; }
-        if (out) {
-          if (link.facts.get('rec.' + link.key)?.v === out.id) { const o = out; out = null; write(OUT, null); return {done: o.cp, to: o.name}; }
-          const mates = link.mates(); if (!mates.some(m => m.key === out.to)) { const m = mates.find(m => m.name === out.name); if (m) { out.to = m.key; write(OUT, out); } } const say = [out.id, out.to, out.cp], k = link.key + say.join(); if (k !== sent && mates.some(m => m.key === out.to)) { sent = k; link.fact('oro.' + link.key, say); }
+        const rec = link.facts.get('rec.' + link.key)?.v, mates = link.mates(); for (const o of line) { if (rec === o.id) { drop(o); return {done: o.cp, to: o.name}; } if (rec === 'no.' + o.id) { drop(o); set(get() + o.cp); return {back: o.cp, to: o.name}; } }
+        for (const o of line) if (!mates.some(m => m.key === o.to)) { const m = mates.find(m => m.name === o.name); if (m) { o.to = m.key; save(line); } }
+        const o = line.find(q => mates.some(m => m.key === q.to)); if (o) { const say = [o.id, o.to, o.back ? -o.cp : o.cp, ...(o.tag ? [o.tag] : [])], k = link.key + say.join(); if (k !== sent) { if (o.told === false) { o.told = true; if (!save(line)) { o.told = false; return null; } } sent = k; link.fact('oro.' + link.key, say); } }
+        for (const m of mates) {
+          const v = link.facts.get('oro.' + m.key)?.v; if (!Array.isArray(v) || v[1] !== link.key || typeof v[0] !== 'string' || !Number.isSafeInteger(v[2]) || !v[2] || abs(v[2]) > MOST) continue; const no = 'no.' + v[0], now_ = link.facts.get('rec.' + m.key)?.v; if (now_ === v[0] || now_ === no) continue;
+          const l = read(IN, []), seen = Array.isArray(l) ? l : [], took = seen.includes(v[0]), void_ = seen.includes(no), fresh = !took && !void_; if (fresh) { if (!write(IN, [...seen.slice(-199), v[2] > 0 ? v[0] : no])) continue; if (v[2] > 0) set(get() + v[2]); }
+          link.fact('rec.' + m.key, took || fresh && v[2] > 0 ? v[0] : no); if (fresh && v[2] > 0) return {got: v[2], from: m.name, key: m.key, tag: typeof v[3] === 'string' ? v[3] : ''};
         }
-        for (const m of link.mates()) { const v = link.facts.get('oro.' + m.key)?.v; if (!Array.isArray(v) || v[1] !== link.key || typeof v[0] !== 'string' || !Number.isSafeInteger(v[2]) || v[2] < 1 || v[2] > MOST || link.facts.get('rec.' + m.key)?.v === v[0]) continue; const seen = read(IN, []), known = Array.isArray(seen) && seen.includes(v[0]); if (!known) { if (!write(IN, [...(Array.isArray(seen) ? seen : []).slice(-199), v[0]])) continue; set(get() + v[2]); } link.fact('rec.' + m.key, v[0]); if (!known) return {got: v[2], from: m.name}; }
         return null;
       }
     };
   }
-  return {VALE, CLASES, NAMES, CABEN, LIBRA, clean, value, count, split, sum, pay, purses, giving};
+
+  /* La compra entre varios: lo que puso cada quien se anota aparte. Si no se compra, o llega tarde, se le devuelve a cada uno. Al abrir el juego no hay compra en curso: todo lo anotado regresa. */
+  function pot({store, giving: G, get}) {
+    const KEY = 'lumen.vaca'; let parts = [], open = null; try { const v = JSON.parse(store.getItem(KEY)); if (Array.isArray(v)) parts = v.filter(p => p && typeof p.name === 'string' && Number.isSafeInteger(p.cp) && p.cp > 0); } catch {} const save = () => { try { store.setItem(KEY, JSON.stringify(parts)); } catch {} };
+    const me = {
+      get name() { return open?.name ?? null; }, get held() { return open ? parts.reduce((n, p) => n + (p.tag === open.id ? p.cp : 0), 0) : 0; },
+      ask(id, name) { open = {id, name}; }, got(v) { if (!v.tag || v.tag === 'd') return false; parts.push({key: v.key, name: v.from, cp: v.got, tag: v.tag}); save(); return true; },
+      // done: se compró; lo puesto ya se gastó. Si no, se devuelve.
+      close(done = false) { if (open && done) { parts = parts.filter(p => p.tag !== open.id); save(); } open = null; },
+      // Aparta una devolución. Si ya no alcanza, queda pendiente y se paga en cuanto haya.
+      step() { const p = parts.find(p => p.tag !== open?.id && get() >= p.cp); if (!p || !G.owe({key: p.key, name: p.name}, p.cp)) return null; parts = parts.filter(q => q !== p); save(); return {name: p.name, cp: p.cp}; }
+    };
+    return me;
+  }
+  return {VALE, CLASES, NAMES, CABEN, LIBRA, clean, value, count, split, sum, pay, purses, giving, pot};
 });

@@ -57,7 +57,7 @@
   const KEEP = ['speed', 'climb', 'swim', 'darkvision', 'athletics', 'acrobatics', 'stealth', 'perception', 'tools'];
   function fit(h) {
     const base = h.base && typeof h.base === 'object' ? h.base : Object.fromEntries(KEEP.filter(k => h[k] !== undefined && h[k] !== null).map(k => [k, h[k]])), g = gifts(h), out = {...h, base};
-    out.speed = (base.speed ?? g.speed) - (h.torpe ? 10 : 0); out.climb = base.climb ?? g.climb; if (E.suit(h.armorId, h.piezas).fx.climb) out.climb = max(out.climb, out.speed); out.swim = base.swim ?? g.swim; out.darkvision = base.darkvision ?? g.darkvision; for (const k of ['athletics', 'acrobatics', 'stealth', 'perception']) out[k] = max(base[k] || 0, g.skills[k] || 0); out.tools = base.tools || (g.tools ? 1 : 0);
+    out.speed = (base.speed ?? g.speed) - (h.torpe ? 10 : 0); out.climb = base.climb ?? g.climb; const fx = E.suit(h.armorId, h.piezas).fx; if (fx.climb) out.climb = max(out.climb, out.speed); for (const k of ['float', 'stroke', 'rise', 'unsling']) out[k] = !!fx[k]; out.swim = base.swim ?? g.swim; out.darkvision = base.darkvision ?? g.darkvision; for (const k of ['athletics', 'acrobatics', 'stealth', 'perception']) out[k] = max(base[k] || 0, g.skills[k] || 0); out.tools = base.tools || (g.tools ? 1 : 0);
     const n = [g.natural, guard(h)].filter(Boolean).sort((a, b) => b.base - a.base)[0] || null;
     return Object.assign(out, {hold: g.hold, gills: g.gills, fly: g.wing, glide: g.sail, lucky: g.lucky, natural: n, armorBonus: g.armorBonus});
   }
@@ -71,5 +71,6 @@
     const r = raw(h), out = {...base}; for (const [k, v] of Object.entries(r.bonuses || {})) out[k] = min(20, out[k] + v); const free = r.flexibleAbilities ? [2, 1] : Array(r.abilityChoices || 0).fill(1); let i = 0; for (const n of free) { while (!r.flexibleAbilities && r.bonuses?.[order[i]]) i++; if (order[i]) out[order[i]] = min(20, out[order[i]] + n); i++; } return out;
   }
   const darkvision = h => gifts(h).darkvision;
-  return {PEOPLES, clipped, gifts, fit, list, scores, darkvision, FT};
+  const size = h => raw(h).size === 'small' ? 'small' : 'medium';
+  return {size, PEOPLES, clipped, gifts, fit, list, scores, darkvision, FT};
 });

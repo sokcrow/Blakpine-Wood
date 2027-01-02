@@ -3,10 +3,10 @@
  * rodillas al agacharse, brazos al saltar. No decide a dónde se va: eso es fh-mundo-paso. Trabaja en las medidas del propio cuerpo. */
 (function (root, factory) {
   'use strict';
-  const api = Object.freeze(factory(...(typeof module === 'object' && module.exports ? [require('./fh-mundo-oficios.js'), require('./fh-mundo-gesto.js')] : [root.FHMundoOficios, root.FHMundoGesto])));
+  const api = Object.freeze(factory(...(typeof module === 'object' && module.exports ? [require('./fh-mundo-oficios.js'), require('./fh-mundo-gesto.js'), require('./fh-mundo-vestir.js')] : [root.FHMundoOficios, root.FHMundoGesto, root.FHMundoVestir])));
   if (typeof module === 'object' && module.exports) module.exports = api;
   root.FHMundoCuerpo = api;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function (O, Gesto) {
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (O, Gesto, Vestir) {
   'use strict';
   const {sin, cos, hypot, min, max, abs, sqrt, atan2, exp, PI} = Math, lerp = (a, b, k) => a + (b - a) * k;
   const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]], sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], mul = (a, k) => [a[0] * k, a[1] * k, a[2] * k], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], len = a => sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]), nrm = a => { const l = len(a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; }, mix = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
@@ -390,7 +390,7 @@
       }
       /* Los gestos sueltos: frío, lluvia, calor, plática y esperar. Uno a la vez, con pausas, y solo si el cuerpo no está en otra cosa. */
       const idle = me.mode === 'ground' && firm > .95 && !me.fight && !me.cast && (!me.work || me.work === 'charla') && !me.task && !tool && !me.bash && !me.rest && !me.bench && !me.carryStand && !J && cr < .05 && prone === 0 && flank < .05 && !(me.balance > .05) && !me.aloft && !(me.draw > 0 && me.draw < 1) && !out_ && !(me.land > .05);
-      const lend = s => busyHand !== s && !(gunBoth && me.draw > .5) && !(b.sheath?.colors?.shield && s !== toolHand), ges = st.ges = gesto ? gesto.step(dt, {ok: idle, L: lend('L'), R: lend('R'), speed: me.speed, talk: me.talking || me.work === 'charla', chill: me.weather === 'cold' ? me.chill ?? .5 : 0, rain: me.weather === 'rain', heat: me.weather === 'heat', fire: me.hearth}) : null; me.warming = ges?.set === 'lumbre' && ges.k > 0;
+      const lend = s => busyHand !== s && !(gunBoth && me.draw > .5) && !(b.sheath?.colors?.shield && s !== toolHand), vest = me.vest && Vestir && me.mode === 'ground' && prone === 0 && !me.fight && !me.aloft ? Vestir.pose(me.vest) : null, ges = st.ges = vest || (gesto ? gesto.step(dt, {ok: idle, L: lend('L'), R: lend('R'), speed: me.speed, talk: me.talking || me.work === 'charla', chill: me.weather === 'cold' ? me.chill ?? .5 : 0, rain: me.weather === 'rain', heat: me.weather === 'heat', fire: me.hearth}) : null); me.warming = ges?.set === 'lumbre' && ges.k > 0;
       const cold = st.cold = toward(st.cold || 0, idle && me.weather === 'cold' ? sat((me.chill || 0) * 1.4) : 0, dt * .6); let shrug = cold * .30; if (cold) { bend('Chest', .045 * cold, 0, 0); bend('Neck', .05 * cold, 0, 0); }
       if (ges) {
         const B = ges.body, k = ges.k, v = ges.flip ? ges.side : 1; if (B) { for (const [n, x] of [['Hips', B.hips], ['Spine', B.spine], ['Chest', B.chest], ['Neck', B.neck], ['Head', B.head]]) if (x) bend(n, x[0] * k, x[1] * k * v, x[2] * k * v); if (B.hip) { hip[0] += B.hip[0] * tall * k * v; hip[1] += B.hip[1] * tall * k; hip[2] += B.hip[2] * tall * k; } shrug = max(shrug, (B.shrug || 0) * k); }

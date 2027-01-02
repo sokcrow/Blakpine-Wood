@@ -391,6 +391,9 @@
         p.reportRetry = (now.day ?? 0) + 60;
       }
       if (want === 'denuncia') set('rutina');
+      // Un ladrón en lo suyo (fh-mundo-ratero dice a dónde).
+      if (p.heist && !now.talking && !day?.asleep) { const q = p.heist; if (w.mode === 'rest') { w.rise(); return {}; } if (want !== 'hurta') { set('hurta'); w.work = w.tool = null; } const g = pilot.goal; asked -= dt; if (q !== p.heist_ && (!g || far(q.at) > q.near) && (asked <= 0 || q.run) && (!g || hypot(g[0] - q.at[0], g[2] - q.at[2]) > .5)) { p.heist_ = q; asked = .5; go(q.at[0], q.at[2], {y: place.space.floorAt(q.at[0], q.at[2], q.at[1] + .6).y, near: q.near, run: !!q.run}); } return pilot.drive(dt); }
+      if (want === 'hurta') { p.heist_ = null; set('rutina'); }
       if (day) { if (wait > 0) { wait -= dt; return {}; } now.storm = !p.watch && p.beingId !== 'guard' && wet > .8; return day.step(dt, now); }
       if (now.talking) { return w.mode === 'ground' ? {} : pilot.drive(dt); } if (wait > 0) { wait -= dt; return {}; }
       if (p.path) {

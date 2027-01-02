@@ -40,14 +40,14 @@
   // Con un número al final, el conjunto: 'ma2'. Un quinto lugar dice el del pecho.
   const read = v => { const m = /^([a-z]+)([1-9])$/.exec(v || ''), b = m && own_(LEE, m[1]) ? LEE[m[1]] : null; return b ? Sets.nth(b, +m[2])?.id || b : own_(PUNTOS, v) ? v : own_(LEE, v) ? LEE[v] : null; };
   const pieces = (armorId, text) => { const whole = typeof text !== 'string', l = whole ? [] : text.split(','), o = {}; LUGARES.forEach((s, i) => { o[s] = whole ? known(armorId) ? armorId : null : read(l[i]); }); return o; };
-  const chest = (armorId, text) => known(armorId) ? Sets.get(armorId)?.id || Sets.nth(armorId, +(typeof text === 'string' && text.split(',')[4]) || 0)?.id || armorId : null, join = (o, pecho = null) => LUGARES.map(s => LETRAS[base(o[s])] ? LETRAS[base(o[s])] + (Sets.get(o[s])?.n || '') : '-').join() + (Sets.get(pecho) ? ',' + Sets.get(pecho).n : '');
+  const chest = (armorId, text) => known(armorId) ? Sets.get(armorId)?.id || Sets.nth(armorId, +(typeof text === 'string' && text.split(',')[4]) || 0)?.id || armorId : null, /* Las piezas que no son de su talla van al final: 'xpc' = pecho y casco. Mientras, el conjunto no da su bono. */ SIN = {pecho: 'p', piernas: 'r', casco: 'c', guantes: 'g', botas: 'b'}, marks = text => { const m = typeof text === 'string' && /,x([prcgb]{1,5})$/.exec(text); return m ? ORDEN.filter(s => m[1].includes(SIN[s])) : []; }, mark = (text, slots) => { if (typeof text !== 'string') return text; const l = text.replace(/,x[prcgb]*$/, '').split(','), x = ORDEN.filter(s => slots.includes(s)).map(s => SIN[s]).join(''); if (!x) { while (l.length > 4 && !l[4]) l.pop(); return l.join(); } while (l.length < 5) l.push(''); return [...l.slice(0, 5), 'x' + x].join(); }, join = (o, pecho = null) => LUGARES.map(s => LETRAS[base(o[s])] ? LETRAS[base(o[s])] + (Sets.get(o[s])?.n || '') : '-').join() + (Sets.get(pecho) ? ',' + Sets.get(pecho).n : '');
   // El conjunto del que más piezas hay: cuáles faltan y si ya da su bono.
   function wearing(p) { let best = null; for (const s of ORDEN) { const S = Sets.get(p?.[s]); if (S && !(best?.set === S)) { const on = ORDEN.filter(q => p[q] === S.id); if (!best || on.length > best.on.length) best = {set: S, on, missing: ORDEN.filter(q => p[q] !== S.id), full: on.length === 5}; } } return best; }
   /* Lo que da todo junto. each: puntos por lugar. type: el más pesado de lo puesto, que es el que limita la destreza; limit: las piezas que la limitan.
      str: la fuerza que pide. noisy: las piezas que estorban al esconderse (basta el pecho, o dos de las demás). */
   function suit(armorId, text) {
     const p = {pecho: chest(armorId, text), ...pieces(armorId, text)}, on = ORDEN.filter(s => p[s]), kind = s => ARMOR[base(p[s])][0], rank = max(0, ...on.map(s => RANGO[kind(s)])), type = Object.keys(RANGO).find(t => RANGO[t] === rank), val = (T, s) => T[base(p[s])]?.[ORDEN.indexOf(s)] || 0;
-    const each = Object.fromEntries(ORDEN.map(s => [s, val(PUNTOS, s)])), heavy = on.reduce((n, s) => n + val(FUERZA, s), 0), loud = on.filter(s => RUIDO.test(base(p[s]))), set = wearing(p), fx = set?.full ? set.set.fx : {};
+    const each = Object.fromEntries(ORDEN.map(s => [s, val(PUNTOS, s)])), heavy = on.reduce((n, s) => n + val(FUERZA, s), 0), loud = on.filter(s => RUIDO.test(base(p[s]))), set = wearing(p), loose = set ? marks(text).filter(s => p[s] === set.set.id) : [], fx = set?.full && !loose.length ? set.set.fx : {}; if (set) set.loose = loose;
     return {pieces: p, each, chest: each.pecho, type, points: on.reduce((n, s) => n + each[s], 0), limit: rank > 1 ? on.filter(s => RANGO[kind(s)] === rank) : [], str: heavy ? 8 + heavy : 0, set, fx, noisy: fx.quiet ? [] : loud.includes('pecho') || loud.length > 1 ? loud : []};
   }
   // put: minutos de acomodarlo. get: minutos de más al recuperarlo. reach: desde dónde se alcanza.
@@ -145,5 +145,11 @@
   }
 
   const kindOf = v => ({table: 'mesa', banco_taller: 'mesa', baul: 'baul', soporte: 'soporte'})[v] || null;
-  return {LUGARES, ORDEN, PIEZAS, PUNTOS, RANGO, base, chest, wearing, called, snow, pieces, join, suit, cover, beneath, PARTS, TYPES, ARMOR, WHERE, MODES, create, outfit, CLOTHES, SHIRTS, PANTS, clothes, garments, armored, own, kindOf};
+  /* A medio vestir: solo se ven las piezas de on ('casco', 'pecho', …). Debajo queda su ropa, siempre. */
+  function partes(spec, on, {arms = true, up = true} = {}, wear = garments(clothes(null, spec.name))) {
+    const o = {arms, up}, all = ['casco', 'pecho', 'piernas', 'guantes', 'botas']; if (all.every(s => on.includes(s))) return outfit(spec, {level: 'todo', ...o}, wear);
+    const chest = on.includes('pecho'), full = outfit(spec, {level: 'todo', ...o}, wear), less = outfit(spec, {level: chest ? 'media' : 'nada', ...o}, wear), s = structuredClone(less), A = s.armor = {...less.armor}; const keep = k => { if (full.armor?.[k] !== undefined) A[k] = full.armor[k]; };
+    if (on.includes('casco')) keep('helmet'); if (on.includes('guantes')) keep('arms'); if (on.includes('piernas')) { keep('legs'); keep('hips'); } if (on.includes('botas') && full.shoes) s.shoes = {...full.shoes}; if (chest) keep('shoulders'); return s;
+  }
+  return {marks, mark, partes, LUGARES, ORDEN, PIEZAS, PUNTOS, RANGO, base, chest, wearing, called, snow, pieces, join, suit, cover, beneath, PARTS, TYPES, ARMOR, WHERE, MODES, create, outfit, CLOTHES, SHIRTS, PANTS, clothes, garments, armored, own, kindOf};
 });

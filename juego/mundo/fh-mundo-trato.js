@@ -117,9 +117,15 @@
       if (p.soul && follow) { add('Pienso igual', '', () => chat(p, 'si')); add('No lo veo así', '', () => chat(p, 'no')); add('¿Por qué?', '', () => chat(p, 'porque')); add('Otra cosa', '', () => { follow = null; show(text, small); }); add('Adiós', '', close); return paint(); }
       if (p.watch && c.denuncia?.()) add('Denunciar el robo', '', () => show('«' + c.denuncia(p) + '»'));
       if (J) { for (const j of J.ready(p.id)) add('Entregar ' + J.thing(j), '', () => { const t = J.deliver(j); if (t) show(t); }); if (J.has(p.id)) add('¿Hay trabajo?', '', () => { const o = J.ask(p.id); open.deal = o.options; show(`«${o.text}»`); }); }
+      if (!hospedaje && market && p.shop && p.mind.selling && c.closet?.(p)) add('Ver ropa y armaduras', '', () => { drawer.classList.remove('talk'); open = null; p.chat = 8; drawer.hidden = true; c.closet(p, true); });
+      if (market && p.shop === 'herreria' && !open.asked.armas) add('¿Quién hace armaduras?', '', () => { open.asked.armas = true; show(armorer()); });
       if (!Mente.met(p, book)) add('¿Cómo te llamas?', '', () => ask(p)); if (!hospedaje && market && p.shop && p.mind.selling) add(p.shop === 'herreria' ? 'Herramientas y reparaciones' : p.shop === 'almacen' ? 'Comercio y abasto' : 'Vender lo que traes', '', () => { drawer.classList.remove('talk'); open = null; p.chat = 8; c.trade(p, r); });
       if (p.soul) { const l = charla.subjects(p, hero, {...turn, storm: sky.view.fall > .3, night: sky.view.night > .6, temp: sky.view.temp}).filter(o => !open.asked[o.id]), mine = l.filter(o => !o.id.startsWith('tema:')); for (const o of [...l.filter(o => o.id.startsWith('tema:')), ...mine.slice(-1)]) add(o.title, '', () => chat(p, o.id)); if (!read[p.id] && Object.keys(open.asked).length) add('Fijarte en cómo es', 'Perspicacia', () => gaze(p)); }
       if (rumor) { const own = rumor.options(p.id).slice(0, 3); if (!own.some(o => o.verb === 'rumors')) add('¿Qué se oye por ahí?', '', () => hearsay(p)); for (const o of own) add(veil(o.title), o.help, () => pick(p, o)); } add('Adiós', '', close); paint();
+      function armorer() {
+const at = k => Object.values(market.shops).find(v => v.craft === k), go = [[at('armero'), 'medias y pesadas'], [at('curtidor'), 'cuero'], [at('peletero'), 'pieles'], [at('sastre'), 'acolchadas']].filter(v => v[0]).map(([s, what]) => `${s.name}, ${what}`), own = at('herrero') ? 'Yo, anillas y cota de malla. ' : '';
+        return `«${own}${go.length ? 'También ' + go.join('; ') + '. ' : ''}${at('armero') ? 'Lo que no tengan, se encarga a tu medida.' : 'Armero no hay aquí: está en Beinn Odhar.'}»`;
+      }
       function paint() {
         drawer.className = 'm-panel talk m-dialogue';
         drawer.setAttribute('aria-label', 'Plática con ' + label(p));

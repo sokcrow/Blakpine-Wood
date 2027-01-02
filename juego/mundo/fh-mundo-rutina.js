@@ -109,7 +109,7 @@
     });
     const warGoods = ['acero', 'espada_larga'];
     for (const [id, s] of Object.entries(shops)) {
-      const was = ok.shops?.[id], full = id === 'herreria' ? Object.fromEntries(Object.entries(Economia.tools).filter(([good]) => permits(good))) : {...s.goods};
+      /* moved: lo de vestir que esta tienda le dejó a los oficios; en una partida vieja se va de su estante una sola vez */ const old = ok.shops?.[id], was = old && s.moved && !old.v ? {...old, stock: Object.fromEntries(Object.entries(old.stock || {}).filter(([g]) => !GOODS[g]?.wear || Object.hasOwn(s.goods, g)))} : old, full = id === 'herreria' ? Object.fromEntries([...Object.entries(Economia.tools).filter(([good]) => permits(good)), ...Object.entries(s.goods || {}).filter(([good]) => Arnes.of(good))]) : {...s.goods};
       if (id !== 'herreria' && s.goods.cuerda) full.ganzuas = 2;
       const stock = Object.fromEntries(Object.entries(full).map(([g, n]) => [g, was?.stock?.[g] ?? n]));
       if (id !== 'herreria') {
@@ -130,7 +130,7 @@
           set: n => { worldTrade.local().goods[good] = n; }
         });
       }
-      all[id] = {id, name: s.name, front: s.front, coins: was?.coins ?? s.coins ?? 2000, full, stock};
+      all[id] = {id, name: s.name, front: s.front, craft: s.craft || null, coins: was?.coins ?? s.coins ?? 2000, full, stock};
     }
     const me = {shops: all, purse: ok.purse ?? purse, bag: {...(ok.bag || {})}, day: ok.day ?? null, sales: 0, economy};
     const category = good => Economia.category(good, GOODS[good]);
@@ -139,7 +139,8 @@
     me.price = (good, k = 1) => max(1, round(GOODS[good].cost * k * multiplier(good)));
     me.worth = good => floor(GOODS[good].cost * multiplier(good) / 2);
     me.receive = (good, n) => adjust(good, n * 2);
-    me.smithAllows = permits;
+    // El herrero solo trata herramientas y, si las hace, armaduras de hierro.
+    const smith = good => permits(good) || !!all.herreria && !!Arnes.of(good) && Object.hasOwn(all.herreria.full, good); me.smithAllows = smith;
     const toolKey = (id, source) => source + ':' + id;
     me.toolWear = (id, source) => economy && Object.hasOwn(Economia.repairable, id) ? economy.wear[toolKey(id, source)] || 0 : 0;
     me.wearTool = (id, source) => {
@@ -204,7 +205,7 @@
     };
     me.buy = (id, good, k = 1, requested = 1) => {
       const shop = all[id], c = GOODS[good] && me.price(good, k);
-      if (!shop || !c || !(shop.stock[good] > 0) || id === 'herreria' && !permits(good)) return {ok: false, why: 'Ya no queda.'};
+      if (!shop || !c || !(shop.stock[good] > 0) || id === 'herreria' && !smith(good)) return {ok: false, why: 'Ya no queda.'};
       const n = min(max(1, floor(requested)), shop.stock[good], floor(me.purse / c));
       if (!n) return {ok: false, why: `Te falta dinero: cuesta ${coins(c)}.`};
       me.purse -= c * n;
@@ -214,10 +215,16 @@
       if (!Object.hasOwn(Economia.imports, good)) adjust(good, -2 * n);
       return {ok: true, cost: c * n, n};
     };
+    // Varias cosas de una vez, todas o ninguna, con el precio de este momento.
+    me.buyAll = (id, goods, k = 1) => {
+      const shop = all[id]; if (!shop || id === 'herreria' && !goods.every(smith) || !goods.length || new Set(goods).size !== goods.length || goods.some(g => !GOODS[g] || !(shop.stock[g] > 0))) return {ok: false, why: 'Ya no está completo.'};
+      const c = goods.reduce((n, g) => n + me.price(g, k), 0); if (me.purse < c) return {ok: false, why: `Te falta dinero: cuesta ${coins(c)}.`};
+      me.purse -= c; shop.coins += c; for (const g of goods) { shop.stock[g]--; me.bag[g] = (me.bag[g] || 0) + 1; adjust(g, -2); } return {ok: true, cost: c, n: goods.length};
+    };
     me.sell = (id, good) => {
       const shop = all[id];
       if (!shop || !GOODS[good] || !(me.bag[good] > 0)) return {ok: false, why: 'No traes de eso.'};
-      if (id === 'herreria' && !permits(good)) return {ok: false, why: 'Aquí solo compro herramientas y materiales de trabajo.'};
+      if (id === 'herreria' && !smith(good)) return {ok: false, why: 'Aquí solo compro herramientas y materiales de trabajo.'};
       const c = me.worth(good);
       if (c < 1) return {ok: false, why: 'Eso no vale nada aquí.'};
       if (shop.coins < c) return {ok: false, why: 'No tiene con qué pagarte.'};
@@ -240,7 +247,7 @@
       me.sales++;
       return {good, cost, name: GOODS[good].name};
     };
-    me.save = () => ({purse: me.purse, bag: me.bag, day: me.day, ...(economy && {economy}), shops: Object.fromEntries(Object.entries(all).map(([k, s]) => [k, {coins: s.coins, stock: s.stock}]))});
+    me.save = () => ({purse: me.purse, bag: me.bag, day: me.day, ...(economy && {economy}), shops: Object.fromEntries(Object.entries(all).map(([k, s]) => [k, {coins: s.coins, stock: s.stock, v: 1}]))});
     return me;
   }
   return {ACTS, MISA, convocar, agenda, day, at, slack, streets, promenade, wander, GOODS, coins, market, DAY};
