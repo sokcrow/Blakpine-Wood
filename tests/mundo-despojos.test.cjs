@@ -11,3 +11,6 @@ test('amarrar: al caído sin tirada; al de pie, enfrentada', () => {
   const make = n => { const d = D.create({units: [{id: 'yo', name: 'tú', side: 'jugador', lead: true, ...D.hero(hero), resist: []}, {id: 'e', name: 'otro', side: 'enemigo', stat: 'commoner', resist: [], ...D.foe('commoner')}], roll: rolls(n)}); d.begin([]); d.by('yo').action = 1; return d; };
   let d = make([10, 10, 1, 20]); assert.equal(d.bind(d.by('yo'), d.by('e')).ok, false); d = make([10, 10, 20, 1]); assert.equal(d.bind(d.by('yo'), d.by('e')).ok, true); assert.equal(d.by('e').out, 'atado'); d = make([10, 10]); d.by('e').out = 'muriendo'; assert.equal(d.bind(d.by('yo'), d.by('e')).ok, true);
 });
+test('al derribarte deciden: dejarte, robarte, capturarte, rematarte o guardarte para comer', () => {
+  const B = require('../juego/mundo/fh-mundo-botin.js'); assert.equal(B.decide({standing: 1}).goal, 'dejar'); assert.equal(B.decide({standing: 1, purse: 900}).goal, 'robar'); assert.equal(B.decide({standing: 2, dead: 1, bent: {sana: .6, miedo: 1.6}}).goal, 'capturar'); assert.equal(B.decide({standing: 3, dead: 2, bent: {sana: 2, miedo: .3}}).goal, 'matar'); assert.equal(B.decide({beast: 'arana'}).goal, 'comer');
+});

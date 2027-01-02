@@ -506,4 +506,6 @@ Antes de lanzar en pelea se apunta: el círculo, abanico o línea se dibuja en e
 
 Junto a quien está en el suelo: estabilizar, **ver lo que lleva** (`fh-mundo-despojos`: sale igual cada vez y lo tomado no vuelve; en poblado, saquear a la vista es delito), amarrar con cuerda, arrastrarlo o rematarlo. En pelea, quien está junto puede amarrar a un enemigo ganándole una tirada enfrentada.
 
+Si te derriban, los que quedan de pie deciden lo que más les conviene (`fh-mundo-botin`): dejarte ahí, robarte, capturarte, llevarte por rescate, rematarte o, si son arañas, envolverte para comer. Rematarte no borra la partida: despiertas con 1 PG.
+
 Golpear o hechizar a una persona pregunta primero («Mejor no» queda bajo el dedo). Si atacas, empieza una riña por turnos (`combate.brawl`): se puede guardar el arma o alejarse, y se puede matar (abajo, «Caer y morir»). En poblado (`map.city`) responde `fh-mundo-alarma` y el delito se guarda en `fh-mundo-ley`; fuera de poblado no llega nadie.

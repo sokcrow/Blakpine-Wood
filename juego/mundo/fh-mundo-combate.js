@@ -242,7 +242,23 @@
       for (const p of mine_) { const v = left.find(x => x.p === p); delete estado.fates[p.id]; if (v && DOWN.includes(v.out)) { p.down = {t: 120, limp: true}; fallen.push(p); bleed(p, v); } else if (v?.out === 'huyo') fled.push(p); else standing.push(p); p.foe = p.was.foe; p.stats = p.was.stats; p.was = null; p.sure = false; p.seen = 0; p.rolled = null; }
       for (const v of left) if (v.p?.w) { v.p.mind?.pilot.stop(); if (!p_down(v.p)) v.p.w.drawn = false; }
       const taken = h.brawlOver?.({how, fallen, fled, standing, helpers: left.filter(v => v.side === 'enemigo' && v.p && !mine_.includes(v.p)).map(v => v.p)});
-      if (how === 'pierde' && !taken) faint('Te dejaron sin sentido a golpes.', null, {short: 'Sin sentido'});
+      if (how === 'pierde' && !taken) fate(left.filter(v => v.side === 'enemigo' && v.p), fallen);
+    }
+    // Te derribaron y no hay guardia que te lleve: deciden entre ellos qué les conviene.
+    function fate(theirs, fallen) {
+      const up_ = theirs.filter(v => !v.out), dead = fallen.filter(p => p.dead).length, boss = up_[0] || theirs[0], me = h.me();
+      if (!boss) return faint('Te dejaron sin sentido a golpes.', null, {short: 'Sin sentido'});
+      const r = Loot.decide({standing: up_.length, fallen: fallen.length - dead, dead, purse: market?.purse || 0, bag: market?.bag || {}, level: level(), fame: h.fame(), bent: boss.p?.bent}), who = h.label(boss.p);
+      me_.choice = r; h.note(`${who} decide ${r.goal}: ${r.why}.`);
+      const lost_ = r.goal === 'dejar' ? '' : strip(), gone_ = lost_ ? ` Te quitaron: ${lost_}.` : '', here = [me.pos[0], me.pos[2]], home = boss.p?.at || here;
+      if (r.goal === 'matar') return faint(`${who} se cobra lo que hiciste y te da por muerto.${gone_}`, null, {hp: 1, at: here, name: 'donde caíste', short: 'Te dieron por muerto'});
+      if (r.goal === 'capturar') { estado.captive = {by: boss.p.id, tries: 0, kind: 'preso'}; return faint(`${who} te amarra y te lleva.${gone_}`, null, {at: home, name: 'su casa, atado', short: 'Te capturaron'}); }
+      faint(lost_ ? `${who} te registra y te deja ahí.${gone_}` : `${who} te deja ahí tirado.`, null, {at: here, name: 'donde caíste', short: lost_ ? 'Te robaron' : 'Te dejaron ahí'});
+    }
+    // Lo que te quitan: el dinero y lo que vale la pena cargar. Devuelve cómo se cuenta.
+    function strip() {
+      if (!market) return ''; const take = Loot.goods(market.bag); for (const [g, n] of Object.entries(h.hidden?.() || {})) if (take[g]) { take[g] -= n; if (take[g] < 1) delete take[g]; }
+      const cash = h.robbed ? h.robbed() : market.purse, text = [cash && T.coins(cash), ...Object.keys(take).map(g => `${T.GOODS[g].name.toLowerCase()} ×${take[g]}`)].filter(Boolean).join(', '); if (!h.robbed) market.purse = 0; for (const g in take) { market.bag[g] -= take[g]; if (market.bag[g] < 1) delete market.bag[g]; } h.stow(); return text;
     }
     const p_down = p => !!p.down;
     // ---- quien quedó en el suelo: muerto se queda; inconsciente sigue tirando por su vida hasta quedar estable o morir.
@@ -293,6 +309,7 @@
     /* Te vencieron. Deciden robarte, llevarte por rescate o rematarte (fh-mundo-botin), según quién manda y cuánto vales. */
     function spoils(e, up_, fallen, goal = '') {
       // Lo que vive en una cueva no roba ni pide rescate: te deja tirado y despiertas donde entraste.
+      if (e.wild && up_.some(v => /aran|spider|arachn/i.test(`${v.id} ${v.stat} ${v.name}`))) { seal('pierde', 'comer'); happen(e, 'pierde'); me_.choice = Loot.decide({beast: 'arana'}); estado.captive = {by: e.id, tries: 0, kind: 'comida'}; return faint('Te envuelven en seda y te cuelgan para después.', e, {at: e.at, yaw: 0, name: 'su nido, envuelto', hp: 1, short: 'Envuelto en seda'}); }
       if (e.wild) { seal('pierde', 'robar'); happen(e, 'pierde'); return faint('Te dejan por muerto. Despiertas en la entrada.', e, {short: 'Te vencieron'}); }
       const boss = up_.find(v => v.id === e.lead) || up_[0], again = estado.events.filter(v => v.what.startsWith(e.id + '.') && !['gana', 'paga', 'habla'].some(k => v.what.endsWith(k))).length, guard = people.some(p => p.watch && p.w && p.saw && !p.w.lying && !p.mind?.asleep && hypot(p.w.pos[0] - e.at[0], p.w.pos[2] - e.at[1]) < 14);
       let r = Loot.decide({standing: up_.length, fallen, again, purse: market.purse, bag: market.bag, level: level(), fame: h.fame(), payer: !!map.ransom, guard, bent: boss?.p?.bent}), take = Loot.goods(market.bag); for (const [g, n] of Object.entries(h.hidden?.() || {})) if (take[g]) { take[g] -= n; if (take[g] < 1) delete take[g]; } if (goal && r.goal !== goal) r = {...r, goal}; seal('pierde', r.goal); const had = estado.stash || {purse: 0, bag: {}}, cash = h.robbed ? h.robbed() : market.purse, lost_ = [cash && T.coins(cash), ...Object.keys(take).map(g => `${T.GOODS[g].name.toLowerCase()} ×${take[g]}`)].filter(Boolean).join(', '); me_.choice = r;
@@ -302,7 +319,18 @@
       else if (r.goal === 'matar') { happen(e, 'mata'); faint(`Quisieron rematarte y te dieron por muerto.${gone_}`, e, {hp: 1, short: 'Te dieron por muerto'}); } else { happen(e, 'pierde'); faint(lost_ ? `Te robaron.${gone_}` : 'No traías nada que robar y te dejaron en la nieve.', e, {short: lost_ ? 'Te robaron' : 'Te dejaron tirado'}); }
     }
     // Preso en su campamento: soltarte, convencerlos o esperar a que paguen por ti.
+    // Amarrado sin rescate de por medio: te sueltas, o esperas a ver qué hacen.
+    function loose(c) {
+      const food = c.kind === 'comida', box = ask = el('section', 'm-panel talk'), acts = el('div', 'm-row'), hands = h.escape(), title = food ? 'Envuelto en seda' : 'Amarrado', add = (t, f) => { const b = el('button', '', t); b.type = 'button'; b.onclick = () => { ask.remove(); ask = null; f(); h.keep(); }; acts.append(b); }; h.still();
+      const end = (text, tone, short) => { estado.captive = null; say(text, tone, {short}); };
+      const eaten = () => { estado.captive = null; faint('Vuelven por su comida. Despiertas de milagro, lejos de ahí.', null, {hp: 1, short: 'Casi te comen'}); };
+      const worse = () => { if (++c.tries < 3) return say(food ? 'Algo se mueve cerca. Te queda menos tiempo.' : 'Aprietan los nudos.', 'bad'); if (food) eaten(); else end('Se cansan de cuidarte y te sueltan.', 'good', 'Libre'); };
+      add(`Soltarte · ${hands.name}`, () => { const dc = food ? 12 : 13, d = h.roll(), t = d + hands.mod, ok = d === 20 || d > 1 && t >= dc; say(`${hands.name}: ${t} contra CD ${dc}.`, ok ? 'good' : 'bad', {die: {n: t, dc, ok, name: hands.name}}); if (ok) end('Te sueltas. Sal de aquí antes de que vuelvan.', 'good', 'Libre'); else { h.pass(60); worse(); } });
+      add('Esperar', () => { h.pass(240); worse(); });
+      box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', title); box.append(el('header')); box.firstChild.append(el('h2', '', title)); box.append(el('p', 'm-words', food ? 'Estás colgado y envuelto. Tarde o temprano vuelven a comer.' : 'Te tienen atado mientras deciden qué hacer contigo.'), acts); hud.append(box); acts.querySelector('button')?.focus({preventScroll: true});
+    }
     function cell() {
+      if (estado.captive.kind) return loose(estado.captive);
       const c = estado.captive, e = (map.encounters || []).find(v => v.id === c.by); if (!e || !map.ransom) { estado.captive = null; return; } const price = Loot.ransom(level()), box = ask = el('section', 'm-panel talk'), acts = el('div', 'm-row'), S = h.sheet(), hands = h.escape(), add = (t, ok, f) => { const b = el('button', '', t); b.type = 'button'; b.disabled = !ok; b.onclick = () => { ask.remove(); ask = null; f(); h.keep(); }; acts.append(b); }; h.still();
       const fresh = () => { for (const p of crew(e)) if (p.w) { p.sure = false; p.seen = 0; p.rolled = null; p.w.drawn = false; } }, test = (name, mod, dc) => { const d = h.roll(), t = d + mod, ok = d === 20 || d > 1 && t >= dc; say(`${name}: ${t} contra CD ${dc}.`, ok ? 'good' : 'bad', {die: {n: t, dc, ok, name}}); if (!ok) { c.tries++; h.pass(60); } return ok; }, out = text => { estado.captive = null; fresh(); const [x, z] = map.ransom.at; h.me().put([x, place.space.floorAt(x, z, 6).y, z], 0); say(text, 'good'); };
       add(`Soltarte · ${hands.name}`, c.tries < 3, () => { if (test(hands.name, hands.mod, 13)) { estado.captive = null; fresh(); happen(e, 'escapa'); say('Te sueltas. Están entre tú y el pueblo, y no te han visto.', 'good', {short: 'Libre'}); } }); add('Convencerlos', c.tries < 3, () => { if (test('Persuasión', S.persuasion, 16)) out(`Te dejan ir. Llegas a ${map.ransom.name}.`); });
