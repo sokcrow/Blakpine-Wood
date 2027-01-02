@@ -504,7 +504,7 @@ Antes de lanzar en pelea se apunta: el círculo, abanico o línea se dibuja en e
 
 **Caer y morir** (`fh-mundo-duelo`, igual para cualquiera): a 0 PG se cae inconsciente; si el daño que sobra iguala el máximo, muere. Inconsciente tira salvaciones contra la muerte (tres bien: estable; tres mal: muere; 20: se levanta) o lo estabilizan con Medicina CD 10, en su turno o a su lado fuera de pelea. El cuerpo cae como muñeco de trapo (`fh-mundo-trapo`). En poblado, matar se apunta como delito mayor.
 
-Junto a quien está en el suelo: estabilizar, **ver lo que lleva** (`fh-mundo-despojos`: sale igual cada vez y lo tomado no vuelve; en poblado, saquear a la vista es delito), amarrar con cuerda, arrastrarlo o rematarlo. En pelea, quien está junto puede amarrar a un enemigo ganándole una tirada enfrentada.
+Junto a quien está en el suelo: estabilizar, **registrar**, amarrar con cuerda, arrastrarlo, cargarlo o rematarlo. Arrastrando se va 50 % más lento, 5 puntos menos por punto de Atletismo; cargar es Atletismo CD 13 + peso (1 por cada 25 kg) y no deja correr. Registrar usa las tiradas y CD de Luminos (`fh-mundo-despojos`, d20; sin competencia +8): Buscar, Sustraer, Examinar, Recordar, Autopsia/Desmontar/Estudio, Cosechar y Extraer. En poblado, que te vean saqueando o con un cuerpo es delito. En pelea, quien está junto puede amarrar a un enemigo ganándole una tirada enfrentada.
 
 Si te derriban, los que quedan de pie deciden lo que más les conviene (`fh-mundo-botin`): dejarte ahí, robarte, capturarte, llevarte por rescate, rematarte o, si son arañas, envolverte para comer. Rematarte no borra la partida: despiertas con 1 PG.
 

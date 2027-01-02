@@ -14,3 +14,12 @@ test('amarrar: al caído sin tirada; al de pie, enfrentada', () => {
 test('al derribarte deciden: dejarte, robarte, capturarte, rematarte o guardarte para comer', () => {
   const B = require('../juego/mundo/fh-mundo-botin.js'); assert.equal(B.decide({standing: 1}).goal, 'dejar'); assert.equal(B.decide({standing: 1, purse: 900}).goal, 'robar'); assert.equal(B.decide({standing: 2, dead: 1, bent: {sana: .6, miedo: 1.6}}).goal, 'capturar'); assert.equal(B.decide({standing: 3, dead: 2, bent: {sana: 2, miedo: .3}}).goal, 'matar'); assert.equal(B.decide({beast: 'arana'}).goal, 'comer');
 });
+test('arrastrar frena la mitad, menos con Atletismo; cargar es CD 13 más el peso', () => {
+  assert.equal(L.pace(0), .5); assert.equal(Math.round(L.pace(4) * 100), 70); assert.equal(L.pace(-9), .25); assert.equal(L.liftDC(1.75), 16); assert.ok(L.liftDC(2.2) > L.liftDC(1.1));
+});
+test('las tiradas sobre un cuerpo usan las CD de Luminos', () => {
+  const hero = {int: 14, wis: 10, dex: 10, prof: 2, investigation: 1}, a = L.actions({dead: false}); assert.deepEqual(a.map(v => v.id), ['buscar', 'sustraer', 'examinar']);
+  assert.equal(L.check(hero, a[0], 8).dc, 10); assert.ok(L.check(hero, a[0], 8).ok); assert.equal(L.check(hero, a[1], 8).dc, 18);
+  const b = L.actions({dead: true, type: 'beast'}).map(v => v.id); assert.ok(['autopsia', 'cosechar', 'extraer', 'recordar'].every(v => b.includes(v))); assert.ok(!L.actions({dead: true}).some(v => v.id === 'cosechar'));
+  assert.ok(L.harvest({id: 'x', action: 'cosechar', type: 'beast', size: 'large'}).carne >= 4);
+});

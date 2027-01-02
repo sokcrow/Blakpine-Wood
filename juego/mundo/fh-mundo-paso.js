@@ -388,7 +388,7 @@
       const pace = me.crouch > .3 ? who.sneak
         : factor && me.crouch < .3 && !beamed ? 30 * FT / 6 * (who.walk / WALK) * factor
         : input.run && me.crouch < .3 && !beamed ? who.run : who.walk;
-      const top = (me.wet > tall * .22 ? .5 + .5 * clamp(1 - (me.wet / tall - .22) / .2, 0, 1) : 1) * pace * (beamed ? .7 : 1) * (space.mire ? space.mire(me.pos, me) : 1) * (me.vigor ?? 1) * (me.burden ?? 1) * min(1, want) * (me.tight && sq.k < 1 ? min(1, who.walk * sq.k / max(.1, input.run && me.crouch < .3 ? who.run : who.walk)) : 1), a = me.floor.n[1] < .95 && want ? clamp(1 - (-(me.floor.n[0] * dx + me.floor.n[2] * dz)) * .9, .45, 1.15) : 1, k = min(1, dt * 11);
+      const top = (me.wet > tall * .22 ? .5 + .5 * clamp(1 - (me.wet / tall - .22) / .2, 0, 1) : 1) * pace * (beamed ? .7 : 1) * (space.mire ? space.mire(me.pos, me) : 1) * (me.vigor ?? 1) * (me.burden ?? 1) * (me.towing ?? 1) * min(1, want) * (me.tight && sq.k < 1 ? min(1, who.walk * sq.k / max(.1, input.run && me.crouch < .3 ? who.run : who.walk)) : 1), a = me.floor.n[1] < .95 && want ? clamp(1 - (-(me.floor.n[0] * dx + me.floor.n[2] * dz)) * .9, .45, 1.15) : 1, k = min(1, dt * 11);
       me.vel[0] += (dx * top * a - me.vel[0]) * k; me.vel[2] += (dz * top * a - me.vel[2]) * k; me.vel[1] = 0; ledge(dt, want, dx, dz, !!input.run); if (me.mode !== 'ground') return; const x0 = p[0], z0 = p[2]; p[0] += me.vel[0] * dt; p[2] += me.vel[2] * dt;
       if (bounded) clipHorizontal(p);
       const h = H(), wall = space.push(p, sq.r, [.42, h * .5, h * .78, h - .07], undefined, true);

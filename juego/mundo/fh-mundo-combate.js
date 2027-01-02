@@ -278,30 +278,66 @@
     // Junto a quien está en el suelo: salvarlo, ver qué lleva, amarrarlo, cargarlo o rematarlo.
     function bedside() {
       let near = null, best = 2.2; const me = h.me(); for (const p of people) { if (!p.down || !p.w || p.gone) continue; const q = p.limbs?.where?.('Chest') || p.w.pos, d = hypot(q[0] - me.pos[0], q[2] - me.pos[2]); if (p === carried) { near = p; break; } if (d < best) { best = d; near = p; } }
-      if (bag_ && bag_.who !== near) closeBag(); if (carried && !carried.down) carried = null;
+      if (bag_ && bag_.who !== near) closeBag(); if (carried && !carried.down) letGo();
       if (!near || bag_ || ask || dark > 0) { if (aid) aid.hidden = true; aidKey = ''; return; }
       if (!aid) { aid = el('div', 'm-auxilio'); aid.setAttribute('role', 'group'); hud.append(aid); }
       const p = near, who = h.label(p), rope = (market?.bag.cuerda || 0) > 0, acts = [];
       if (p.dying) acts.push(['Estabilizar · Medicina', () => { const d = h.die(20), total = d + D.hero(h.hero()).medicine, ok = total >= 10; if (ok) settle(p); else p.dying.t = min(p.dying.t, 2); say(ok ? `Medicina ${total}: ${who} queda estable.` : `Medicina ${total} contra CD 10: no lo logras.`, ok ? 'good' : 'bad', {die: {n: total, dc: 10, ok, name: 'Medicina'}}); }]);
-      if (market) acts.push(['Ver lo que lleva', () => openBag(p)]);
+      if (market) acts.push(['Registrar', () => openBag(p)]);
       if (!p.dead && !p.tied && rope) acts.push(['Amarrar', () => { useRope(); p.tied = true; p.down.t = Infinity; say(`Amarras a ${who}.`, 'good', {short: 'Amarrado'}); }]);
       if (p.tied) acts.push(['Desatar', () => { p.tied = false; if (market) { market.bag.cuerda = (market.bag.cuerda || 0) + 1; h.stow(); } if (!p.dead && !p.dying) p.down.t = 10; say(`Desatas a ${who}.`, ''); }]);
-      if (p === carried) acts.push(['Soltar', () => { carried = null; if (p.w.limp) p.w.limp.drag = null; }]); else if (!carried) acts.push([p.dead || p.tied ? 'Llevar a rastras' : 'Arrastrar', () => { carried = p; say(`Arrastras a ${who}. Camina y te sigue.`, ''); }]);
+      if (p === carried) acts.push(['Soltar', letGo]); else if (!carried) { acts.push(['Arrastrar', () => { carried = p; heft = 'arrastra'; say(`Arrastras a ${who}. Vas al ${Math.round(Loot2.pace(h.sheet().athletics) * 100)}% de tu paso.`, ''); }]); if (!(p.noLift > h.minute())) acts.push([`Cargar · Atletismo CD ${Loot2.liftDC(tall(p))}`, () => lift(p)]); }
       if (!p.dead) acts.push(['Rematar', () => { if (aid.sure !== p.id) { aid.sure = p.id; aidKey = ''; return; } aid.sure = null; h.brawlStart?.([p]); perish(p, true); h.brawlOver?.({how: 'gana', fallen: [p], fled: [], standing: [], helpers: []}); say(`Rematas a ${who}.`, 'bad', {short: 'Muerto'}); }]);
       const title = `${who} · ${p.dead ? 'sin vida' : p.dying ? 'muriendo' : 'sin sentido'}${p.tied ? ', amarrado' : ''}`, key = p.id + title + acts.map(a => a[0]) + (aid.sure === p.id);
       aid.hidden = false; if (key === aidKey) return; aidKey = key; aid.setAttribute('aria-label', title); const row_ = el('div'); for (const [t, f] of acts) { const b = el('button', '', t === 'Rematar' && aid.sure === p.id ? '¿Seguro? Rematar' : t); b.type = 'button'; b.onclick = () => { f(); aidKey = ''; h.keep(); }; row_.append(b); } aid.replaceChildren(el('strong', '', title), row_);
     }
     function closeBag() { bag_?.box.remove(); bag_ = null; }
+    // Qué clase de criatura es y de qué tamaño, según el bestiario; la gente es humanoide mediana.
+    const anatomy = p => { const m = root.FHDndContent2014?.monsters?.[statFor(p)] || root.FHDndContent2014?.monsters?.[p.beingId]; return m && !['commoner', 'guard', 'veteran'].includes(statFor(p)) ? {type: m.type.startsWith('swarm') ? 'beast' : m.type, size: m.size, name: m.id} : {type: beast(p) ? 'beast' : 'humanoid', size: 'medium'}; };
     function openBag(p) {
-      closeBag(); const box = el('section', 'm-panel talk'), left = pockets(p), who = h.label(p); bag_ = {box, who: p}; estado.loot[p.id] = left; h.still(); box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Lo que lleva ' + who);
-      const paint_ = () => { const list = el('div', 'm-despojos'), add = (t, what) => { const b = el('button', '', t); b.type = 'button'; b.onclick = () => { const got = Loot2.take(left, what); market.purse += got.coins; for (const g in got.items) market.bag[g] = (market.bag[g] || 0) + got.items[g]; h.stow(); if (!Loot2.empty(got)) h.looted?.(p, got.coins + Object.entries(got.items).reduce((n, [g, k]) => n + (T.GOODS[g]?.cost || 0) * k, 0)); h.keep(); paint_(); }; list.append(b); };
-        if (left.coins) add(`${T.coins(left.coins)} · tomar`, 'monedas'); for (const g in left.items) add(`${T.GOODS[g]?.name || g}${left.items[g] > 1 ? ' ×' + left.items[g] : ''} · tomar`, g); if (Loot2.empty(left)) list.append(el('p', 'm-words', beast(p) ? 'No lleva nada encima.' : 'No le queda nada.')); else add('Tomar todo', 'todo'); const close = el('button', 'main', 'Cerrar'); close.type = 'button'; close.onclick = closeBag; list.append(close); const head = el('header'); head.append(el('h2', '', who)); box.replaceChildren(head, list); (list.querySelector('button') || close).focus?.({preventScroll: true}); };
+      closeBag(); const box = el('section', 'm-panel talk'), who = h.label(p), kind = anatomy(p), left = estado.loot[p.id] || pockets(p); left.tried ||= {}; bag_ = {box, who: p}; estado.loot[p.id] = left; h.still(); box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'El cuerpo de ' + who);
+      let note_ = '';
+      const give = items => { for (const g in items) market.bag[g] = (market.bag[g] || 0) + items[g]; h.stow(); };
+      const worth = got => got.coins + Object.entries(got.items).reduce((n, [g, k]) => n + (T.GOODS[g]?.cost || 0) * k, 0), named = items => Object.entries(items).map(([g, n]) => `${(T.GOODS[g]?.name || g).toLowerCase()}${n > 1 ? ' ×' + n : ''}`).join(', ');
+      const got_ = got => { market.purse += got.coins; give(got.items); if (!Loot2.empty(got)) h.looted?.(p, worth(got)); };
+      // Lo que pasa cuando la tirada sale.
+      const win = {
+        buscar: () => { left.seen = true; return Loot2.empty(left) ? 'No lleva nada encima.' : 'Ya sabes lo que lleva.'; },
+        sustraer: () => { const pool = [...Object.keys(left.items), ...(left.coins ? ['monedas'] : [])]; if (!pool.length) return 'Metes la mano y no hay nada.'; const g = pool[h.die(pool.length) - 1], got = {coins: 0, items: {}}; if (g === 'monedas') { got.coins = left.coins; left.coins = 0; } else { got.items[g] = 1; if (--left.items[g] <= 0) delete left.items[g]; } got_(got); return `Le sacas ${g === 'monedas' ? T.coins(got.coins) : named(got.items)}.`; },
+        examinar: () => { const st = D.foe(statFor(p)); return `Armas: ${st.attacks.map(a => a.name.toLowerCase()).join(', ')}. Defensa ${st.ac >= 16 ? 'alta' : st.ac >= 13 ? 'media' : 'baja'}.${p.dead ? ' Lleva muerto poco tiempo.' : p.dying ? ' Se está desangrando.' : ' Respira.'}`; },
+        recordar: () => { const st = D.foe(statFor(p)); return `${who}: ${kind.type}, tamaño ${kind.size}, unos ${st.max || st.hp} PG.`; },
+        autopsia: () => study_(), desmontar: () => study_(), arcano: () => study_(), celestial: () => study_(),
+        cosechar: () => reap('cosechar'), extraer: () => reap('extraer')
+      };
+      const study_ = () => { const parts = {...Loot2.harvest({id: p.id, action: 'cosechar', type: kind.type, size: kind.size}), ...Loot2.harvest({id: p.id, action: 'extraer', type: kind.type, size: kind.size})}; return Object.keys(parts).length ? `Cuerpo ${kind.size === 'medium' ? 'mediano' : kind.size.toLowerCase()} (${kind.type}). Se le puede sacar: ${named(parts)}.` : 'Un cuerpo como cualquiera: no hay nada que aprovechar.'; };
+      const reap = action => { const parts = Loot2.harvest({id: p.id, action, type: kind.type, size: kind.size}); give(parts); return Object.keys(parts).length ? `Obtienes ${named(parts)}.` : 'No sale nada aprovechable.'; };
+      const paint_ = () => {
+        const list = el('div', 'm-despojos'), btn = (t, f, cls = '') => { const b = el('button', cls, t); b.type = 'button'; b.onclick = f; list.append(b); return b; };
+        if (note_) list.append(el('p', 'm-words', note_));
+        if (left.seen) { const pick = what => () => { got_(Loot2.take(left, what)); h.keep(); paint_(); }; if (left.coins) btn(`Recoger ${T.coins(left.coins)}`, pick('monedas')); for (const g in left.items) btn(`Recoger ${T.GOODS[g]?.name || g}${left.items[g] > 1 ? ' ×' + left.items[g] : ''}`, pick(g)); if (!Loot2.empty(left)) btn('Recoger todo', pick('todo')); }
+        else list.append(el('p', 'm-words', 'Lleva: ???'));
+        for (const a of Loot2.actions({dead: !!p.dead, type: kind.type})) { if (left.tried[a.id] || a.id === 'buscar' && left.seen) continue; const pre = Loot2.check(h.hero(), a, 0); btn(`${a.name} · ${pre.label} CD ${pre.dc}`, () => { const d = h.die(20), r = Loot2.check(h.hero(), a, d); left.tried[a.id] = true; say(`${a.name}: ${r.total} contra CD ${r.dc}.`, r.ok ? 'good' : 'bad', {die: {n: r.total, dc: r.dc, ok: r.ok, name: r.label}}); note_ = r.ok ? win[a.id]() : `${a.name}: no lo logras.`; h.keep(); paint_(); }); }
+        btn('Cerrar', closeBag, 'main'); const head = el('header'); head.append(el('h2', '', who)); box.replaceChildren(head, list); list.querySelector('button')?.focus?.({preventScroll: true});
+      };
       paint_(); hud.append(box);
     }
-    // El cuerpo que arrastras va detrás, tirado de los brazos.
+    // ---- arrastrar (se va lento) o cargar al hombro (hay que poder levantarlo)
+    let heft = '', seen_ = 0;
+    const tall = p => p.b?.height || p.w?.who?.size?.tall || 1.72;
+    function letGo() { if (carried?.w?.limp) carried.w.limp.drag = null; carried = null; heft = ''; h.me().towing = 1; }
+    function lift(p) {
+      const dc = Loot2.liftDC(tall(p)), d = h.die(20), mod = h.sheet().athletics || 0, total = d + mod, ok = d === 20 || total >= dc, who = h.label(p);
+      say(`Atletismo: ${total} contra CD ${dc}. ${ok ? `Te echas a ${who} al hombro.` : 'No puedes con el peso.'}`, ok ? 'good' : 'bad', {die: {n: total, dc, ok, name: 'Atletismo'}}); if (ok) { carried = p; heft = 'carga'; } else p.noLift = h.minute() + 60;
+    }
+    // Quien lleva un cuerpo camina: arrastrando, a medio paso o algo más según su Atletismo; cargando, sin correr.
+    const burden = c => !carried || duel ? c : {...c, run: false};
+    // El cuerpo que arrastras va detrás, tirado de los brazos; el que cargas cuelga de tu hombro.
     function drag_() {
-      const p = carried; if (!p?.w) return; if (!p.w.limp) drop(p.w); const me = h.me(), at = [me.pos[0] - sin(me.yaw) * .55, me.pos[1] + .55, me.pos[2] - cos(me.yaw) * .55]; p.w.limp.drag = at;
+      const p = carried; if (!p?.w) return; if (!p.w.limp) drop(p.w); const me = h.me(); me.towing = heft === 'arrastra' ? Loot2.pace(h.sheet().athletics) : 1; const f = [sin(me.yaw), cos(me.yaw)];
+      p.w.limp.drag = heft === 'carga' ? {names: ['cadera', 'pecho'], at: [[me.pos[0] - f[1] * .24 + f[0] * .05, me.pos[1] + 1.46, me.pos[2] + f[0] * .24 + f[1] * .05], [me.pos[0] - f[1] * .24 - f[0] * .36, me.pos[1] + 1.22, me.pos[2] + f[0] * .24 - f[1] * .36]]} : {names: ['mL', 'mR'], at: [me.pos[0] - f[0] * .55, me.pos[1] + .55, me.pos[2] - f[1] * .55]};
       const q = p.limbs?.where?.('Hips'); if (q && hypot(q[0] - p.w.pos[0], q[2] - p.w.pos[2]) > .4) p.w.pos = [q[0], place.space.floorAt(q[0], q[2], me.pos[1] + .9).y, q[2]];
+      // En poblado, quien te vea cargando un cuerpo lo denuncia.
+      if (me.speed > .1 && h.minute() >= seen_) { seen_ = h.minute() + 5; h.looted?.(p, 100, 'arrastrar'); }
     }
     // Levantar a quien cayó: solo, al rato; o antes, con una cura.
     function revive(p) { if (!p.down || p.dead) return false; p.tied = false; p.dying = null; p.down = null; p.w?.lie?.(false); p.b?.closed?.(false); return true; }
@@ -407,7 +443,7 @@
     function greet(p) { for (const e of map.encounters || []) if (e.reward?.who === p.id && estado.encounters[e.id] === 'gana' && !estado.fates[e.id + '.pago']) { estado.fates[e.id + '.pago'] = 'si'; const owed = p.id === map.ransom?.who ? min(estado.debt, e.reward.coins) : 0; estado.debt -= owed; market.purse += e.reward.coins - owed; h.stow(); h.keep(); say(`Te da ${T.coins(e.reward.coins - owed)}${owed ? `. Se cobra ${T.coins(owed)} de tu rescate` : ''}.`, 'good'); return e.reward.text; } return null; }
 
     function step(dt) {
-      wakes(dt); if (!duel) bleeding(dt); else { if (aid) aid.hidden = true; closeBag(); carried = null; } if (dark > 0) { dark += dt; if (after && dark > 1.1) { const f = after; after = null; f(); } if (dark > 1.4 && dark < 1.7 && h.rushing()) dark = 1.45; if (dark >= 1.7 && !up) { up = true; h.risen(); } if (dark > 3.2) dark = 0; } hud.classList.toggle('negro', dark > 0); h.veil(dark <= 0 ? 0 : dark < 1 ? dark : dark < 2.2 ? 1 : max(0, 3.2 - dark));
+      wakes(dt); if (!duel) bleeding(dt); else { if (aid) aid.hidden = true; closeBag(); letGo(); } if (dark > 0) { dark += dt; if (after && dark > 1.1) { const f = after; after = null; f(); } if (dark > 1.4 && dark < 1.7 && h.rushing()) dark = 1.45; if (dark >= 1.7 && !up) { up = true; h.risen(); } if (dark > 3.2) dark = 0; } hud.classList.toggle('negro', dark > 0); h.veil(dark <= 0 ? 0 : dark < 1 ? dark : dark < 2.2 ? 1 : max(0, 3.2 - dark));
       if (net) { listen(dt); if (!duel && ask?.dataset.con && net.talked(ask.dataset.con, true)) { ask.remove(); ask = null; net.talk(null); } }
       if (!duel) { if (ask || dark > 0) return; if (estado.captive) return cell(); const me = h.me(); for (const e of encounters) { if (e.lurk && !['gana', 'paga', 'habla'].includes(estado.encounters[e.id]) && lurking(e, me)) continue; if (duel) return; if (['gana', 'paga', 'habla'].includes(estado.encounters[e.id]) || spy?.e === e.id || net?.talked(e.id) || e.size && crew(e).filter(p => p.w).length < e.size) continue; const near = crew(e).filter(p => p.w && p.sure && statOf(p) && hypot(p.w.pos[0] - me.pos[0], p.w.pos[2] - me.pos[2]) < e.r + 2); if (near.length && me.mode !== 'rest') { if (e.toll && !h.bare() && estado.encounters[e.id] !== 'pendiente' && !h.furtive()) parley(e); else begin(e); return; } } return; }
       fly(dt); stride(dt); towing(dt); if (!duel || enc?.brawl && h.paused?.()) return; for (const u of duel.units) if (u.splits) { if (u.parted && lead) { parts(u); break; } u.p?.b?.grow?.([1, .74, .54][duel.shrunk(u)]); } if (net && !enc?.brawl) { // Sin señal propia, la pelea espera un rato: los demás la pueden tomar.
@@ -415,7 +451,7 @@
       if (duel.now) { const v = duel.now, w = W(v); turnRing.set(w.pos, .52); } const my = mine(); if (my && target) { aimRing.set(W(target).pos, .56); const k = target.attacks.find(x => !x.ranged); if (k) dangerRing.set(W(target).pos, D.SLACK + k.reach * FT, .04); else dangerRing.hide(); } else { aimRing.hide(); dangerRing.hide(); } if (my && u.move > 1) stepRing.set(me.pos, u.move * FT + .3, .05); else stepRing.hide(); paint(); if (menu && !my) open(false);
     }
     // Los controles de quien juega: en su turno camina mientras le queden pies.
-    const gate = c => { if (ask || dark > 0) return {...c, x: 0, z: 0, v: 0, act: false}; if (!duel) return c; const u = hero(); return mine() && u.move > .15 ? {...c, run: true} : {...c, x: 0, z: 0, v: 0, act: mine() && c.act && u.move > 3}; };
+    const gate = c => { if (ask || dark > 0 || bag_) return {...c, x: 0, z: 0, v: 0, act: false}; if (!duel) return burden(c); const u = hero(); return mine() && u.move > .15 ? {...c, run: true} : {...c, x: 0, z: 0, v: 0, act: mine() && c.act && u.move > 3}; };
     function tap(x, y) { if (!mine()) return false; if (aiming) return point(x, y); let best = null, d = .09; for (const v of duel.foes(hero())) { const w = W(v), s = view.screen([w.pos[0], w.pos[1] + 1, w.pos[2]]); if (!s) continue; const k = hypot(s[0] - x, (s[1] - y) * .7); if (k < d) { d = k; best = v; } } if (best) target = best; return !!best; }
     function draw(pin, W_, H_, dt) { for (const p of pops) { if (p.t <= 0) { p.n.hidden = true; continue; } p.t -= dt; p.at[1] += dt * .35; pin(p.n, p.at, true, W_, H_); p.n.style.opacity = min(1, p.t * 2.5); } }
     // Un golpe fuera de pelea: una caída, el agua.

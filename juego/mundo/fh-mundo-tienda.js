@@ -12,6 +12,13 @@
   const roll = (r, l, cell, tint, more) => put([lathe([[0, 0, cell], [r, .001, cell], [r, l], [r, l + .001, cell], [0, l + .002]].filter((p, i) => i !== 3), {n: 9, turns: 1, tint, ink: [1, 2], ...more})], {roll: PI / 2, x: l / 2, y: r});
   // Cada producto, del tamaño que tiene. Apoyado en y = 0 y viendo hacia +z.
   const FIG = {
+    // Lo que se saca de un cuerpo.
+    piel_cruda: () => [slab(.3, .018, .24, 'cuero', {tint: '#8a5f3c'}), slab(.22, .02, .18, 'cuero', {at: [.01, .018, -.01], tint: '#a67c52'})],
+    hueso: () => [-1, 0, 1].flatMap(m => [slab(.022, .022, .2, 'costal', {at: [m * .04, 0, 0], yaw: m * .3, tint: '#e6dfcd'}), slab(.042, .03, .03, 'costal', {at: [m * .07, 0, .09], tint: '#e6dfcd'})]),
+    organo: () => [slab(.1, .13, .1, 'tela', {tint: '#8c3a3a'}), slab(.11, .02, .11, 'laton', {at: [0, .13, 0]})],
+    glandula: () => [slab(.07, .05, .07, 'tela', {tint: '#6f8a3e'}), slab(.03, .03, .03, 'tela', {at: [0, .05, 0], tint: '#93b04e'})],
+    gelatina: () => [slab(.14, .07, .14, 'tela', {tint: '#b08a3a'}), slab(.09, .04, .09, 'tela', {at: [0, .07, 0], tint: '#caa64e'})],
+    pieza: () => [slab(.13, .05, .13, 'laton', {}), slab(.06, .08, .06, 'laton', {at: [0, .05, 0]}), slab(.18, .02, .025, 'laton', {at: [0, .08, 0]})],
     botas_nieve: () => [-1, 1].flatMap(m => [slab(.11, .035, .28, 'cuero', {at: [m * .075, 0, .02], tint: '#3a2a1e'}), slab(.095, .07, .24, 'cuero', {at: [m * .075, .035, .02], tint: '#7a5a3e'}), slab(.10, .17, .12, 'cuero', {at: [m * .075, .09, -.045], tint: '#7a5a3e'}), slab(.125, .055, .15, 'costal', {at: [m * .075, .24, -.045], tint: '#ece6da'})]),
     sandalias: () => [-1, 1].flatMap(m => [slab(.09, .022, .26, 'cuero', {at: [m * .065, 0, 0], tint: '#8f6238'}), slab(.10, .03, .03, 'cuero', {at: [m * .065, .022, .06], tint: '#5a3a22'}), slab(.10, .045, .025, 'cuero', {at: [m * .065, .022, -.07], tint: '#5a3a22'})]),
     guantes: () => [-1, 1].flatMap(m => [slab(.085, .035, .13, 'cuero', {at: [m * .065, 0, .03], tint: '#6f4e36'}), slab(.030, .030, .06, 'cuero', {at: [m * .02, .003, .02], tint: '#6f4e36'}), ...[-.027, 0, .027].map(x => slab(.022, .028, .07, 'cuero', {at: [m * .065 + x, .003, .125], tint: '#6f4e36'})), slab(.10, .045, .045, 'costal', {at: [m * .065, 0, -.055], tint: '#ece6da'})]),

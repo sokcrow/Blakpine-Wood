@@ -29,5 +29,39 @@
     for (const g of what === 'todo' ? Object.keys(left.items) : [what]) if (left.items[g] > 0) { got.items[g] = left.items[g]; delete left.items[g]; }
     return got;
   }
-  return {belongings, take, empty};
+
+  /* ---- Arrastrar y cargar. Arrastrando se va 50% más lento, 5 puntos menos por cada punto de Atletismo. Devuelve cuánto de su paso le queda. */
+  const pace = athletics => 1 - Math.max(0, Math.min(.75, .5 - .05 * (athletics || 0)));
+  // Cargar: Atletismo CD 13 + el peso del cuerpo, uno por cada 25 kg (una persona: 2 o 3; un goliat: 4).
+  const weight = height => Math.max(1, Math.round(22 * height * height / 25)), liftDC = height => 13 + weight(height);
+
+  /* ---- Las tiradas sobre un cuerpo, con las acciones y CD de Luminos. Sin competencia en la habilidad, la CD sube 8. */
+  const SKILLS = {investigation: ['Investigación', 'int'], sleightOfHand: ['Juego de manos', 'dex'], survival: ['Supervivencia', 'wis'], arcana: ['Conocimiento arcano', 'int'], athletics: ['Atletismo', 'str'], medicine: ['Medicina', 'wis'], religion: ['Religión', 'int'], history: ['Historia', 'int']};
+  const ARCANE = ['fey', 'aberration', 'elemental', 'monstrosity', 'dragon', 'undead'];
+  const study = type => type === 'construct' ? {id: 'desmontar', name: 'Desmontar', skill: 'arcana', dc: 10} : type === 'celestial' ? {id: 'celestial', name: 'Estudio celestial', skill: 'religion', dc: 12} : ARCANE.includes(type) ? {id: 'arcano', name: 'Estudio arcano', skill: 'arcana', dc: 12} : {id: 'autopsia', name: 'Autopsia', skill: 'medicine', dc: 12};
+  /* Qué se le puede intentar. searched: ya se sabe lo que lleva. */
+  function actions({dead = false, type = 'humanoid'} = {}) {
+    const out = [{id: 'buscar', name: 'Buscar', skill: 'investigation', dc: 10}, {id: 'sustraer', name: 'Sustraer', skill: 'sleightOfHand', dc: 10}, {id: 'examinar', name: 'Examinar', skill: 'investigation', dc: 10}];
+    if (type !== 'humanoid') out.push({id: 'recordar', name: 'Recordar criatura', skill: 'history', dc: 10});
+    if (dead) {
+      out.push(study(type)); const made = type === 'construct';
+      // Cosechar y extraer solo de lo que no es gente.
+      if (type !== 'humanoid') out.push({id: 'cosechar', name: 'Cosechar', skill: made || type === 'elemental' ? 'athletics' : 'survival', dc: 10}, {id: 'extraer', name: 'Extraer', skill: made || type === 'elemental' ? 'arcana' : 'medicine', dc: 12});
+    }
+    return out;
+  }
+  const ability = v => floor(((v ?? 10) - 10) / 2);
+  function check(hero, action, d20) {
+    const [label, ab] = SKILLS[action.skill], trained = !!hero[action.skill], mod = ability(hero[ab]) + (trained ? hero.prof || 2 : 0), dc = action.dc + (trained ? 0 : 8), total = d20 + mod;
+    return {label, mod, dc, total, ok: total >= dc, margin: total - dc, trained};
+  }
+  // Lo que da el cuerpo, con las cantidades de Luminos según el tamaño.
+  const SIZE = {tiny: .25, small: .6, medium: 1, large: 2, huge: 4, gargantuan: 8};
+  const PARTS = {cosechar: {beast: [['carne', 2, 4], ['piel_cruda', 1, 1], ['hueso', 1, 3]], dragon: [['carne', 2, 4], ['piel_cruda', 1, 1], ['hueso', 1, 3]], monstrosity: [['carne', 2, 4], ['hueso', 1, 3]], construct: [['hierro', 1, 3]], elemental: [['piedra', 1, 3]], ooze: [['gelatina', 2, 4]]}, extraer: {beast: [['organo', 1, 2], ['glandula', 0, 1]], dragon: [['organo', 1, 2], ['glandula', 0, 1]], monstrosity: [['organo', 1, 2], ['glandula', 0, 1]], aberration: [['organo', 1, 2]], construct: [['pieza', 1, 2]]}};
+  function harvest({id = '', action, type = 'beast', size = 'medium'} = {}) {
+    const r = rng(hash(id + '·' + action)), k = SIZE[String(size).toLowerCase()] || 1, out = {};
+    for (const [g, lo, hi] of PARTS[action]?.[type] || []) { const a = lo ? Math.max(1, floor(lo * k)) : 0, b = Math.max(a, Math.ceil(hi * k)), n = a + floor(r() * (b - a + 1)); if (n) out[g] = n; }
+    return out;
+  }
+  return {belongings, take, empty, pace, weight, liftDC, actions, check, harvest, SKILLS};
 });

@@ -86,6 +86,8 @@
 
   /* Lo que se compra y se vende, en piezas de cobre. Precios del SRD 5.1; lo que ahí no viene (fruta, pescado, huevos) es de la casa. */
   const GOODS = Object.freeze({
+    // Lo que se saca de un cuerpo (fh-mundo-despojos).
+    piel_cruda: {name: 'Piel cruda', cost: 100}, hueso: {name: 'Huesos', cost: 5}, organo: {name: 'Órgano en frasco', cost: 150}, glandula: {name: 'Glándula', cost: 300}, gelatina: {name: 'Gelatina de cieno', cost: 20}, pieza: {name: 'Pieza de autómata', cost: 250},
     pan: {name: 'Hogaza de pan', cost: 2, food: 1}, pastel: {name: 'Pastel de carne', cost: 8, food: 1}, fruta: {name: 'Fruta de temporada', cost: 1, food: 1}, verdura: {name: 'Verdura', cost: 1, food: 1}, queso: {name: 'Trozo de queso', cost: 10, food: 1}, huevos: {name: 'Media docena de huevos', cost: 6, food: 1}, pescado: {name: 'Pescado fresco', cost: 5, food: 1}, carne: {name: 'Trozo de carne', cost: 30, food: 1},
     cerveza: {name: 'Tarro de cerveza', cost: 4, now: 1}, vino: {name: 'Jarra de vino', cost: 20, now: 1}, comida: {name: 'Comida del día', cost: 30, now: 1}, cuarto: {name: 'Cuarto privado', cost: 50, now: 1, sleep: 1}, cuarto_lujo: {name: 'Cuarto de lujo', cost: 200, now: 1, sleep: 1},
     ganzuas: {name: 'Kit de ladrón', cost: 500},

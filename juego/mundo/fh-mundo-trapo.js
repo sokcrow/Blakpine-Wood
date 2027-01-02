@@ -39,16 +39,16 @@
       let moved = 0;
       for (const k in P) { const o = P[k]; for (let i = 0; i < 3; i++) { const v = (o.p[i] - o.q[i]) * .985; o.q[i] = o.p[i]; o.p[i] += v - (i === 1 ? 9.8 * STEP * STEP : 0); moved = Math.max(moved, Math.abs(v)); } }
       for (let n = 0; n < 8; n++) {
-        for (const [a, b, l] of bones) tie(a, b, l); for (const [a, b, l] of apart) tie(a, b, l, true); joints(); if (held) for (const k of held.names) P[k].p = [...held.at];
+        for (const [a, b, l] of bones) tie(a, b, l); for (const [a, b, l] of apart) tie(a, b, l, true); joints(); if (held) held.names.forEach((k, i) => { P[k].p = [...held.at[i]]; });
         for (const k in P) { const o = P[k], y = floor(o.p[0], o.p[2], o.p[1] + .5) + o.r; if (o.p[1] < y) { o.p[1] = y; o.q[0] += (o.p[0] - o.q[0]) * .18; o.q[2] += (o.p[2] - o.q[2]) * .18; } }
       }
-      if (held) for (const k of held.names) { P[k].p = [...held.at]; P[k].q = [...held.at]; }
+      if (held) held.names.forEach((k, i) => { P[k].p = [...held.at[i]]; P[k].q = [...held.at[i]]; });
       walls();
       me.still = moved < .0016 ? me.still + STEP : 0;
     }
     let rest = 0, held = null;
     // Quien lo arrastra le tira de las manos.
-    me.pin = (names, at) => { held = names && at ? {names, at} : null; if (held) { me.asleep = false; me.t = 0; me.still = 0; } };
+    me.pin = (names, at) => { held = names && at ? {names, at: Array.isArray(at[0]) ? at : names.map(() => at)} : null; if (held) { me.asleep = false; me.t = 0; me.still = 0; } };
     me.step = dt => { if (me.asleep) return; rest += min(dt, .1); while (rest >= STEP) { rest -= STEP; me.t += STEP; tick(); } me.asleep = me.t > 5 || me.t > 1 && me.still > .4; };
     return me;
   }
