@@ -81,44 +81,51 @@
   // ---- quien juega
   const TYPES = {slashing: 'cortante', piercing: 'perforante', bludgeoning: 'contundente'}, FULL = new Set(['bard', 'cleric', 'druid', 'sorcerer', 'wizard']), HALF = new Set(['paladin', 'ranger', 'artificer']), TWICE = new Set(['fighter', 'barbarian', 'paladin', 'ranger', 'monk']);
   const CAST = {wizard: 'int', artificer: 'int', cleric: 'wis', druid: 'wis', ranger: 'wis', bard: 'cha', sorcerer: 'cha', warlock: 'cha', paladin: 'cha'};
-  const SLOTS = [[2], [3], [4, 2], [4, 3], [4, 3, 2], [4, 3, 3], [4, 3, 3, 1], [4, 3, 3, 2], [4, 3, 3, 3, 1], [4, 3, 3, 3, 2]];
+  const SLOTS = [[2], [3], [4, 2], [4, 3], [4, 3, 2], [4, 3, 3], [4, 3, 3, 1], [4, 3, 3, 2], [4, 3, 3, 3, 1], [4, 3, 3, 3, 2], [4, 3, 3, 3, 2, 1], [4, 3, 3, 3, 2, 1], [4, 3, 3, 3, 2, 1, 1], [4, 3, 3, 3, 2, 1, 1], [4, 3, 3, 3, 2, 1, 1, 1], [4, 3, 3, 3, 2, 1, 1, 1], [4, 3, 3, 3, 2, 1, 1, 1, 1], [4, 3, 3, 3, 3, 1, 1, 1, 1], [4, 3, 3, 3, 3, 2, 1, 1, 1], [4, 3, 3, 3, 3, 2, 2, 1, 1]];
   // El nivel sale de la ficha; las de prueba solo traen su bono de competencia.
   const levelOf = h => max(1, min(20, h.level || ({2: 1, 3: 5, 4: 9, 5: 13, 6: 17})[h.prof || 2] || 1));
-  function slotsOf(classId, level) { if (FULL.has(classId)) return SLOTS[min(level, 10) - 1].slice(); if (HALF.has(classId)) return level < 2 && classId !== 'artificer' ? [] : SLOTS[min(ceil(level / 2), 10) - 1].slice(); if (classId === 'warlock') { const s = Array(min(5, ceil(level / 2))).fill(0); s[s.length - 1] = level < 2 ? 1 : level < 11 ? 2 : 3; return s; } return []; }
+  // Quién lanza: completos, medios (paladín y explorador desde el 2), el brujo con su pacto y dos arquetipos desde el 3 con la lista del mago.
+  const subOf = h => h.subclassId || h.progression?.subclassId || '', third = (classId, sub) => classId === 'fighter' && sub === 'eldritch-knight' || classId === 'rogue' && sub === 'arcane-trickster', listOf = h => third(h.classId, subOf(h)) ? 'wizard' : h.classId;
+  function slotsOf(classId, level, sub = '') { if (FULL.has(classId)) return SLOTS[level - 1].slice(); if (HALF.has(classId)) return level < 2 && classId !== 'artificer' ? [] : SLOTS[ceil(level / 2) - 1].slice(); if (third(classId, sub)) return level < 3 ? [] : SLOTS[ceil(level / 3) - 1].slice(); if (classId === 'warlock') { const s = Array(min(5, ceil(level / 2))).fill(0); s[s.length - 1] = level < 2 ? 1 : level < 11 ? 2 : level < 17 ? 3 : 4; return s; } return []; }
   /* La hoja de combate de un personaje: PG, ataques y lo que su clase sabe hacer peleando. */
   function hero(h) {
     const level = levelOf(h), cls = Rules.classes[h.classId] || Rules.classes.fighter, con = h.con ?? 14, C = mod(con), prof = h.prof || Rules.proficiency(level), S = mod(h.str), D = mod(h.dex), half = floor(cls.hitDie / 2) + 1;
     const w = Gear.weapons[h.weaponId] || {die: 1, ability: 'str', type: 'bludgeoning', range: 5, bare: true}, A = w.ability === 'dex' ? D : w.ability === 'finesse' ? max(S, D) : S, ranged = w.range > 10, monk = h.classId === 'monk', die = w.bare && monk ? [4, 6, 8, 10][floor((level + 1) / 6)] || 10 : w.die;
     const attacks = [arm('arma', w.bare ? 'Puño' : 'Arma', (w.bare && monk ? max(S, D) : A) + prof, w.count || 1, die, w.bare && monk ? max(S, D) : A, TYPES[w.type] || 'contundente', {...(!w.bare && !ranged && {wears: true}), reach: w.range || 5, ranged, ...(ranged && {far: w.range * 4}), str: w.ability === 'str' || w.ability === 'finesse' && S > D, fine: w.ability === 'finesse' || ranged, times: TWICE.has(h.classId) && level >= 5 ? h.classId === 'fighter' && level >= 11 ? 3 : 2 : 1})];
-    const key = CAST[h.classId], K = mod(h[key] ?? 14);
-    return {level, prof, max: max(1, cls.hitDie + C + (level - 1) * max(1, half + C)), hitDie: cls.hitDie, con, dex: h.dex ?? 10, int: h.int ?? 10, str: h.str ?? 10, wis: h.wis ?? 10, speed: h.speed || 30, attacks, saves: cls.saves, slots: slotsOf(h.classId, level), spell: key ? {key, mod: K, bonus: K + prof, dc: 8 + K + prof} : null,
+    const key = third(h.classId, subOf(h)) ? 'int' : CAST[h.classId], K = mod(h[key] ?? 14);
+    return {level, prof, max: max(1, cls.hitDie + C + (level - 1) * max(1, half + C)), hitDie: cls.hitDie, con, dex: h.dex ?? 10, int: h.int ?? 10, str: h.str ?? 10, wis: h.wis ?? 10, speed: h.speed || 30, attacks, saves: cls.saves, slots: slotsOf(h.classId, level, subOf(h)), medicine: mod(h.wis) + (h.medicine ? prof : 0), spell: key ? {key, mod: K, bonus: K + prof, dc: 8 + K + prof} : null,
       sneak: h.classId === 'rogue' ? ceil(level / 2) : 0, bare: h.classId === 'barbarian' ? 10 + D + C : monk ? 10 + D + mod(h.wis) : 10 + D, powers: Object.keys(POWERS).filter(k => POWERS[k].who === h.classId && level >= (POWERS[k].from || 1))};
   }
   // Lo que cada clase hace con su acción adicional, y cuántas veces. rest: 'corto' o 'largo', cuándo vuelve.
   const POWERS = Object.freeze({
     aliento: {who: 'fighter', name: 'Segundo aliento', icon: 'curar', bonus: true, uses: 1, rest: 'corto'}, impetu: {who: 'fighter', from: 2, name: 'Ímpetu', icon: 'rayo', uses: 1, rest: 'corto'},
-    furia: {who: 'barbarian', name: 'Furia', icon: 'fuego', bonus: true, uses: 3, rest: 'largo'}, carrera: {who: 'rogue', from: 2, name: 'Correr', icon: 'pie', bonus: true}, zafar: {who: 'rogue', from: 2, name: 'Destrabarse', icon: 'pasar', bonus: true}
+    furia: {who: 'barbarian', name: 'Furia', icon: 'fuego', bonus: true, uses: 3, rest: 'largo'}, carrera: {who: 'rogue', from: 2, name: 'Correr', icon: 'pie', bonus: true}, zafar: {who: 'rogue', from: 2, name: 'Destrabarse', icon: 'pasar', bonus: true},
+    manos: {who: 'paladin', name: 'Imponer las manos', icon: 'curar', uses: 1, rest: 'largo'}, castigo: {who: 'paladin', from: 2, name: 'Castigo divino', icon: 'radiante', slot: 1}, marca: {who: 'ranger', from: 2, name: 'Marca del cazador', icon: 'foco', bonus: true, slot: 1}, maleficio: {who: 'warlock', name: 'Maleficio', icon: 'necrotico', bonus: true, slot: 1},
+    rafaga: {who: 'monk', from: 2, name: 'Ráfaga de golpes', icon: 'rayo', bonus: true, uses: 3, rest: 'corto'}, defensa: {who: 'monk', from: 2, name: 'Defensa paciente', icon: 'escudo', bonus: true, uses: 3, rest: 'corto'}
   });
-  /* Los conjuros del campo, con sus números del SRD. level 0: truco. save: qué tira el otro; hit: tirada de ataque. */
-  const SPELLS = Object.freeze({
+  /* Los conjuros del campo, con sus números del SRD. fh-mundo-saber añade el resto de juego/rules/dnd con «learn». level 0: truco. save: qué tira el otro; hit: tirada de ataque. */
+  const SPELLS = {
     escarcha: {level: 0, hit: true, dice: [1, 8], type: 'frío', reach: 60, slow: 10, who: ['wizard', 'sorcerer', 'artificer']}, helado: {level: 0, hit: true, dice: [1, 8], type: 'necrótico', reach: 120, who: ['wizard', 'sorcerer', 'warlock']},
     llama: {level: 0, save: 'dex', dice: [1, 8], type: 'radiante', reach: 60, bare: true, who: ['cleric']}, acido: {level: 0, save: 'dex', dice: [1, 6], type: 'ácido', reach: 60, area: 1.5, who: ['wizard', 'sorcerer', 'artificer']},
     misil: {level: 1, sure: true, darts: 3, dice: [1, 4], plus: 1, type: 'fuerza', reach: 120, who: ['wizard', 'sorcerer']}, trueno: {level: 1, save: 'con', half: true, dice: [2, 8], type: 'trueno', reach: 5, ring: 15, push: 10, who: ['wizard', 'sorcerer', 'bard', 'druid']},
     cono: {level: 1, save: 'dex', half: true, dice: [3, 6], type: 'fuego', reach: 15, cone: 15, who: ['wizard', 'sorcerer']}, curar: {level: 1, heal: true, dice: [1, 8], reach: 5, who: ['cleric', 'druid', 'bard', 'paladin', 'ranger', 'artificer']},
     bola: {level: 3, save: 'dex', half: true, dice: [8, 6], type: 'fuego', reach: 150, area: 20 * FT, who: ['wizard', 'sorcerer']}, relampago: {level: 3, save: 'dex', half: true, dice: [8, 6], type: 'relámpago', reach: 100, line: 100, who: ['wizard', 'sorcerer']}
-  });
-  const spellsOf = h => Object.keys(SPELLS).filter(k => SPELLS[k].who.includes(h.classId) && (!SPELLS[k].level || slotsOf(h.classId, levelOf(h)).length >= SPELLS[k].level)), beams = level => level >= 17 ? 4 : level >= 11 ? 3 : level >= 5 ? 2 : 1;
+  };
+  const learn = more => { for (const [k, v] of Object.entries(more)) if (!SPELLS[k]) SPELLS[k] = Object.freeze(v); };
+  let granted = () => []; const grant = f => { granted = f; };
+  // Los de su lista y los que regala su arquetipo, hasta el nivel de espacio que alcanza.
+  const spellsOf = h => { const level = levelOf(h), top = slotsOf(h.classId, level, subOf(h)).length, list = listOf(h); if (!top && !third(h.classId, subOf(h)) && !FULL.has(h.classId) && h.classId !== 'warlock' && h.classId !== 'artificer') return []; const extra = new Set(granted(subOf(h), level)); return Object.keys(SPELLS).filter(k => (SPELLS[k].who.includes(list) || extra.has(k)) && (!SPELLS[k].level || top >= SPELLS[k].level)); }, beams = level => level >= 17 ? 4 : level >= 11 ? 3 : level >= 5 ? 2 : 1;
 
   /* El cuerpo entre pelea y pelea: PG, espacios de conjuro, usos y dados de golpe. Se guarda con la partida. */
   function vida(h, saved = null) {
     const s = hero(h), ok = saved && typeof saved === 'object' ? saved : {}, int = (v, lo, hi, d) => Number.isFinite(v) ? max(lo, min(hi, floor(v))) : d;
     const me = {sheet: s, max: s.max, hp: int(ok.hp, 0, s.max, s.max), dice: int(ok.dice, 0, s.level, s.level), slots: s.slots.map((n, i) => int(ok.slots?.[i], 0, n, n)), used: Object.fromEntries(Object.keys(POWERS).map(k => [k, int(ok.used?.[k], 0, 9, 0)])),
       // Lo que el ácido se ha comido del arma que trae: cada punto es −1 al daño y con 5 ya no sirve. Se arregla al dormir la noche.
-      wear: ok.wear?.[0] === h.weaponId ? int(ok.wear[1], 0, WORN, 0) : 0};
+      wear: ok.wear && ok.wear[0] === h.weaponId ? int(ok.wear[1], 0, WORN, 0) : 0};
     me.left = k => POWERS[k].uses ? max(0, POWERS[k].uses - me.used[k]) : Infinity;
     me.slot = level => { if (!level) return true; for (let i = level - 1; i < me.slots.length; i++) if (me.slots[i] > 0) return i + 1; return false; };
     me.pay = level => { const i = me.slot(level); if (i === true) return 0; if (!i) return false; me.slots[i - 1]--; return i; };
-    me.rest = (long, roll) => { const was = me.hp; for (const k in POWERS) if (long || POWERS[k].rest === 'corto') me.used[k] = 0; if (long) { me.wear = 0; me.hp = me.max; me.slots = s.slots.slice(); me.dice = min(s.level, me.dice + max(1, floor(s.level / 2))); } else { if (h.classId === 'warlock') me.slots = s.slots.slice(); while (me.dice > 0 && me.max - me.hp >= s.hitDie / 2) { me.dice--; me.hp = min(me.max, me.hp + max(1, roll(s.hitDie) + mod(s.con))); } } return me.hp - was; };
+    me.rest = (long, roll) => { const was = me.hp; for (const k in POWERS) if (long || POWERS[k].rest === 'corto') me.used[k] = 0; if (long) { me.wear = 0; me.hp = me.max; me.slots = s.slots.slice(); me.dice = min(s.level, me.dice + max(1, floor(s.level / 2))); } else { if (h.classId === 'warlock') me.slots = s.slots.slice(); if (h.classId === 'wizard') for (let i = min(4, me.slots.length - 1), left = ceil(s.level / 2); i >= 0; i--) while (i + 1 <= left && me.slots[i] < s.slots[i]) { me.slots[i]++; left -= i + 1; } while (me.dice > 0 && me.max - me.hp >= s.hitDie / 2) { me.dice--; me.hp = min(me.max, me.hp + max(1, roll(s.hitDie) + mod(s.con))); } } return me.hp - was; };
     me.save = () => ({hp: me.hp, dice: me.dice, slots: me.slots.slice(), used: {...me.used}, ...(me.wear && {wear: [h.weaponId, me.wear]})}); return me;
   }
 
@@ -134,6 +141,8 @@
   const share = (purse, loot, n, i) => { n = max(1, n); const bag = {}; let turn = 0; for (const k of Object.keys(loot || {}).sort()) for (let j = 0; j < loot[k]; j++) if (turn++ % n === i) bag[k] = (bag[k] || 0) + 1; return {purse: floor((purse || 0) / n) + (i < (purse || 0) % n ? 1 : 0), bag}; };
 
   /* units: [{id, name, side: 'jugador'|'enemigo', hp, max, ac, dex, con, int, speed, attacks, …}]. roll(caras) tira un dado. */
+  // Una salvación contra la muerte: tres bien y queda estable, tres mal y muere; un 20 lo levanta y un 1 cuenta doble.
+  function breath(u, roll = s => 1 + floor(Math.random() * s)) { const d = roll(20), s = u.deaths; if (d === 20) { u.out = ''; u.hp = 1; return {d, ok: true, back: true}; } if (d >= 10) s.ok++; else s.bad += d === 1 ? 2 : 1; if (s.ok >= 3) u.out = 'estable'; if (s.bad >= 3) u.out = 'muerto'; return {d, ok: d >= 10, end: u.out !== 'muriendo'}; }
   function create({units, near = () => true, roll = s => 1 + floor(Math.random() * s)}) {
     const seat = u => ({wear: 0, speed: 30, saves: [], half: 1, ...u, max: u.max ?? u.hp, move: 0, action: 0, bonus: 0, reaction: 1, swings: 0, dodge: false, loose: false, rage: false, open: false, slow: 0, out: u.hp > 0 ? '' : 'caido', deaths: {ok: 0, bad: 0}});
     const all = units.map(seat), by = id => all.find(u => u.id === id);
@@ -159,7 +168,7 @@
     me.attack = (a, b, k, ctx = {}) => {
       if (ctx.react) a.reaction = 0; else if (a.swings > 0) a.swings--; else { if (!pay(a)) return null; a.swings = (k.times || 1) - 1; } if (a.reckless && !k.ranged) a.open = true;
       const e = edge(a, b, k, ctx), x = roll(20), y = e.k ? roll(20) : x, d = e.k > 0 ? max(x, y) : e.k < 0 ? min(x, y) : x, total = d + k.bonus, ac = b.ac + (ctx.cover || 0), crit = d === 20 || b.out === 'muriendo' && !k.ranged && d !== 1 && total >= ac, hit = d !== 1 && (crit || total >= ac), r = {a, b, k, d, total, ac, crit, hit, edge: e, damage: 0}; if (!hit) return r;
-      let n = harm(a.swarm && a.hp <= a.max / 2 ? ceil(k.count / 2) : k.count, k.die, k.mod - (k.wears ? a.wear : 0) + (a.rage && k.str && !k.ranged ? 2 : 0), crit); if (a.sneak && k.fine && !a.stabbed && e.k >= 0 && (e.k > 0 || ctx.flank)) { a.stabbed = true; r.sneak = harm(a.sneak, 6, 0, crit); n += r.sneak; } r.damage = me.hurt(b, n, k.type, crit); if (k.also && !b.out) r.damage += me.hurt(b, harm(k.also[0], k.also[1], 0, crit), k.also[2]);
+      let n = harm(a.swarm && a.hp <= a.max / 2 ? ceil(k.count / 2) : k.count, k.die, k.mod - (k.wears ? a.wear : 0) + (a.rage && k.str && !k.ranged ? 2 : 0), crit); if (a.sneak && k.fine && !a.stabbed && e.k >= 0 && (e.k > 0 || ctx.flank)) { a.stabbed = true; r.sneak = harm(a.sneak, 6, 0, crit); n += r.sneak; } if (a.mark) n += harm(1, 6, 0, crit); if (a.smite && !k.ranged) { r.smite = harm(a.smite, 8, 0, crit); n += r.smite; a.smite = 0; } r.damage = me.hurt(b, n, k.type, crit); if (k.also && !b.out) r.damage += me.hurt(b, harm(k.also[0], k.also[1], 0, crit), k.also[2]);
       if (b.rusts) { if (k.wears) { a.wear = min(WORN, a.wear + 1); r.rust = a.wear; } else if (k.ranged) r.rust = 0; }
       if (k.save && !b.out) { const v = k.save; r.save = me.save(b, v.stat, v.dc); const m = harm(v.count, v.die, 0, false); r.damage += me.hurt(b, r.save.ok ? v.half ? floor(m / 2) : 0 : m, v.type); } return r;
     };
@@ -167,7 +176,8 @@
       if (b.rage && ['cortante', 'perforante', 'contundente'].includes(type)) n = floor(n / 2); if ((b.resist || []).includes(type)) n = floor(n / 2); n = max(0, floor(n)); b.guarded = 0; if (!n) return 0;
       // El resguardo de su armadura: gasta la reacción y una sola vez. No se usa en un rasguño.
       if (b.guard === type && !b.out && b.reaction > 0 && (n >= 4 || n >= b.hp)) { const k = ceil(n / 2); b.guard = null; b.reaction = 0; b.guarded = k; n -= k; if (!n) return 0; }
-      if (b.out === 'muriendo') { b.deaths.bad += crit ? 2 : 1; if (b.deaths.bad >= 3 || n >= b.max) b.out = 'muerto'; return n; } const left = b.hp - n; b.hp = max(0, left); if (!b.hp) b.out = b.lead ? -left >= b.max ? 'muerto' : 'muriendo' : 'caido'; if (b.out) { b.rage = false; b.deaths = {ok: 0, bad: b.out === 'muerto' ? 3 : 0}; }
+      if (b.out === 'estable') { b.out = 'muriendo'; b.deaths = {ok: 0, bad: 0}; }
+      if (b.out === 'muriendo') { b.deaths.bad += crit ? 2 : 1; if (b.deaths.bad >= 3 || n >= b.max) b.out = 'muerto'; return n; } const left = b.hp - n; b.hp = max(0, left); if (!b.hp) b.out = -left >= b.max ? 'muerto' : 'muriendo'; if (b.out) { b.rage = false; b.deaths = {ok: 0, bad: b.out === 'muerto' ? 3 : 0}; }
       if (!b.out && b.splits?.includes(type) && b.hp >= 10 && b.reaction > 0 && me.bud(b)) { b.reaction = 0; b.parted = true; } return n;
     };
     /* Lo que se divide: con 10 PG o más, un corte o un relámpago lo parte en dos más chicos con la mitad de lo que le quedaba, y gasta su reacción.
@@ -176,18 +186,22 @@
     me.shrunk = u => { const k = origin(u)[1]; return !k ? born(u, 'a') + born(u, 'b') : k === 'a' ? 1 + born(u, 'c') : 2; };
     me.bud = u => me.shrunk(u) > 1 ? null : origin(u)[0] + '~' + (origin(u)[1] ? 'c' : born(u, 'a') ? 'b' : 'a');
     me.split = (u, v) => { u.parted = false; if (by(v.id) || !up(u)) return null; const hp = floor(u.hp / 2), n = seat({...v, hp, max: hp}), at = me.order.indexOf(u) + 1; u.hp = u.max = hp; n.init = u.init; all.push(n); me.order.splice(at, 0, n); if (at <= me.i) me.i++; return n; };
-    me.heal = (b, n) => { if (b.out && b.out !== 'muriendo') return 0; const was = b.hp; b.hp = min(b.max, b.hp + n); if (b.hp > 0) b.out = ''; return b.hp - was; };
+    me.heal = (b, n) => { if (b.out && !['muriendo', 'estable', 'caido'].includes(b.out)) return 0; const was = b.hp; b.hp = min(b.max, b.hp + n); if (b.hp > 0) b.out = ''; return b.hp - was; };
     me.save = (b, ability, dc, plus = 0) => { const x = roll(20), y = ability === 'dex' && b.dodge ? roll(20) : x, d = max(x, y), total = d + mod(b[ability]) + (b.saves.includes(ability) ? b.prof || 2 : 0) + (b.ward || 0) + plus; return {d, total, dc, ok: total >= dc}; };
-    me.lastBreath = u => { const d = roll(20), s = u.deaths; if (d === 20) { u.out = ''; u.hp = 1; return {d, ok: true, back: true}; } if (d >= 10) s.ok++; else s.bad += d === 1 ? 2 : 1; if (s.ok >= 3) u.out = 'estable'; if (s.bad >= 3) u.out = 'muerto'; return {d, ok: d >= 10, end: u.out !== 'muriendo'}; };
+    me.lastBreath = u => breath(u, roll);
+    // Medicina CD 10: quien va muriendo queda estable. Gasta la acción.
+    me.stabilize = (u, b, bonus = 0) => { if (b.out !== 'muriendo' || !pay(u)) return null; const d = roll(20), ok = d + bonus >= 10; if (ok) { b.out = 'estable'; b.deaths = {ok: 0, bad: 0}; } return {d, total: d + bonus, ok}; };
     // El conjuro ya con su blanco o blancos: tira lo que toque y reparte el daño. hits: [unidad, {cover}].
     me.cast = (a, id, hits, lift = 0) => {
-      const s = SPELLS[id], n = s.dice[0] * (s.level ? 1 : beams(a.level)) + (s.level && lift > s.level ? (lift - s.level) : 0), out = []; if (!pay(a)) return null;
-      if (s.heal) { const b = hits[0]?.[0] || a, h = me.heal(b, dice(n, s.dice[1]) + a.spell.mod); return [{b, heal: h}]; }
-      if (s.hit) { const [b, ctx = {}] = hits[0], k = {bonus: a.spell.bonus, ranged: true, reach: s.reach}, e = edge(a, b, k, ctx), x = roll(20), y = e.k ? roll(20) : x, d = e.k > 0 ? max(x, y) : e.k < 0 ? min(x, y) : x, total = d + k.bonus, ac = b.ac + (ctx.cover || 0), crit = d === 20, hit = d !== 1 && (crit || total >= ac), r = {b, d, total, ac, hit, crit, damage: 0}; if (hit) { r.damage = me.hurt(b, harm(n, s.dice[1], 0, crit), s.type, crit); if (s.slow) b.slow = s.slow; } return [r]; }
+      const s = SPELLS[id], out = []; if (!pay(a, s.bonus)) return null;
+      // Los del campo suben un dado por espacio; los del manual traen su tabla.
+      const q = s.roll ? s.roll(a.level, max(s.level, lift)) : {n: s.dice[0] * (s.level ? 1 : beams(a.level)) + (s.level && lift > s.level ? (lift - s.level) : 0), die: s.dice[1], plus: 0}, n = q.n;
+      if (s.heal) { const b = hits[0]?.[0] || a, h = me.heal(b, dice(n, q.die) + q.plus + a.spell.mod); return [{b, heal: h}]; }
+      if (s.hit) { const many = s.rays ? s.rays(a.level, max(s.level, lift)) : 1; for (let i = 0; i < many; i++) { const [b, ctx = {}] = hits[i % hits.length]; if (i && !up(b) && b.out !== 'muriendo') continue; const k = {bonus: a.spell.bonus, ranged: !s.melee, reach: s.reach}, e = edge(a, b, k, ctx), x = roll(20), y = e.k ? roll(20) : x, d = e.k > 0 ? max(x, y) : e.k < 0 ? min(x, y) : x, total = d + k.bonus, ac = b.ac + (ctx.cover || 0), crit = d === 20, hit = d !== 1 && (crit || total >= ac), r = {b, d, total, ac, hit, crit, damage: 0}; if (hit) { r.damage = me.hurt(b, harm(n, q.die, q.plus, crit) + (q.more || []).reduce((t, m) => t + harm(m.n, m.die, m.plus, crit), 0) + (a.mark ? roll(6) : 0), s.type, crit); if (s.slow) b.slow = s.slow; } out.push(r); } return out; }
       if (s.sure) { const darts = s.darts + max(0, lift - s.level); for (let i = 0; i < darts; i++) { const b = hits[i % hits.length][0]; if (!up(b) && b.out !== 'muriendo') continue; out.push({b, hit: true, damage: me.hurt(b, roll(s.dice[1]) + s.plus, s.type)}); } return out; }
-      const total = dice(n, s.dice[1]); for (const [b, ctx = {}] of hits) { const again = () => me.save(b, s.save, a.spell.dc, s.save === 'dex' && !s.bare ? ctx.cover || 0 : 0); let v = again(); if (!v.ok) { const u = all.find(u => u !== b && u.side === b.side && u.banner && up(u) && near(u, b)); if (u) { u.banner = false; v = {...again(), rally: u}; } } const dmg = v.ok ? s.half ? floor(total / 2) : 0 : total; out.push({b, save: v, hit: !v.ok, damage: dmg ? me.hurt(b, dmg, s.type) : 0, push: !v.ok && s.push || 0}); } return out;
+      const total = dice(q.n, q.die) + q.plus + (q.more || []).reduce((t, m) => t + dice(m.n, m.die) + m.plus, 0); for (const [b, ctx = {}] of hits) { const again = () => me.save(b, s.save, a.spell.dc, s.save === 'dex' && !s.bare ? ctx.cover || 0 : 0); let v = again(); if (!v.ok) { const u = all.find(u => u !== b && u.side === b.side && u.banner && up(u) && near(u, b)); if (u) { u.banner = false; v = {...again(), rally: u}; } } const dmg = v.ok ? s.half ? floor(total / 2) : 0 : total; out.push({b, save: v, hit: !v.ok, damage: dmg ? me.hurt(b, dmg, s.type) : 0, push: !v.ok && s.push || 0}); } return out;
     };
-    me.power = (u, id, life) => { const p = POWERS[id]; if (p.uses && life && !(life.left(id) > 0) || p.bonus && !(u.bonus > 0)) return null; if (p.bonus) u.bonus--; if (p.uses && life) life.used[id]++; if (id === 'aliento') return {heal: me.heal(u, roll(10) + u.level)}; if (id === 'impetu') u.action++; if (id === 'furia') u.rage = true; if (id === 'carrera') u.move += u.speed; if (id === 'zafar') u.loose = true; return {}; };
+    me.power = (u, id, life) => { const p = POWERS[id]; if (p.uses && life && !(life.left(id) > 0) || p.bonus && !(u.bonus > 0) || id === 'manos' && !(u.action > 0) || id === 'castigo' && u.smite || (id === 'marca' || id === 'maleficio') && u.mark) return null; let slot = 0; if (p.slot && life && (slot = life.pay(p.slot)) === false) return null; if (p.bonus) u.bonus--; if (p.uses && life) life.used[id]++; if (id === 'aliento') return {heal: me.heal(u, roll(10) + u.level)}; if (id === 'impetu') u.action++; if (id === 'furia') u.rage = true; if (id === 'carrera') u.move += u.speed; if (id === 'zafar') u.loose = true; if (id === 'manos') { u.action--; const who = [u, ...pals(u)].sort((a, b) => a.hp / a.max - b.hp / b.max)[0]; return {heal: me.heal(who, 5 * u.level), who}; } if (id === 'castigo') u.smite = min(5, 1 + (slot || 1)); if (id === 'marca' || id === 'maleficio') u.mark = true; if (id === 'rafaga') u.swings += 2; if (id === 'defensa') u.dodge = true; return {}; };
     /* La pelea en común: una lista por cada quien, en el orden de los turnos, y de vuelta. Los dados los tira un solo aparato a la vez; los demás solo copian. */
     me.snap = () => me.order.map(u => [u.id, u.side === 'enemigo' ? 1 : 0, u.stat || '', u.hp, u.max, u.ac, u.init, OUTS.indexOf(u.out), floor(u.move), u.action, u.bonus, u.reaction, u.swings, FLAGS.reduce((n, k, i) => n + (u[k] ? 1 << i : 0), me.surprised.has(u.id) ? 32 : 0), u.slow, u.deaths.ok, u.deaths.bad]);
     // make: arma a quien falte a partir de su lista. Lo que no tenga la forma esperada no cambia nada.
@@ -198,7 +212,7 @@
     };
     // Alguien llega a media pelea: tira su iniciativa y juega cuando le toque, sin mover el turno de nadie.
     me.join = u => { if (by(u.id)) return null; const v = seat(u); v.init = roll(20) + mod(v.dex); all.push(v); let at = me.order.findIndex(o => o.init < v.init); if (at < 0) at = me.order.length; me.order.splice(at, 0, v); if (at <= me.i) me.i++; return v; };
-    me.over = () => { const side = s => all.some(u => u.side === s && up(u)); if (!side('enemigo')) return 'gana'; if (!side('jugador')) return 'pierde'; return null; };
+    me.over = () => { const side = s => all.some(u => u.side === s && up(u)); if (all.some(u => u.side === 'jugador' && u.lead && u.out === 'muriendo')) return null; if (!side('enemigo')) return 'gana'; if (!side('jugador')) return 'pierde'; return null; };
     /* Lo que decide una criatura, con el mismo planeador de Blakpine. spots: [{unit, metres, seen, reach}] de sus enemigos. */
     me.think = (u, spots, {stuck = false} = {}) => { const shot = {self: {id: u.id, hp: u.brave ? u.max : u.hp, maxHp: u.max, int: u.int, speedLeftFt: stuck ? 0 : u.move, actionAvailable: u.action > 0 || u.swings > 0, attackBonus: u.attacks[0]?.bonus, strikes: u.attacks.map(k => ({id: k.id, reach: k.reach, ranged: !!k.ranged, average: (k.count * (k.die + 1) / 2 + k.mod) * (k.times || 1)}))}, targets: spots.filter(s => up(s.unit)).map(s => ({id: s.unit.id, hp: s.unit.hp, maxHp: s.unit.max, ac: s.unit.ac, distanceFt: gap(s.metres), visible: s.seen, reachable: s.reach !== false})), allies: pals(u).length}, r = Goap.decide(shot); r.flee = Goap.wantsToFlee(shot);
       // Sin heridas no se retira: si ya no alcanza a nadie, se cubre y espera.
@@ -206,6 +220,6 @@
     return me;
   }
   // La hoja de una criatura, lista para pelear.
-  const foe = (id, more = {}) => ({...(FOES[id] || FOES.commoner), prof: 2, ...more});
-  return {improvised, WORN, OUTS, sound, share, FOES, POWERS, SPELLS, FT, SLACK, touch, stepIn, create, hero, vida, foe, gap, inReach, spellsOf, slotsOf, levelOf, mod};
+  let find = () => null; const lookup = f => { find = f; }, known = id => FOES[id] || find(id), foe = (id, more = {}) => ({...(known(id) || FOES.commoner), prof: 2, ...more});
+  return {breath, grant, subOf, listOf, learn, lookup, known, improvised, WORN, OUTS, sound, share, FOES, POWERS, SPELLS, FT, SLACK, touch, stepIn, create, hero, vida, foe, gap, inReach, spellsOf, slotsOf, levelOf, mod};
 });

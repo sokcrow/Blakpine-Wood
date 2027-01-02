@@ -40,3 +40,9 @@ test('la gelatina se parte con un corte en mitades más chicas y el pudín se co
   const p = D.create({units: [me, {id: 'p', name: 'p', side: 'enemigo', ...D.foe('black-pudding'), hp: 900}], roll: () => 10}); p.begin([]); const u = p.by('yo'), q = p.by('p'), k = u.attacks[0], dmg = []; for (let i = 0; i < 6; i++) { u.action = 1; u.swings = 0; const r = p.attack(u, q, k, {}); dmg.push(r.damage); } assert.deepEqual(dmg.map(n => dmg[0] - n), [0, 1, 2, 3, 4, 5]); assert.equal(u.wear, D.WORN);
   const L = D.vida(H); L.wear = 3; assert.equal(D.vida(H, L.save()).wear, 3); assert.equal(D.vida({...H, weaponId: 'dagger'}, L.save()).wear, 0); L.rest(true, () => 1); assert.equal(L.wear, 0); assert.ok(!D.hero({...H, weaponId: null}).attacks[0].wears);
 });
+test('a 0 PG cualquiera queda inconsciente; si el daño de más iguala su máximo, muere', () => {
+  const d = duel(dice([10])); d.begin([]); const u = d.by('e'); d.hurt(u, u.hp, 'cortante'); assert.equal(u.out, 'muriendo'); const e = duel(dice([10])); e.begin([]); const v = e.by('e'); e.hurt(v, v.hp + v.max, 'cortante'); assert.equal(v.out, 'muerto');
+});
+test('estabilizar es Medicina CD 10 y un golpe vuelve a poner en peligro al estable', () => {
+  const d = duel(dice([10])); d.begin([]); const u = d.by('yo'), v = d.by('e'); d.hurt(v, v.hp, 'cortante'); u.action = 1; assert.equal(d.stabilize(u, v, -1).ok, false); assert.equal(v.out, 'muriendo'); u.action = 1; assert.equal(d.stabilize(u, v, 0).ok, true); assert.equal(v.out, 'estable'); d.hurt(v, 1, 'cortante'); assert.equal(v.out, 'muriendo');
+});
