@@ -74,7 +74,7 @@
         if (x.e === 'sp') en(t, () => hud.sp(x.id, x.d)); else if (x.e === 'estado') en(t, () => { hud.estado(x.id, x.estado, x.p, x.c); suena('estado'); }); else if (x.e === 'tiembla') en(t, () => { hud.letrero(x.id, 'TEMBLOR', '#d8a53c'); fx.burst?.(punto(x.id, .3), 'trueno', 14); suena('tiembla'); });
         else if (x.e === 'aturde') en(t, () => { const a = actores.get(x.id); hud.letrero(x.id, x.nivel > 1 ? 'ATURDIDO +' : 'ATURDIDO', '#ffd36b', 1.3); a.b.feel('dolor', 2); a.brillo = 1; suena('aturde'); golpeCam = max(golpeCam, .5); });
         else if (x.e === 'cae') en(t, () => { const a = actores.get(x.id); a.cae = 1; a.b.closed(true); a.b.calm(); hud.letrero(x.id, 'CAE', '#e06a5f', 1.35, 1700); fx.smoke?.(punto(x.id, .1), 'golpe', 6, {wide: .6, size: .4, alpha: .45}); suena('cae'); });
-        else if (x.e === 'panico') en(t, () => { hud.letrero(x.id, 'PÁNICO', '#b58cff', 1.2); actores.get(x.id).b.feel('dolor', 3); suena('panico'); }); else if (x.e === 'arde') en(t, () => { hud.dano(x.id, x.d, {tono: '#ff8a4a'}); fx.splash?.('fuego', punto(x.id, .6), [0, 1, 0], .7); suena('fuego'); }); else if (x.e === 'gana') en(t, () => { hud.gana(x); suena('gana'); });
+        else if (x.e === 'panico') en(t, () => { hud.letrero(x.id, 'PÁNICO', '#b58cff', 1.2); actores.get(x.id).b.feel('dolor', 3); suena('panico'); }); else if (x.e === 'arde') en(t, () => { hud.dano(x.id, x.d, {tono: '#ff8a4a'}); fx.splash?.('fuego', punto(x.id, .6), [0, 1, 0], .7); suena('fuego'); }); else if (x.e === 'gana') en(t, () => { hud.gana(x); suena('gana'); }); else if (x.e === 'grieta') en(t, () => { hud.grieta(x); hud.letrero(x.id, 'IRROMPIBLE', '#ff5a4a'); suena('tiembla'); });
       };
       while (i < eventos.length) {
         const g = eventos[i]; if (g.e !== 'accion') { if (g.e === 'finTurno') { aplica(g, max(t0, vuelta)); i++; continue; } resto(g, max(ultimo + .2, t0)); ultimo = max(ultimo + .2, t0); t0 = ultimo; i++; continue; }
@@ -100,7 +100,7 @@
         for (const x of grupo) {
           if (x.e === 'lanza') continue;
           if (x.e === 'guardia') { const t = max(inicio + .1, previo - .3); aplica(x, t); en(t, () => { hud.guardia(x); suena('guardia'); }); defiende = true; continue; }
-          if (x.e !== 'golpe' && x.e !== 'esquiva') { const t = previo + (x.e === 'cae' ? .02 : x.e === 'aturde' ? .1 : .06); resto(x, t); continue; }
+          if (x.e !== 'golpe' && x.e !== 'esquiva') { const t = previo + (x.e === 'cae' ? .02 : x.e === 'aturde' ? .1 : .06); resto(x, t); if (x.e === 'grieta') previo = t + .2; continue; }
           const t = h ? previo + RITMO.golpe[min(h, RITMO.golpe.length - 1)] : choque ? tc + RITMO.remate : llega + .1, de = x.de, a_ = x.a, fuerte = ++h === total && total > 1 || total === 1, p = P.get(a_), q = P.get(de), L = hypot(p.x - q.x, p.z - q.z) || 1, vx = (p.x - q.x) / L, vz = (p.z - q.z) / L, saca = x.e === 'esquiva' && x.ok ? 0 : fuerte ? 1.5 : .3;
           tira(de, t, clipDe(de, fuerte), min(.3, h > 1 ? (t - previo) * .75 : .3)); en(t - .2, () => hud.moneda(x, t)); if (L > brecha + .15) mueve(de, t - .22, .2, p.x - vx * brecha, p.z - vz * brecha, {mira: a_});
           aplica(x, t);

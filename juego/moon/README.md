@@ -24,5 +24,10 @@ Cada uno es un archivo en `iconos/suyos/`, `.webp` o `.png` y sin fondo, con est
 - Pecados: `wrath`, `lust`, `sloth`, `gluttony`, `gloom`, `pride`, `envy`
 - Daño: `slash`, `pierce`, `blunt`
 - Monedas: `heads`, `tails`, `heads-inverse`, `tails-inverse`
+- Irrompibles: `unbreakable-heads`, `unbreakable-tails`, `unbreakable-cracked-heads`, `unbreakable-cracked-tails`
+
+## Monedas irrompibles
+
+Una skill con `irrompible: true` (hoy Sentencia y Ajuste de cuentas) no pierde sus monedas al chocar: se agrietan. Las agrietadas no cuentan en las vueltas que siguen del choque. Si la skill gana, pegan primero; si pierde, pegan después del golpe del ganador, salvo que su dueño caiga o quede aturdido. Una agrietada suma 1 con cara, no su poder normal. Sale de resúmenes de la wiki de Limbus (Battles, Coin Boost & Coin Drop); no se pudo abrir la página desde la sesión que lo hizo. No hay Excision Coins.
 
 Se arma la página otra vez y ya salen. Mientras falte uno de estado, en su lugar va el nombre; de los demás, el dibujo que ya estaba.

@@ -109,16 +109,18 @@
       if (t !== u && p > 0 && u.moon.ingenio && !u.ingenioYa) { u.ingenioYa = true; p += REGLAS.estadoIngenio * u.moon.ingenio; } pone(t, id, p, c); dice('estado', {id: t.id, estado: id, p, c}, [t.id]); }
     function usa(u, s) { if (usados.has(u.id)) return; usados.add(u.id); const p = planes[u.id]; if (p && p.accion !== 'defensa') u.mano.splice(p.accion, 1); for (const x of s.usar) efecto(u, u, [x[0], x[1], x[2], 'yo']); }
 
-    /* Las monedas que quedan pegan una por una; el poder se va juntando. */
-    function pega(u, s, m, n, choques, poder0) {
+    /* Las monedas que quedan pegan una por una; el poder se va juntando.
+     * Irrompibles (s.irrompible): al perder una vuelta del choque no se destruyen, se agrietan. Van primero y su poder de moneda queda en 1. */
+    function pega(u, s, m, enteras, choques, poder0, rotas = 0) {
+      const n = enteras + rotas;
       let poder = poder0; const escudo = {v: 0}, dm = planes[m.id], def = dm && dm.accion === 'defensa' && puede(m) && !usados.has(m.id) ? skillDe(m, dm) : null; let huye = false;
       if (def) { usa(m, def); const t = lanza(m, def, 1, r, nivelBono(m.df, u.of)); if (def.defensa === 'guard') { escudo.v = t.poder; dice('guardia', {id: m.id, escudo: t.poder, cara: t.caras[0]}, [m.id]); } else huye = true; }
       for (let i = 0; i < n && viva(u) && viva(m) && u.aturde < 2; i++) {
-        const sale = r() < cara(u); if (sale) poder = max(0, poder + s.cara); const b = u.estados.bleed; let sangra = 0; if (b) { sangra = quita(u, b.p); gasta(u, 'bleed'); }
+        const sale = r() < cara(u), rota = i < rotas; if (sale) poder = max(0, poder + (rota ? Math.sign(s.cara) : s.cara)); const b = u.estados.bleed; let sangra = 0; if (b) { sangra = quita(u, b.p); gasta(u, 'bleed'); }
         if (huye) { const t = lanza(m, def, 1, r, nivelBono(m.df, u.of)), ok = t.poder >= poder; dice('esquiva', {de: u.id, a: m.id, i, n, cara: sale, poder, contra: t.poder, ok, sangra}, [u.id, m.id]); if (sangra) cae(u, null); if (ok) continue; huye = false; }
         const critico = u.estados.poise && r() < min(1, .05 * u.estados.poise.p), d = (u.of - m.df) / (Math.abs(u.of - m.df) + 25), fisica = m.aturde ? .5 + .5 * m.cruzados : resiste(m.res[s.tipo] ?? 1), k = max(.05, 1 + fisica + resiste(m.res[s.pecado] ?? 1) + d + (critico ? REGLAS.critico : 0) + .03 * choques), rup = m.estados.rupture, sink = m.estados.sinking;
         let dano = max(1, floor(poder * k)); if (rup) { dano += rup.p; gasta(m, 'rupture'); } const tapa = min(escudo.v, dano); escudo.v -= tapa; const real = quita(m, dano - tapa); if (critico) gasta(u, 'poise'); let hunde = 0; if (sink) { hunde = min(m.sp + 45, sink.p); m.sp -= hunde; gasta(m, 'sinking'); }
-        dice('golpe', {de: u.id, a: m.id, i, n, cara: sale, poder, dano: real, tapa, critico: !!critico, ruptura: rup ? rup.p : 0, hunde, sangra, peso: k > 1.35 ? 'debil' : k < .85 ? 'resiste' : ''}, [u.id, m.id]);
+        dice('golpe', {de: u.id, a: m.id, i, n, cara: sale, poder, dano: real, tapa, critico: !!critico, rota, ruptura: rup ? rup.p : 0, hunde, sangra, peso: k > 1.35 ? 'debil' : k < .85 ? 'resiste' : ''}, [u.id, m.id]);
         if (m.hp > 0) { for (const x of s.golpe) efecto(u, m, x); umbral(m); } cae(m, u); if (sangra) cae(u, null);
       }
     }
@@ -132,10 +134,13 @@
       const xa = pa - poderEn(A, sa) + nivelBono(A.of, B.of), xb = pb - poderEn(B, sb) + nivelBono(B.of, A.of); let na = sa.monedas, nb = sb.monedas, k = 0;
       while (na && nb && k < REGLAS.tope) { k++; const x = lanza(A, sa, na, r, xa), y = lanza(B, sb, nb, r, xb), pierde = x.poder === y.poder ? null : x.poder < y.poder ? A.id : B.id; if (pierde === A.id) na--; else if (pierde) nb--; dice('lanza', {a: A.id, b: B.id, k, x, y, pierde, na, nb}); }
       if (na && nb) { dice('sigue', {a: A.id, b: B.id}); continue; }
-      const [G, sg, n, P, p0] = na ? [A, sa, na, B, pa] : [B, sb, nb, A, pb]; dice('gana', {id: G.id, contra: P.id, k, quedan: n}, [G.id]);
+      const [G, sg, n, P, p0, sp_, pp] = na ? [A, sa, na, B, pa, sb, pb] : [B, sb, nb, A, pb, sa, pa]; dice('gana', {id: G.id, contra: P.id, k, quedan: n}, [G.id]);
       sp(G, sg.cara < 0 ? REGLAS.inversaGana : floor(REGLAS.ganar * (1 + REGLAS.porChoque * (k - 1)) + 1e-9), 'choque');
       if (G.moon.presencia) { const amigos = lado(e, G.lado).filter(o => o !== G).sort((o, q) => o.sp - q.sp); if (amigos.length) sp(amigos[0], REGLAS.spPresencia * G.moon.presencia, 'presencia'); else if (viva(P)) sp(P, -REGLAS.spPresencia * G.moon.presencia, 'presencia'); }
-      pega(G, sg, P, n, k, p0); dice('sigue', {a: G.id, b: P.id});
+      pega(G, sg, P, n, k, p0, sg.irrompible ? sg.monedas - n : 0);
+      // quien perdió con monedas irrompibles pega después, con las agrietadas, si no cayó ni quedó aturdido
+      if (sp_.irrompible && viva(P) && viva(G) && P.aturde < 2) { dice('grieta', {id: P.id, a: G.id, quedan: sp_.monedas}); pega(P, sp_, G, 0, k, pp, sp_.monedas); }
+      dice('sigue', {a: G.id, b: P.id});
     }
     // ---- cierra el turno
     for (const u of e.unidades) { if (!viva(u)) continue; delete u.ingenioYa; const f = u.estados.burn; if (f) { const d = quita(u, f.p); gasta(u, 'burn'); dice('arde', {id: u.id, d}, [u.id]); umbral(u); cae(u, null); } if (!viva(u)) continue; for (const id of ['tremor', 'poise', 'charge']) gasta(u, id);

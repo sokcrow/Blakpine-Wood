@@ -10,7 +10,7 @@
   const {skill} = Batalla;
   const HEROES = [
     {id: 'bruna', nombre: 'Bruna', arma: 'Espada', nivel: 35, of: 38, df: 36, vida: 105, puntos: {vigor: 1, reflejos: 2, temple: 1, ingenio: 1, presencia: 3}, res: {corte: .5, punta: 1, golpe: 1.5}, defensa: 'guard',
-      skills: [skill('b1', 'Corte de guardia', 1, 'medias', 'corte', 'orgullo', [], {usar: [['poise', 3, 2]], icono: 'espada'}), skill('b2', 'Tajo cruzado', 2, 'medias', 'corte', 'gula', [['bleed', 1, 1]], {icono: 'hoja'}), skill('b3', 'Sentencia', 3, 'pocas', 'corte', 'orgullo', [['rupture', 2, 1]], {usar: [['poise', 4, 2]], icono: 'mandoble'})],
+      skills: [skill('b1', 'Corte de guardia', 1, 'medias', 'corte', 'orgullo', [], {usar: [['poise', 3, 2]], icono: 'espada'}), skill('b2', 'Tajo cruzado', 2, 'medias', 'corte', 'gula', [['bleed', 1, 1]], {icono: 'hoja'}), skill('b3', 'Sentencia', 3, 'pocas', 'corte', 'orgullo', [['rupture', 2, 1]], {usar: [['poise', 4, 2]], icono: 'mandoble', irrompible: true})],
       perfil: {name: 'Bruna', seed: 'moon-bruna-4', classId: 'fighter', speciesId: 'human', armorId: 'scale-mail', weaponId: 'longsword', body: 'atleta'}},
     {id: 'korgan', nombre: 'Korgan', arma: 'Hacha', nivel: 35, of: 36, df: 34, vida: 118, puntos: {vigor: 3, reflejos: 0, temple: 2, ingenio: 1, presencia: 2}, res: {corte: 1, punta: 1.5, golpe: .5}, defensa: 'guard',
       skills: [skill('k1', 'Hachazo', 1, 'pocas', 'corte', 'ira', [['bleed', 2, 2]], {icono: 'hacha'}), skill('k2', 'Tala', 2, 'inversas', 'golpe', 'pereza', [['tremor', 2, 1]], {icono: 'cabeza'}), skill('k3', 'Leñador', 3, 'inversas', 'golpe', 'ira', [['tremor', 2, 1], ['explota', 0, 0]], {icono: 'furia'})],
@@ -21,7 +21,7 @@
   ];
   const RIVALES = [
     {id: 'cuervo', nombre: 'El Cuervo', arma: 'Cimitarra', jefe: true, nivel: 34, of: 40, df: 39, vida: 152, puntos: {vigor: 2, reflejos: 2, temple: 1, ingenio: 1, presencia: 2}, res: {corte: 1, punta: 1.5, golpe: 1}, defensa: 'evade',
-      skills: [skill('c1', 'Tajo sucio', 1, 'medias', 'corte', 'lujuria', [['bleed', 1, 1]], {icono: 'espada'}), skill('c2', 'Corte a la bolsa', 2, 'muchas', 'corte', 'envidia', [['bleed', 1, 1]], {icono: 'hoja'}), skill('c3', 'Ajuste de cuentas', 3, 'pocas', 'corte', 'orgullo', [['bleed', 3, 1]], {icono: 'mandoble'})],
+      skills: [skill('c1', 'Tajo sucio', 1, 'medias', 'corte', 'lujuria', [['bleed', 1, 1]], {icono: 'espada'}), skill('c2', 'Corte a la bolsa', 2, 'muchas', 'corte', 'envidia', [['bleed', 1, 1]], {icono: 'hoja'}), skill('c3', 'Ajuste de cuentas', 3, 'pocas', 'corte', 'orgullo', [['bleed', 3, 1]], {icono: 'mandoble', irrompible: true})],
       perfil: {seed: 'cuervo-2', beingId: 'bandit-captain'}},
     {id: 'mazo', nombre: 'Mazo', arma: 'Maza', nivel: 31, of: 36, df: 37, vida: 123, puntos: {vigor: 3, reflejos: 0, temple: 0, ingenio: 1, presencia: 0}, res: {corte: 1, punta: 1, golpe: .5}, defensa: 'guard',
       skills: [skill('m1', 'Mazazo', 1, 'pocas', 'golpe', 'pereza', [['tremor', 2, 1]], {icono: 'maza'}), skill('m2', 'Rompehuesos', 2, 'inversas', 'golpe', 'ira', [['bind', 0, 1]], {icono: 'puas'})],

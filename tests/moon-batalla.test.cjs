@@ -12,3 +12,12 @@ test('la moneda inversa resta poder con cara', () => { const e = nueva(5), k = B
 test('la vida y la sanidad siempre quedan dentro de sus límites', () => { for (let s = 1; s < 80; s++) for (const t of juega(s).ev) for (const x of t) for (const u of Object.values(x.u)) { assert.ok(u.hp >= 0); assert.ok(u.sp >= -45 && u.sp <= 45); } });
 test('quien queda aturdido no actúa el turno siguiente', () => { let visto = 0; for (let s = 1; s < 60; s++) { let e = nueva(s); while (!e.fin) { const fuera = e.unidades.filter(u => u.aturde && !u.cae).map(u => u.id), o = B.resuelve(e, B.sugiere(e)); for (const id of fuera) { visto++; assert.ok(!o.eventos.some(x => x.e === 'accion' && x.tipo === 'choque' && (x.a === id || x.b === id))); assert.ok(!o.eventos.some(x => x.e === 'golpe' && x.de === id)); } e = o.estado; } } assert.ok(visto > 10); });
 test('el más rápido intercepta a quien iba por un compañero', () => { const e = nueva(1); e.unidades.forEach(u => u.velocidad = 3); B.de(e, 'bruna').velocidad = 6; e.planes = {cuervo: {accion: 0, meta: 'nim'}}; const p = B.parejas(e, {...e.planes, bruna: {accion: 0, meta: 'cuervo'}}); assert.equal(p.length, 1); assert.ok(p[0].b && p[0].intercepta); B.de(e, 'bruna').velocidad = 2; assert.equal(B.parejas(e, {...e.planes, bruna: {accion: 0, meta: 'cuervo'}}).length, 2); });
+test('la moneda irrompible perdida se agrieta y pega después con poder de moneda 1', () => {
+  let perdio = 0, gano = 0;
+  for (let s = 1; s <= 200; s++) for (const t of juega(s).ev) { let x0 = null; for (const x of t) {
+    if (x.e === 'accion') x0 = x;
+    if (x.e === 'grieta') { perdio++; const sk = x.id === x0.a ? x0.sa : x0.sb; assert.ok(sk.irrompible); const desde = t.slice(t.indexOf(x) + 1), golpes = []; for (const y of desde) { if (y.e === 'sigue') break; if (y.e === 'golpe' || y.e === 'esquiva') golpes.push(y); } for (const g of golpes) { assert.equal(g.de, x.id); assert.equal(g.n, sk.monedas); } for (let i = 1; i < golpes.length; i++) assert.ok(golpes[i].poder - golpes[i - 1].poder === (golpes[i].cara ? 1 : 0)); }
+    if (x.e === 'golpe' && x.rota && x0.tipo === 'choque') gano++;
+  } }
+  assert.ok(perdio > 0 && gano > 0);
+});
