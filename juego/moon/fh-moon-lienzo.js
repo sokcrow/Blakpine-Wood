@@ -40,13 +40,15 @@
     const sello = (x, y, r, s, {brillo = null, chico = true} = {}) => { const c = PECADOS[s.pecado][0]; hepta(x, y, r, '#17100a', c, iconoDe(s), {brillo}); if (chico && PECADOS[s.pecado][2]) { const q = r * .42, X = x - r * .8, Y = y + r * .74; g.beginPath(); g.arc(X, Y, q * 1.05, 0, PI * 2); g.fillStyle = '#0a0606'; g.fill(); g.lineWidth = 1.4; g.strokeStyle = c; g.stroke(); iconos.dibuja(g, PECADOS[s.pecado][2], X, Y, q * 1.7, c); } };
     const retrato = (id, x, y, r, lado) => { g.beginPath(); g.arc(x, y, r, 0, PI * 2); g.fillStyle = PAPEL; g.fill(); g.lineWidth = 2; g.strokeStyle = LADO[lado]; g.stroke(); if (QUIEN[id]) iconos.dibuja(g, QUIEN[id], x, y, r * 1.62); };
     const tipoDe = s => s.defensa ? null : TIPOS[s.tipo], rangoDe = (un, s) => { const b = s.base + max(0, reglas.rango(un.nivel) - 2), f = b + s.cara * s.monedas; return [max(0, min(b, f)), max(b, f)]; };
-    /* Como en Luminos: potencia a la izquierda del icono, cuenta a la derecha. Mientras no esté la imagen de un estado, en su lugar va su nombre.
-     * El hueco de la imagen mide casi el doble que la letra, para que se distinga en el celular. */
-    const hayImagen = k => iconos.deEstado.has(k), altoFicha = t => round(t * 1.75), mide = (t, s) => { g.font = `400 ${s}px ${TIT}`; return g.measureText(t).width; }, medioFicha = (k, t) => hayImagen(k) ? t * 1.75 : mide(ESTADOS[k][1], t * .92);
-    const anchoFicha = (k, p, c, t, mas = false) => ESTADOS[k] ? medioFicha(k, t) + (p ? mide((mas ? '+' : '') + p, t * 1.1) + 4 : 0) + (c ? mide(String(c), t * 1.1) + 4 : 0) + 10 : 0;
+    /* Como en la referencia de Sok: el icono al centro y, montados sobre su parte baja, potencia a la izquierda y cuenta a la derecha, claros y con orilla oscura.
+     * Mientras no esté la imagen de un estado, en su lugar va su nombre. El icono mide más del doble que la letra, para que se distinga en el celular. */
+    const hayImagen = k => iconos.deEstado.has(k), altoFicha = t => round(t * 2.25), mide = (t, s) => { g.font = `400 ${s}px ${TIT}`; return g.measureText(t).width; }, medioFicha = (k, t) => hayImagen(k) ? t * 2.1 : mide(ESTADOS[k][1], t * .92);
+    const textoPot = (p, mas) => p ? (mas ? '+' : '') + p : '', monta = (k, t) => hayImagen(k) ? t * .34 : medioFicha(k, t) / 2;
+    const anchoFicha = (k, p, c, t, mas = false) => ESTADOS[k] ? 2 * max(medioFicha(k, t) / 2, monta(k, t) + max(p ? mide(textoPot(p, mas), t * 1.45) : 0, c ? mide(String(c), t * 1.45) : 0)) + 2 : 0;
     function ficha(x, y, k, p, c, t, {signo: mas = false} = {}) {
-      const E_ = ESTADOS[k]; if (!E_) return 0; const w = anchoFicha(k, p, c, t, mas), h = altoFicha(t), med = medioFicha(k, t), n = t * 1.1; g.fillStyle = 'rgba(8,5,5,.86)'; g.fillRect(x, y - h / 2, w, h); g.fillStyle = E_[2] ? '#f0d353' : '#d63b3b'; g.fillRect(x, y + h / 2 - 2, w, 2); let X = x + 5;
-      if (p) X += escribe((mas ? '+' : '') + p, X, y + 1, n, '#fff', {f: TIT}) + 4; if (!iconos.estado(g, k, X + med / 2, y - 1, h - 1)) escribe(E_[1], X, y + 1, t * .92, E_[0], {f: TIT}); X += med + 4; if (c) escribe(String(c), X, y + 1, n, '#fff', {f: TIT}); return w;
+      const E_ = ESTADOS[k]; if (!E_) return 0; const w = anchoFicha(k, p, c, t, mas), h = altoFicha(t), cx = x + w / 2, m = monta(k, t), n = t * 1.45, yn = y + h / 2 - n * .4, orilla = max(3, t * .28);
+      if (!iconos.estado(g, k, cx, y - 1, h - 2)) escribe(E_[1], cx, y - 1, t * .92, E_[0], {f: TIT, al: 'center', orilla});
+      if (p) escribe(textoPot(p, mas), cx - m, yn, n, PAPEL, {f: TIT, al: 'right', orilla}); if (c) escribe(String(c), cx + m, yn, n, PAPEL, {f: TIT, orilla}); return w;
     }
     // Lo que hace la skill además de pegar: al usarla y por cada moneda que pega. Si no cabe, se achica parejo.
     function efectos(s, x, y, t, tope) {
@@ -138,7 +140,7 @@
       sello(x + 40, y + h / 2 - 5, 27, s, {brillo: on ? '#ffe877' : c}); for (let k = 0; k < 3; k++) { g.fillStyle = k < s.tier ? c : '#3a332b'; g.fillRect(x + 36 + k * 9, y + h - 11, 7, 4); }
       const tx = x + 78, t = tipoDe(s), r = 11; iconos.dibuja(g, t[0], tx + 10, y + 17, 23); const nw = escribe(s.nombre, tx + 25, y + 18, 21, '#fff', {f: TIT, tope: w - (doble ? 176 : 112)}); if (doble) escribe('Te salió 2 veces', x + w - 12, y + 18, 12, '#b8aa92', {w: 400, al: 'right', tope: w - 130 - nw});
       const an = escribe(String(a), tx, y + 45, 31, '#fff', {f: TIT}), an2 = escribe('a', tx + an + 5, y + 48, 13, '#b8aa92', {w: 400}); escribe(String(b), tx + an + an2 + 10, y + 45, 31, '#ffe2a0', {f: TIT}); const cx = x + w - 14 - s.monedas * 24; for (let k = 0; k < s.monedas; k++) moneda(cx + 12 + k * 24, y + 45, r, {v: 'lista', inv: s.cara < 0, irr: s.irrompible}); if (s.irrompible) escribe('Irrompible', x + w - 12, y + h - 12, 13, '#ff7a6b', {f: TIT, al: 'right'}); escribe(signo(s.cara), cx - 5, y + 46, 22, s.cara < 0 ? '#c4a6ff' : '#f0cf7c', {f: TIT, al: 'right'});
-      efectos(s, tx, y + h - 13, 14, w - (s.irrompible ? 160 : 96));
+      efectos(s, tx, y + h - 15, 13, w - (s.irrompible ? 160 : 96));
     }
     // Abajo: contra quién choco y mi Listo.
     function abajo() {
