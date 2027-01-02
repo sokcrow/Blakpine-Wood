@@ -51,3 +51,12 @@ test('quien sabe conjuros puede cambiar uno al subir, no dos', () => {
   const two = C.levelUp(h, {spells: [others[0], others[1], ...known.slice(2)]}).making.pick.spells; for (const id of known) assert.ok(two.includes(id), id);
 });
 test('las pantallas de entrada arman a los listos con .map(hero), que pasa el índice', () => { const all = C.made().map(C.hero); assert.ok(all.length > 1); for (const h of all) assert.ok(h.name && h.level === 1); });
+
+test('solo el hada puede ser diminuta: menos Fuerza, más Destreza, y se conserva al volver a abrirla', () => {
+  const C = require('../juego/mundo/fh-mundo-creador.js'), make = (speciesId, tiny) => C.hero(C.tidy({name: 'Mota', speciesId, classId: 'rogue', ...(tiny && {tiny})}));
+  const big = make('fairy'), small = make('fairy', true);
+  assert.equal(small.str, Math.max(1, big.str - 4)); assert.equal(small.dex, Math.min(20, big.dex + 2)); assert.equal(small.tiny, true); assert.equal(small.sly, true);
+  assert.equal(C.reopen(small).tiny, true);
+  const other = make('elnae', true); assert.equal(other.tiny, undefined); assert.equal(other.sly, false);
+  assert.ok(big.fly > 0, 'el hada vuela');
+});

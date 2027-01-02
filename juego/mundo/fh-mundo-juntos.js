@@ -38,7 +38,7 @@
   // La ficha: solo lo que hace falta para dibujar y nombrar a alguien. Va una vez, no en cada paso.
   const WORDS = ['name', 'classId', 'speciesId', 'subraceId', 'ancestry', 'body', 'armorId', 'weaponId', 'style', 'seed', 'nativa', 'piezas'], NUMBERS = ['str', 'dex', 'con', 'int', 'wis', 'cha', 'prof', 'speed', 'again', 'tint', 'level'], MOST = 3600, FACTS = 24, SAYS = 320;
   function ficha(h, MOST_ = MOST) {
-    const o = {}; for (const k of WORDS) if (typeof h?.[k] === 'string' && h[k]) o[k] = h[k].slice(0, 48); for (const k of NUMBERS) if (Number.isFinite(h?.[k])) o[k] = clamp(h[k], -1e9, 1e9); for (const k of ['fem', 'plain', 'suelto', 'shield', 'atras', 'sincasco']) if (typeof h?.[k] === 'boolean') o[k] = h[k]; if (typeof h?.shield === 'string') o.shield = h.shield.slice(0, 48);
+    const o = {}; for (const k of WORDS) if (typeof h?.[k] === 'string' && h[k]) o[k] = h[k].slice(0, 48); for (const k of NUMBERS) if (Number.isFinite(h?.[k])) o[k] = clamp(h[k], -1e9, 1e9); for (const k of ['fem', 'plain', 'suelto', 'shield', 'atras', 'sincasco', 'tiny']) if (typeof h?.[k] === 'boolean') o[k] = h[k]; if (typeof h?.shield === 'string') o.shield = h.shield.slice(0, 48);
     o.name = (o.name || 'Alguien').replace(/[\u0000-\u001f\u007f]/g, ''); if (typeof h?.seed === 'number') o.seed = h.seed;
     for (const k of ['wearing', 'look', 'outfit']) if (h?.[k] && typeof h[k] === 'object') { if (bytes(h[k]) + bytes(o) < MOST_) o[k] = JSON.parse(JSON.stringify(h[k])); }
     if (Array.isArray(h?.prendas) && h.prendas.length) o.prendas = h.prendas.filter(p => typeof p === 'string').slice(0, 9).map(p => p.slice(0, 24));

@@ -10,7 +10,7 @@
   const mark = v => { let n = 2166136261; for (const c of JSON.stringify(v)) n = Math.imul(n ^ c.codePointAt(0), 16777619); return (n >>> 0).toString(36); };
   const sound = d => !!d && typeof d === 'object' && !Array.isArray(d) && typeof d.classId === 'string' && typeof d.speciesId === 'string' && typeof d.name === 'string' && JSON.stringify(d).length <= MOST;
   /* Lo que cambia las reglas. Cambiar solo el aspecto no necesita permiso. */
-  const RULES = ['name', 'speciesId', 'subraceId', 'ancestry', 'classId', 'backgroundId', 'level', 'method', 'points', 'pick', 'skills', 'choices', 'armorId', 'weaponId', 'shield'];
+  const RULES = ['name', 'speciesId', 'subraceId', 'ancestry', 'tiny', 'classId', 'backgroundId', 'level', 'method', 'points', 'pick', 'skills', 'choices', 'armorId', 'weaponId', 'shield'];
   const sorted = v => Array.isArray(v) ? v.map(sorted) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map(k => [k, sorted(v[k])])) : v;
   const sameRules = (a, b) => !!a && !!b && RULES.every(k => JSON.stringify(sorted(a[k]) ?? null) === JSON.stringify(sorted(b[k]) ?? null));
 

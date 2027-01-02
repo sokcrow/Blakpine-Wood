@@ -1503,6 +1503,8 @@
         size: view.state.shadows ? 1024 : 512, clips: still ? ['Reposo'] : movement}, () => still ? 9 : 5);
       let data = await form(spec ? {spec: yo ? unquiver(spec) : spec} : {profile: who, look, under});
       if (yo && !spec && unquiver(data.spec) !== data.spec) data = await form({spec: unquiver(whole(data))});
+      // Un hada diminuta es el mismo cuerpo a escala, de unos 60 cm.
+      if (RZ.tiny(sheetOf)) { const k = .6 / data.height; data = {...data, scale: data.scale * k, height: data.height * k}; }
       const b = view.person(A.body(THREE, data));
       b.data = data;
       b.fade(1);
@@ -1562,7 +1564,7 @@
         more.append(el('summary', '', 'Ver lo que trae'), saber);
         const done_ = ok => { envio.answer(a.id, ok); card.replaceChildren(el('p', 'm-help', ok ? `Aceptaste a ${h.name}.` : `Devolviste a ${h.name}.`)); };
         acts.append(press('Aceptar', () => done_(true), 'main'), press('Devolver', () => done_(false)));
-        card.append(el('strong', '', h.name), el('p', 'm-help', `Nivel ${h.level} · ${h.job} · ${Cr.races.find(r => r.id === h.speciesId)?.name || h.speciesId}`), el('p', 'm-help', `FUE ${h.str} · DES ${h.dex} · CON ${h.con} · INT ${h.int} · SAB ${h.wis} · CAR ${h.cha} (${h.making.method === 'dice' ? 'con dados' : 'números fijos'})`), more, acts); box.append(card);
+        card.append(el('strong', '', h.name), el('p', 'm-help', `Nivel ${h.level} · ${h.job} · ${Cr.races.find(r => r.id === h.speciesId)?.name || h.speciesId}${h.tiny ? ' diminuta' : ''}`), el('p', 'm-help', `FUE ${h.str} · DES ${h.dex} · CON ${h.con} · INT ${h.int} · SAB ${h.wis} · CAR ${h.cha} (${h.making.method === 'dice' ? 'con dados' : 'números fijos'})`), more, acts); box.append(card);
       }
       const who = [...party.players];
       if (!who.length && !envio.asks.length) box.append(el('p', 'm-help', 'Aquí salen quienes estén en el mapa y los personajes que te manden.'));

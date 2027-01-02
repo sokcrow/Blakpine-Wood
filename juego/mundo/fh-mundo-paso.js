@@ -19,7 +19,7 @@
 
   /* De la hoja a lo que el cuerpo puede hacer. Salto: las reglas de 5e (altura 3 + mod. FUE pies, largo = FUE en pies; la mitad sin carrera).
    * La Destreza no sube el salto: da soltura, o sea, pasar y trepar más rápido. */
-  function traits({str = 10, dex = 10, prof = 2, athletics = 0, acrobatics = 0, stealth = 0, cha = 10, persuasion = 0, tools = 0, height = 1.75, speed = 30, climb = 0, swim = 0, con = 10, bound = 0, girth = null, hold = 0, gills, fly = 0, glide = false, float = false, stroke = false, rise = false, unsling = false} = {}) {
+  function traits({str = 10, dex = 10, prof = 2, athletics = 0, acrobatics = 0, stealth = 0, cha = 10, persuasion = 0, tools = 0, height = 1.75, speed = 30, climb = 0, swim = 0, con = 10, bound = 0, girth = null, hold = 0, gills, fly = 0, glide = false, float = false, stroke = false, rise = false, unsling = false, sly = false} = {}) {
     const S = mod(str), D = mod(dex), k = speed / 30, high = max(1, 3 + S) * FT, skill = S + prof * athletics;
     /* Escalar cuesta el doble (manual): la mitad de la velocidad, o la velocidad de trepar completa si se tiene.
      * Regla de la casa: sobre eso, la soltura. Cada punto que 10 + Atletismo pasa de la CD da 4 %, y en escalera cada punto de Destreza 3 %. */
@@ -30,7 +30,7 @@
       swim: max(swim ? WALK * swim / 30 : WALK / 2 * k * clamp(1 + .04 * (skill + (stroke ? 5 : 0)), .8, stroke ? 1.6 : 1.4), float ? WALK * k : 0), rise, unsling, fish: gills ?? swim > 0, breath: max(30, 60 * (1 + mod(con)), 60 * hold),
       // Alas: a qué paso vuela (la velocidad de vuelo de su raza) y si sabe caer despacio.
       fly: 4.3 * fly / 30, glide: !!(glide || fly),
-      high, highStill: high / 2, leap: str * FT, leapStill: str * FT / 2, reach: height * 1.24, athletics: skill, acrobatics: D + prof * acrobatics, stealth: D + prof * stealth, persuasion: mod(cha) + prof * persuasion, ease: clamp(1 - .055 * D, .7, 1.3)});
+      high, highStill: high / 2, leap: str * FT, leapStill: str * FT / 2, reach: height * 1.24, athletics: skill, acrobatics: D + prof * acrobatics, stealth: D + prof * stealth + (sly ? 5 : 0), persuasion: mod(cha) + prof * persuasion, ease: clamp(1 - .055 * D, .7, 1.3)});
   }
 
   // Qué tan alto está ahora: de pie, agachado o pecho a tierra.

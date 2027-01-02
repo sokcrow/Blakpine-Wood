@@ -62,6 +62,7 @@
     const d = {...start(), ...copy(v || {})}, r = raceOf(d.speciesId); d.speciesId = r.id; if (!r.subs.some(s => s.id === d.subraceId)) d.subraceId = r.subs[0]?.id || ''; d.ancestry = r.dragons ? r.dragons.some(s => s.id === d.ancestry) ? d.ancestry : r.dragons[0].id : '';
     if (!own(CLASS, d.classId)) d.classId = 'fighter'; if (!BACK.includes(d.backgroundId)) d.backgroundId = CLASS[d.classId][1]; d.name = String(d.name || '').replace(/\s+/g, ' ').trim().slice(0, 40); d.body = d.body === 'fem' ? 'fem' : 'masc'; d.wearing = E.clothes(d.wearing, d.name); d.style = typeof d.style === 'string' ? d.style : ''; d.tint = Number.isInteger(d.tint) ? d.tint : null; if (d.outfit) d.style = ''; if (d.style || d.outfit) d.plain = false;
     d.level = max(1, min(20, floor(Number(d.level)) || 1)); d.pick = d.pick && typeof d.pick === 'object' && !Array.isArray(d.pick) ? d.pick : {};
+    if (d.tiny !== true || r.id !== 'fairy') delete d.tiny;
     if (d.method !== 'dice') { delete d.method; delete d.dice; } else d.dice = DA.clean(d.dice);
     const n = d.points; if (d.method === 'dice') d.points = DA.points(d.dice); else if (!n || Object.keys(ABILITY).some(k => !Number.isInteger(n[k])) || Object.values(n).sort((a, b) => b - a).join() !== SET.join()) d.points = Object.fromEntries(order(d.classId).map((k, i) => [k, SET[i]]));
     try { return equip(d).draft; } catch { delete d.choices; delete d.armorId; delete d.weaponId; return equip(d).draft; }
@@ -70,8 +71,8 @@
   const ficha = d => F.build(d, {order: order(d.classId), peoples: Z.PEOPLES[d.speciesId] || null, classSkills: skills(d).picked});
   /* Borrador → héroe del mundo. El héroe guarda el borrador (making), con todo lo escogido, para volver a abrirlo o subirlo de nivel. */
   function hero(v, made = null) {
-    const d = tidy(v), k = kit(d), f = made?.skills ? made : ficha(d), num = f.scores, known = Object.fromEntries(f.skills.map(id => [id, f.expertise.includes(id) ? 2 : 1])), tools = !!f.character?.tools.includes('thieves') || d.classId === 'rogue' || d.classId === 'artificer';
-    return Z.fit({name: d.name || 'Sin nombre', job: RT.classes[d.classId], seed: d.seed || d.name || 'Sin nombre', again: d.again, classId: d.classId, speciesId: d.speciesId, subraceId: d.subraceId, ancestry: d.ancestry, body: d.body, look: d.look, wearing: d.wearing, plain: d.plain, style: d.style, tint: d.tint, outfit: d.outfit, armorId: d.armorId, weaponId: d.weaponId, shield: d.shield, ...num, level: f.level, prof: R.proficiency(f.level), ...(f.subclassId && {subclassId: f.subclassId}), ...(f.feats.length && {feats: f.feats}), ...known, ...(tools && {tools: 1}), items: k.items, coins: k.coins, making: {...d, pick: f.pick, look: undefined, outfit: undefined}});
+    const d = tidy(v), k = kit(d), f = made?.skills ? made : ficha(d), num = d.tiny ? Z.shrink(f.scores) : f.scores, known = Object.fromEntries(f.skills.map(id => [id, f.expertise.includes(id) ? 2 : 1])), tools = !!f.character?.tools.includes('thieves') || d.classId === 'rogue' || d.classId === 'artificer';
+    return Z.fit({name: d.name || 'Sin nombre', job: RT.classes[d.classId], seed: d.seed || d.name || 'Sin nombre', again: d.again, classId: d.classId, speciesId: d.speciesId, subraceId: d.subraceId, ancestry: d.ancestry, ...(d.tiny && {tiny: true}), body: d.body, look: d.look, wearing: d.wearing, plain: d.plain, style: d.style, tint: d.tint, outfit: d.outfit, armorId: d.armorId, weaponId: d.weaponId, shield: d.shield, ...num, level: f.level, prof: R.proficiency(f.level), ...(f.subclassId && {subclassId: f.subclassId}), ...(f.feats.length && {feats: f.feats}), ...known, ...(tools && {tools: 1}), items: k.items, coins: k.coins, making: {...d, pick: f.pick, look: undefined, outfit: undefined}});
   }
   /* Subir de nivel dentro del juego. No se vuelve a armar al héroe: se le suma lo que cambió entre un nivel y el otro,
    * así conserva lo que trae, lo que se puso, sus números cambiados a mano y su aspecto. */
@@ -209,6 +210,7 @@
       },
       raza() {
         const r = raceOf(d.speciesId), f = ficha(d), g = Z.gifts({...d, con: f.scores.con}), out = [...row('Raza', races.map(x => [x.id, x.name, x.note]), d.speciesId, id => fresh({speciesId: id, subraceId: '', ancestry: '', pick: {}})), el('p', 'm-help', r.note + '.')];
+        if (r.id === 'fairy') { out.push(...row('Tamaño', [['', 'Normal'], ['si', 'Diminuta']], d.tiny ? 'si' : '', id => fresh({tiny: !!id}))); if (d.tiny) out.push(el('p', 'm-help', Z.TINY + '.')); }
         if (r.subs.length) out.push(...row('Linaje', r.subs.map(s => [s.id, s.name]), d.subraceId, id => fresh({subraceId: id, pick: {}}))); if (r.dragons) out.push(...row('Ascendencia', r.dragons.map(s => [s.id, s.name]), d.ancestry, id => fresh({ancestry: id})));
         const own = folds(f, ofRace); if (own.length) out.push(el('h3', '', 'Lo que su gente le deja escoger'), ...own);
         out.push(el('h3', '', 'Lo que ya funciona en el mundo'), facts(g.live)); if (g.table.length) out.push(el('h3', '', 'Lo que se resuelve en la mesa'), facts(g.table)); return out;

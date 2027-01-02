@@ -19,7 +19,7 @@
     moonfae: {name: 'Moonfae', note: 'Gente de la luna, con orejas y patas de liebre', bonuses: {dex: 2, cha: 1}, darkvisionFt: 60, keen: true, table: ['Conoce el truco Taumaturgia.', 'Puede tomar forma de conejo.']},
     elnae: {name: 'Elnae', note: 'Casi humanos, con alas y patas de ave', bonuses: {dex: 2, wis: 1}, darkvisionFt: 60, flyFt: 50, table: ['Magia de la naturaleza: Druidismo, y Enredar desde el nivel 3.']},
     undae: {name: 'Undae', note: 'Gente de río: aletas por orejas y membranas entre los dedos', bonuses: {wis: 2, con: 1}, darkvisionFt: 60, swimFt: 30, gills: true, resistances: ['poison'], table: ['Se regenera en combate si no lo hieren con fuego ni ácido.']},
-    fairy: {name: 'Hada', note: 'Pequeña gente de luz, con alas que se ven a través', bonuses: {dex: 1, cha: 1}, darkvisionFt: 60, table: ['Según su ala: magia de fuego, flores, hielo o luz.']},
+    fairy: {name: 'Hada', note: 'Pequeña gente de luz, con alas que se ven a través', bonuses: {dex: 1, cha: 1}, darkvisionFt: 60, flyFt: 30, table: ['Según su ala: magia de fuego, flores, hielo o luz.']},
     aarakocra: {name: 'Aarakocra', note: 'Gente ave: cabeza, plumaje y garras de rapaz o de paloma', bonuses: {dex: 2, wis: 1}, flyFt: 50, table: ['Garras: 1d6 cortante.']},
     kenku: {name: 'Kenku', note: 'Cuervos sin alas, chaparros y callados', bonuses: {dex: 2, wis: 1}, skills: ['stealth', 'acrobatics'], table: ['Imita voces y sonidos.', 'Falsifica escritura y artesanía con ventaja.']},
     goblin: {name: 'Goblin', note: 'Chicos, rápidos y de orejas largas', bonuses: {dex: 2, con: 1}, size: 'small', darkvisionFt: 60, table: ['Huida ágil: retirarse o esconderse como acción adicional.', 'Pega más fuerte a quien es más grande.']},
@@ -41,12 +41,15 @@
   }
   const NAMES = {athletics: 'Atletismo', acrobatics: 'Acrobacias', stealth: 'Sigilo', perception: 'Percepción', persuasion: 'Persuasión'}, HURT = {fire: 'fuego', cold: 'frío', poison: 'veneno', acid: 'ácido', lightning: 'relámpago', radiant: 'radiante', necrotic: 'necrótico', psychic: 'psíquico', thunder: 'trueno'};
   // Lo que su raza le da. h: {speciesId, subraceId, ancestry, armorId, con…}
+  /* El hada puede hacerse diminuta, y es la única. */
+  const TINY = 'Diminuta: Fuerza 4 menos, Destreza 2 más, ventaja en Sigilo', tiny = h => !!h?.tiny && raw(h).id === 'fairy';
+  const shrink = s => ({...s, str: max(1, s.str - 4), dex: min(20, s.dex + 2)});
   function gifts(h = {}) {
     const r = raw(h), kind = E.ARMOR[h.armorId]?.[0] || 'ninguna', burdened = kind === 'media' || kind === 'pesada', dragon = own(R.dragonAncestries, h.ancestry), nat = r.naturalArmor || null, skills = {}; for (const k of r.skills || []) if (NAMES[k]) skills[k] = 1; if (r.keen) skills.perception = 1;
     const g = {id: r.id, sub: r.sub || '', name: r.name, size: r.size || 'medium', speed: r.speedFt || 30, climb: r.climbFt || 0, swim: r.swimFt || 0, gills: !!r.gills, hold: r.holdMinutes || 0, wing: r.flyFt || 0, sturdy: !!r.sturdy, sail: !!r.glide, fly: r.flyFt && !burdened ? r.flyFt : 0, glide: !!r.glide && !burdened, darkvision: (r.darkvisionFt || 0) * FT, sightFt: r.darkvisionFt || 0, natural: nat ? {base: nat.base, dex: !!nat.dex, always: !!nat.always} : null, armorBonus: r.armorBonus || 0, lucky: !!r.lucky, tools: !!r.tools, skills, bonuses: {...(r.bonuses || {})}, resist: [...new Set([...(r.resistances || []), ...(r.id === 'dragonborn' && dragon ? [dragon[0]] : [])])]};
     const live = [`Velocidad ${g.speed} pies`]; if (g.sightFt) live.push(`Ve a oscuras hasta ${g.sightFt} pies, en grises`); if (g.climb) live.push(`Trepa a ${g.climb} pies por turno sin perder paso`); if (g.swim) live.push(`Nada a ${g.swim} pies por turno`); if (g.gills) live.push('Respira bajo el agua'); else if (g.hold >= EVER) live.push('No necesita respirar'); else if (g.hold) live.push(`Aguanta la respiración ${g.hold >= HOUR ? 'una hora' : g.hold + ' minutos'}`);
     if (r.flyFt) live.push(g.fly ? `Vuela a ${g.fly} pies por turno: mantén el botón en el aire para subir` : 'Con armadura media o pesada no puede volar'); if (r.glide) live.push(g.glide ? 'Planea: cae despacio y sin hacerse daño' : 'Con armadura media o pesada no planea');
-    if (g.sturdy) live.push('Complexión poderosa: carga el doble'); if (g.natural) live.push(`Armadura natural: CA ${g.natural.base}${g.natural.dex ? ' + DES' : ''}`); if (g.armorBonus) live.push(`Piel dura: +${g.armorBonus} a la CA`); if (g.lucky) live.push('Suerte: repite el dado cuando sale 1'); for (const k in skills) live.push(`Competente en ${NAMES[k]}`); if (g.size === 'small') live.push('Cuerpo menudo: cabe por pasos angostos');
+    if (tiny(h)) live.push(TINY); if (g.sturdy) live.push('Complexión poderosa: carga el doble'); if (g.natural) live.push(`Armadura natural: CA ${g.natural.base}${g.natural.dex ? ' + DES' : ''}`); if (g.armorBonus) live.push(`Piel dura: +${g.armorBonus} a la CA`); if (g.lucky) live.push('Suerte: repite el dado cuando sale 1'); for (const k in skills) live.push(`Competente en ${NAMES[k]}`); if (g.size === 'small') live.push('Cuerpo menudo: cabe por pasos angostos');
     const table = [...(r.table || [])]; if (g.resist.length) table.unshift(`Resiste ${g.resist.map(k => HURT[k] || k).join(' y ')}: la mitad del daño.`); if (!r.mine) for (const t of r.traits || []) { const v = T?.traits?.[t]; if (v && !['darkvision', 'hold-breath', 'deathless-air', 'tortle-armor', 'lucky', 'variant-human'].includes(t)) table.push(v[0] + '.'); }
     return {...g, live, table: [...new Set(table)]};
   }
@@ -57,7 +60,7 @@
   const KEEP = ['speed', 'climb', 'swim', 'darkvision', 'athletics', 'acrobatics', 'stealth', 'perception', 'tools'];
   function fit(h) {
     const base = h.base && typeof h.base === 'object' ? h.base : Object.fromEntries(KEEP.filter(k => h[k] !== undefined && h[k] !== null).map(k => [k, h[k]])), g = gifts(h), out = {...h, base};
-    out.speed = (base.speed ?? g.speed) - (h.torpe ? 10 : 0); out.climb = base.climb ?? g.climb; const fx = E.suit(h.armorId, h.piezas).fx; if (fx.climb) out.climb = max(out.climb, out.speed); for (const k of ['float', 'stroke', 'rise', 'unsling']) out[k] = !!fx[k]; out.swim = base.swim ?? g.swim; out.darkvision = base.darkvision ?? g.darkvision; for (const k of ['athletics', 'acrobatics', 'stealth', 'perception']) out[k] = max(base[k] || 0, g.skills[k] || 0); out.tools = base.tools || (g.tools ? 1 : 0);
+    out.speed = (base.speed ?? g.speed) - (h.torpe ? 10 : 0); out.climb = base.climb ?? g.climb; const fx = E.suit(h.armorId, h.piezas).fx; if (fx.climb) out.climb = max(out.climb, out.speed); for (const k of ['float', 'stroke', 'rise', 'unsling']) out[k] = !!fx[k]; out.swim = base.swim ?? g.swim; out.darkvision = base.darkvision ?? g.darkvision; for (const k of ['athletics', 'acrobatics', 'stealth', 'perception']) out[k] = max(base[k] || 0, g.skills[k] || 0); out.tools = base.tools || (g.tools ? 1 : 0); out.sly = tiny(h);
     const n = [g.natural, guard(h)].filter(Boolean).sort((a, b) => b.base - a.base)[0] || null;
     return Object.assign(out, {hold: g.hold, gills: g.gills, fly: g.wing, glide: g.sail, lucky: g.lucky, natural: n, armorBonus: g.armorBonus});
   }
@@ -72,5 +75,5 @@
   }
   const darkvision = h => gifts(h).darkvision;
   const size = h => raw(h).size === 'small' ? 'small' : 'medium';
-  return {size, PEOPLES, clipped, gifts, fit, list, scores, darkvision, FT};
+  return {TINY, tiny, shrink, size, PEOPLES, clipped, gifts, fit, list, scores, darkvision, FT};
 });
