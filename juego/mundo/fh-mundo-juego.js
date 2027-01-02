@@ -3305,11 +3305,11 @@
           const cp = a.precio * 100; if (market.purse < cp) return say('No te alcanza.', 'ya');
           market.purse -= cp; stow(); // Sale frente a la puerta, a lo largo de la pared.
           const en = [q.x + q.frente[0] * 3.4 + map.abierto.origen[0], q.z + q.frente[1] * 3.4 + map.abierto.origen[1], Math.atan2(q.lado[0], q.lado[1])]; Cab.compra(root.localStorage, a, en); adopta({...a, en}); drawer.hidden = true; say('Es tuyo. Te espera afuera del establo.', 'good');
-        }]).concat([[`Carreta de carga con caballo · ${Carro.PRECIO} po`, () => {
-          const cp = Carro.PRECIO * 100; if (market.purse < cp) return say('No te alcanza.', 'ya');
+        }]).concat(Object.entries(Carro.VENTA).filter(([t]) => t !== 'militar' || q.guardia).map(([tipo, [nombre, po]]) => [`${nombre} · ${po} po`, () => {
+          const cp = po * 100; if (market.purse < cp) return say('No te alcanza.', 'ya');
           market.purse -= cp; stow(); const en = [q.x + q.frente[0] * 7 + map.abierto.origen[0], q.z + q.frente[1] * 7 + map.abierto.origen[1], Math.atan2(q.lado[0], q.lado[1])];
-          ponCarreta(Carro.compra(root.localStorage, en)); drawer.hidden = true; say('La carreta es tuya. Te espera frente al establo.', 'good');
-        }]]));
+          ponCarreta(Carro.compra(root.localStorage, en, tipo)); drawer.hidden = true; say('Es tuya. Te espera frente al establo.', 'good');
+        }])));
     }
     function registro() { return (hexContext?.baja || hexContext?.sube) && me?.mode === 'ground' && !combate?.on ? map.poblado?.registros?.find(q => hypot(me.pos[0] - q.x, me.pos[2] - q.z) < 1.3) || null : null; }
     function openChest(c) {

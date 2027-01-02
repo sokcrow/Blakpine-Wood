@@ -28,3 +28,14 @@ test('la carreta avanza con el mando, dobla andando y se detiene ante un estorbo
   assert.ok(c.yaw < 0 && c.x < 0, 'a la derecha de quien mira al frente');
   assert.equal(C.avanza(c, {y: 1}, 1 / 60, () => false), 0); assert.equal(c.v, 0);
 });
+
+test('las cuatro carretas traen ruedas, quien maneje y quien reciba las riendas', () => {
+  assert.deepEqual(K.TIPOS, ['carga', 'caravana', 'nobles', 'militar']);
+  for (const t of K.TIPOS) {
+    const m = K.modelo(t, {});
+    assert.equal(m.ruedas.length, 4, t);
+    assert.ok(m.puestos.conductor && m.puestos.pasajeros.length >= 1, t);
+    assert.ok(m.cuerpo.length > 60, t);
+    assert.ok(C.VENTA[t], t);
+  }
+});

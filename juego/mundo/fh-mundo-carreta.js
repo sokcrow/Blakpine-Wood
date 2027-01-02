@@ -8,11 +8,13 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (K) {
   'use strict';
   const {sin, cos, abs, min, max, hypot, round} = Math;
-  const STORE = 'lumen.carretas', PASO = 2.4, ATRAS = .8, GIRO = .75, CABALLO = 3.35, LARGO = 4.7, PRECIO = 85;
+  const STORE = 'lumen.carretas', PASO = 2.4, ATRAS = .8, GIRO = .75, CABALLO = 3.35, LARGO = 4.7;
+  // Con su caballo de tiro, en po. La militar solo se consigue en la caballeriza de la guardia.
+  const VENTA = {carga: ['Carreta de carga', 85], caravana: ['Carreta de caravana', 120], nobles: ['Carroza de nobles', 250], militar: ['Carro militar', 200]};
 
   const guardadas = store => { try { const v = JSON.parse(store?.getItem(STORE) || '[]'); return Array.isArray(v) ? v.filter(c => Array.isArray(c.en) && c.en.every(Number.isFinite)) : []; } catch { return []; } };
   const escribe = (store, l) => { try { store?.setItem(STORE, JSON.stringify(l)); } catch { /* sin almacén dura la sesión */ } };
-  const compra = (store, en) => { const l = guardadas(store), c = {id: 'carreta-' + (l.length + 1), tipo: 'carga', en}; escribe(store, [...l, c]); return c; };
+  const compra = (store, en, tipo = 'carga') => { const l = guardadas(store), c = {id: 'carreta-' + (l.length + 1), tipo, en}; escribe(store, [...l, c]); return c; };
 
   /* Lo que se mueve, sin nada que dibujar. c: {x, z, yaw, v}; mando: {x: timón, y: adelante}; libre(x, z, yaw, sentido): si cabe. */
   function avanza(c, mando, dt, libre = () => true) {
@@ -115,5 +117,5 @@
     };
   }
 
-  return {STORE, PRECIO, guardadas, compra, avanza, enMundo, tripulacion, crea};
+  return {STORE, VENTA, guardadas, compra, avanza, enMundo, tripulacion, crea};
 });
