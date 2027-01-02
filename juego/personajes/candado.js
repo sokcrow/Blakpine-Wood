@@ -5,6 +5,7 @@
 import {OPTIONS, RANGES} from './motor/character.js';
 import {isYoung} from './motor/ages.js';
 import {FEMB, RACES} from './motor/race.js';
+import {ENEMY_LIST} from './motor/enemigos.js';
 
 const W = text => text.split(' ');
 export const ALLOWED = Object.freeze({
@@ -34,6 +35,8 @@ const NONE = 'ninguno', SHIRT = {type: 'camiseta', sleeve: 'corta', neck: 'redon
 export function lock(spec, {creature = false, hero = false} = {}) {
   const s = structuredClone(obj(spec)), get = k => s[k] = {...obj(s[k])}, body = get('body'), A = ALLOWED;
   if (typeof s.race === 'string') s.race = {type: s.race}; const race = get('race'); if (!RACES[race.type]) race.type = 'humano';
+  // muertos andantes: solo las criaturas. A los huesos y a las vendas no hay nada que taparles.
+  if (!creature || !ENEMY_LIST.includes(s.enemy?.type)) delete s.enemy; const shroud = /^(esqueleto|momia)$/.test(s.enemy?.type);
   if (!OPTIONS.build.includes(body.build)) body.build = 'esbelto'; if (hero && isYoung(body.build)) body.build = 'esbelto'; if (hero && isYoung(body.mix)) { body.mix = body.build; body.mixAmount = 0; }
   // una persona adulta no se mezcla con el cuerpo de un menor, ni al revés
   if (isYoung(body.mix) !== isYoung(body.build)) { body.mix = body.build; body.mixAmount = 0; }
@@ -53,8 +56,8 @@ export function lock(spec, {creature = false, hero = false} = {}) {
   s.under = {top: 'auto', bottom: 'short', color: '#4a4038', color2: '#8a7a62', pattern: 'liso', detail: 'liso'}; s.swim = {type: NONE, over: 'nada'};
   const clad = dress.type !== NONE, tall = Number(s.tall) || Number(body.height) || 1.7, plate = !/^(ninguno|huesos|correas)$/.test(armor.chest);
   // De la cintura para arriba solo un hombre adulto puede ir sin camisa; de la cintura para abajo, nadie va sin ropa.
-  if (!clad && top.type === NONE && !plate && (fem || young || tall < 1.4 && race.type !== 'enano')) Object.assign(top, SHIRT, {type: 'sin_mangas', sleeve: 'ninguna'});
-  if (!clad && bottom.type === NONE) Object.assign(bottom, HOSE); if (young || tall < 1.4) { if (armor.hips === 'taparrabo') armor.hips = NONE; if (/^(huesos|correas)$/.test(armor.chest) && (young || fem)) armor.chest = 'cuero'; }
+  if (!clad && !shroud && top.type === NONE && !plate && (fem || young || tall < 1.4 && race.type !== 'enano')) Object.assign(top, SHIRT, {type: 'sin_mangas', sleeve: 'ninguna'});
+  if (!clad && !shroud && bottom.type === NONE) Object.assign(bottom, HOSE); if (young || tall < 1.4) { if (armor.hips === 'taparrabo') armor.hips = NONE; if (/^(huesos|correas)$/.test(armor.chest) && (young || fem)) armor.chest = 'cuero'; }
   const w = get('weapon'); w.type = only(A.weapon, w.type ?? 'ninguna', 'ninguna'); if (w.shield) w.shieldType = only(A.shield, w.shieldType, 'medieval'); if (young) Object.assign(w, {type: 'ninguna', shield: false});
   if (s.stance) { get('stance'); for (const k of ['idle', 'ready', 'walk']) if (s.stance[k] !== undefined) s.stance[k] = only(A[k], s.stance[k], k === 'walk' ? 'auto' : 'natural'); }
   if (s.glasses?.shape !== undefined) s.glasses = {...s.glasses, shape: only(A.lens, s.glasses.shape, 'redondos')};
