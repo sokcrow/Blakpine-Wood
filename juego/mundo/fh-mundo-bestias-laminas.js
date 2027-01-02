@@ -808,6 +808,17 @@
   reg('roper', ROPER, 'Roper', 2.65, 1.4, .45, 9.6, ROPER_ACTS);
   reg('chuul', CHUUL, 'Chuul', 1.85, 1.5, 1.6, 8, CHUUL_ACTS);
   reg('gibbering-mouther', MOUTHER, 'Farfullador', 1.2, .9, .6, 5, MOUTHER_ACTS);
+  // La segunda tanda vive en fh-mundo-bestias-laminas2.js; quien la pida desde aquí la carga sola.
+  B.later('wolf', {name: 'Lobo', height: 1.2, radius: .8, speed: 2.4, view: 6}, [['laminas2', 'wolf']]);
+  B.later('giant-bat', {name: 'Murciélago gigante', height: 1.4, radius: 1.4, speed: 3, view: 8}, [['laminas2', 'wolf']]);
+  B.later('stirge', {name: 'Estirge', height: .62, radius: .55, speed: 2.5, view: 3.9}, [['laminas2', 'wolf']]);
+  B.later('violet-fungus', {name: 'Hongo violeta', height: 1.56, radius: 1.1, speed: .25, view: 7}, [['laminas2', 'wolf']]);
+  B.later('gray-ooze', {name: 'Cieno gris', height: .95, radius: .9, speed: .5, view: 5}, [['laminas2', 'wolf']]);
+  B.later('giant-lizard', {name: 'Lagarto gigante', height: 1.05, radius: 1.5, speed: 1.5, view: 8}, [['laminas2', 'wolf']]);
+  B.later('giant-frog', {name: 'Rana gigante', height: .88, radius: .75, speed: 1.4, view: 5.6}, [['laminas2', 'wolf']]);
+  B.later('giant-wolf-spider', {name: 'Araña lobo gigante', height: .82, radius: .8, speed: 2.4, view: 5.2}, [['laminas2', 'wolf']]);
+  B.later('giant-fire-beetle', {name: 'Escarabajo de fuego', height: .88, radius: .6, speed: 1.5, view: 4.4}, [['laminas2', 'wolf']]);
+  B.later('giant-centipede', {name: 'Ciempiés gigante', height: .75, radius: .7, speed: 1.5, view: 4.8}, [['laminas2', 'wolf']]);
   reg('darkmantle', DARKMANTLE, 'Manto oscuro', 2.0, .6, 1.5, 4.4, MANTLE_ACTS);
   reg('grick', GRICK, 'Grick', 1.35, .9, 1.2, 5.4, GRICK_ACTS);
   reg('cloaker', CLOAK, 'Capa acechante', 2.3, 1.5, 2.4, 9, CLOAK_ACTS);
