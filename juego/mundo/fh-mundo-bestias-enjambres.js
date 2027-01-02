@@ -1,5 +1,6 @@
 /* Lumen · los enjambres: muchos bichos chicos en un solo cuerpo, con un hueso o tres para cada uno.
  * Enjambre de ratas y de murciélagos: Mediano según el SRD 5.1 (ocupa 1.5 × 1.5 m). Diseños propios.
+ * Son copias chicas de la rata gigante y del murciélago gigante, en distintas poses.
  * Cada uno da vueltas por su cuenta dentro del espacio; atacan juntos, se desbandan con un golpe y al caer quedan regados. */
 (function (root, factory) {
   'use strict';
@@ -9,41 +10,63 @@
   'use strict';
   const {sin, cos, abs, min, max, hypot, atan2, sqrt, PI} = Math, {clamp, ease, mix, arc} = B;
 
-  const RATS = {
-    n: 11, flies: false,
-    parts(S, i) { const body = S.bone('rata_' + i, [0, 0, 0]), tail = S.bone('cola_' + i, [0, .07, -.11], body); return {body, tail}; },
-    mesh(M, P, fine, i) {
-      const fur = ['#6b5568', '#574456', '#7a5c52'][i % 3], dark = '#352840', pink = '#f2a6a0', ln = fine ? 6 : 4;
-      M.loft(P.body, [[0, .085, -.12, .035, .035], [0, .10, -.06, .078, .080], [0, .095, .03, .062, .062], [0, .10, .09, .064, .060], [0, .085, .16, .028, .026], [0, .08, .19, .008, .008]], ln, fur, {paint: p => p[1] > .15 ? dark : fur});
-      for (const m of [1, -1]) {
-        M.loft(P.body, [[m * .045, .14, .08, .016, .010], [m * .066, .19, .065, .038, .008], [m * .072, .215, .06, .006, .004]], 4, pink, {ink: .6});
-        if (!fine) continue; M.ball(P.body, [m * .038, .125, .135], [.017, .017, .017], 4, 2, '#ff3b24', {ink: 0});
-        for (const z of [.07, -.07]) M.loft(P.body, [[m * .045, .07, z, .020, .020], [m * .07, .008, z + .025, .016, .008]], 3, pink, {ink: .5});
-      }
-      M.loft(P.tail, [[0, .07, -.11, .014, .014], [0, .03, -.19, .010, .010], [0, .015, -.28, .003, .003]], fine ? 4 : 3, pink, {ink: .5});
+  /* Las copias: se posa el cuerpo grande de verdad (la rata gigante, el murciélago gigante), se le toma la forma tal como
+   * quedó y se adelgaza juntando los puntos que caen en la misma casilla. */
+  function posed(kind, {v = 0, t = 1, play, yaw = 0}) {
+    const c = B.create({kind, seed: 'copia' + t, flat: true}); c.step(1 / 30, {x: 0, z: 0, yaw: 0}); if (play) c.play(play);
+    let z = 0; for (let i = 0; i < t * 30; i++) { z += v / 30; c.step(1 / 30, {x: 0, z, yaw: 0}); }
+    const rig = c.parts.rig, l = rig.lods[0]; rig.pose(); rig.bake(l);
+    const m = l.m, pos = Float32Array.from(l.soft.array); let low = 1e9; for (let i = 0; i < m.n; i++) { pos[i * 3 + 2] -= z; low = min(low, pos[i * 3 + 1]); }
+    // dónde quedó la raíz de cada ala
+    const roots = {}; for (const b of rig.bones) { const q = /^ala_([id])1$/.exec(b.name); if (q) { const e = b.matrixWorld.elements; roots[q[1]] = [e[12], e[13], e[14] - z]; } }
+    const out = {m, pos, roots, low, part: i => { const name = rig.bones[m.bone[i]].name, q = /^ala_([id])/.exec(name); return q ? 'ala_' + q[1] : /^(cola|tentaculo)/.test(name) ? 'cola' : ''; }};
+    c.dispose(); return out;
+  }
+  function thin({m, pos, part}, cell) {
+    const ids = new Map(), verts = [], of = new Int32Array(m.n);
+    for (let i = 0; i < m.n; i++) {
+      const p = [pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]], tag = part(i), col = [m.color[i * 3], m.color[i * 3 + 1], m.color[i * 3 + 2]];
+      // cada color y cada lado de una membrana se juntan aparte
+      const key = [...p.map(x => Math.round(x / cell)), ...col.map(x => Math.round(x * 5)), Math.sign(Math.round(m.normal[i * 3 + 1] * 1.4)), tag].join();
+      let id = ids.get(key); if (id === undefined) { ids.set(key, id = verts.length); verts.push({p: [0, 0, 0], n: 0, col, tag, ink: m.ink[i]}); }
+      const q = verts[id]; for (let k = 0; k < 3; k++) q.p[k] += p[k]; q.n++; of[i] = id;
     }
+    for (const q of verts) for (let k = 0; k < 3; k++) q.p[k] /= q.n;
+    const seen = new Set(), tris = [];
+    for (let i = 0; i < m.index.length; i += 3) { const t = [of[m.index[i]], of[m.index[i + 1]], of[m.index[i + 2]]]; if (t[0] === t[1] || t[1] === t[2] || t[0] === t[2]) continue; const key = t.slice().sort((a, b) => a - b).join(); if (!seen.has(key)) { seen.add(key); tris.push(t); } }
+    return {verts, tris};
+  }
+
+  const RATS = {
+    n: 7, flies: false, kind: 'giant-rat', scale: .36, cell: [.085, .18],
+    poses: [{t: 1}, {v: 1.5, t: .6}, {v: 1.5, t: .85}, {play: 'atacar', t: .62}, {t: 2.6}, {v: .7, t: 1.15}, {play: 'golpe', t: .2}, {v: 1.5, t: 1.3}],
+    parts(S, i) { const body = S.bone('rata_' + i, [0, 0, 0]), tail = S.bone('cola_' + i, [0, .04, -.07], body); return {body, tail}; }
   };
   const BATS = {
-    n: 11, flies: true,
-    parts(S, i) { const body = S.bone('murcielago_' + i, [0, 0, 0]), wings = [1, -1].map(m => S.bone(`ala_${m > 0 ? 'i' : 'd'}_${i}`, [m * .045, .01, 0], body)); return {body, wings}; },
-    mesh(M, P, fine, i) {
-      const fur = ['#4d4056', '#3c3048', '#5a4458'][i % 3], web = '#8a3f5c', ln = fine ? 6 : 4;
-      M.loft(P.body, [[0, -.01, -.09, .012, .012], [0, 0, -.03, .052, .050], [0, .01, .04, .048, .048], [0, .015, .09, .030, .030], [0, .01, .12, .006, .006]], ln, fur);
-      for (const m of [1, -1]) {
-        M.loft(P.body, [[m * .025, .045, .07, .016, .010], [m * .045, .095, .06, .022, .007], [m * .06, .125, .05, .004, .004]], 4, '#c0848a', {ink: .6});
-        if (fine) M.ball(P.body, [m * .022, .035, .10], [.012, .012, .012], 4, 2, '#ffcf4a', {ink: 0});
-        const id = P.wings[m > 0 ? 0 : 1], pts = [[.04, .01, .03], [.15, .02, .06], [.27, .01, -.01], [.18, .01, -.035], [.17, .01, -.09], [.10, .01, -.055], [.05, 0, -.07]];
-        for (const [up, col] of [[.002, web], [-.002, '#5c3346']]) { const v = pts.map(([x, y, z]) => M.vert([m * x, y + up, z], col, id, 0)); for (let k = 1; k + 1 < v.length; k++) (up > 0) === (m > 0) ? M.tri(v[0], v[k], v[k + 1]) : M.tri(v[0], v[k + 1], v[k]); }
-        if (fine) M.loft(id, [[m * .04, .01, .03, .010, .010], [m * .15, .02, .06, .007, .007], [m * .27, .01, -.01, .003, .003]], 3, fur, {ink: .5});
-      }
-    }
+    n: 8, flies: true, kind: 'giant-bat', scale: .14, cell: [.17, .36],
+    poses: [{t: .4}, {t: .62}, {v: 2, t: .8}, {play: 'atacar', t: .6}, {t: 1.1}, {v: 2, t: 1.35}, {play: 'golpe', t: .2}, {t: 1.72}],
+    parts(S, i) { const body = S.bone('murcielago_' + i, [0, 0, 0]), wings = ['i', 'd'].map((side, k) => S.bone(`ala_${side}_${i}`, [(k ? -1 : 1) * .045, .01, 0], body)); return {body, wings}; }
   };
 
   const stock = new Map();
   function models(D) {
     if (stock.has(D)) return stock.get(D);
     const S = B.skeleton(), list = []; for (let i = 0; i < D.n; i++) list.push(D.parts(S, i));
-    const build = fine => { const M = B.builder({sober: true}); list.forEach((P, i) => D.mesh(M, P, fine, i)); const m = M.done(); m.cache = {}; return m; };
+    const copies = D.poses.map(p => posed(D.kind, p)), s = D.scale, col = new THREE.Color();
+    // el centro de cada copia; las ratas pisan y los murciélagos giran sobre su panza
+    for (const c of copies) { let x = 0, y = 0, z = 0; const n = c.m.n; for (let i = 0; i < n; i++) { x += c.pos[i * 3]; y += c.pos[i * 3 + 1]; z += c.pos[i * 3 + 2]; } c.mid = [x / n, D.flies ? y / n : c.low, z / n]; }
+    const at = (c, p) => p.map((v, k) => (v - c.mid[k]) * s);
+    // cada ala gira desde donde quedó su raíz
+    list.forEach((P, i) => { const c = copies[i % copies.length]; if (P.wings) ['i', 'd'].forEach((side, k) => { if (c.roots[side]) S.rest[P.wings[k]] = at(c, c.roots[side]); }); });
+    const build = fine => {
+      const M = B.builder({facet: true});
+      list.forEach((P, i) => {
+        const c = copies[i % copies.length], small = thin(c, D.cell[fine ? 0 : 1]);
+        const ids = small.verts.map(q => M.vert(at(c, q.p), col.setRGB(...q.col).clone(), q.tag === 'ala_i' ? P.wings[0] : q.tag === 'ala_d' ? P.wings[1] : q.tag === 'cola' && P.tail !== undefined ? P.tail : P.body, fine ? q.ink * .6 : 0));
+        for (const [a, b, d] of small.tris) M.tri(ids[a], ids[b], ids[d]);
+      });
+      const m = M.done(); m.cache = {}; return m;
+    };
     const out = {...S, list, models: [build(true), build(false)]}; stock.set(D, out); return out;
   }
 
@@ -88,6 +111,6 @@
     caer: {T: 1.8, hit: 0, stays: true, at: u => ({limp: ease(0, .8, u), scatter: .35 * ease(0, .4, u)})}
   };
 
-  B.register('swarm-of-rats', {name: 'Enjambre de ratas', height: .35, radius: .85, speed: 1.4, view: 4, actions: ACTIONS, make: o => make(RATS, o)});
-  B.register('swarm-of-bats', {name: 'Enjambre de murciélagos', height: 1.7, radius: .9, speed: 2.2, view: 5, look: 1.15, actions: ACTIONS, make: o => make(BATS, o)});
+  B.register('swarm-of-rats', {needs: [['cuadrupedos', 'giant-rat']], name: 'Enjambre de ratas', height: .35, radius: .85, speed: 1.4, view: 4, actions: ACTIONS, make: o => make(RATS, o)});
+  B.register('swarm-of-bats', {needs: [['laminas', 'otyugh'], ['laminas2', 'giant-bat']], name: 'Enjambre de murciélagos', height: 1.7, radius: .9, speed: 2.2, view: 5, look: 1.15, actions: ACTIONS, make: o => make(BATS, o)});
 });

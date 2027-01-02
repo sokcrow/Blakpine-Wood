@@ -5,7 +5,9 @@
 (function (root, factory) {
   'use strict';
   const node = typeof module === 'object' && module.exports;
-  factory(node ? require('./fh-mundo-bestias-cuerpo.js') : root.FHMundoBestiasCuerpo, node ? require('./fh-mundo-bestias-laminas.js') : root.FHMundoBestiasLaminas);
+  const api = factory(node ? require('./fh-mundo-bestias-cuerpo.js') : root.FHMundoBestiasCuerpo, node ? require('./fh-mundo-bestias-laminas.js') : root.FHMundoBestiasLaminas);
+  if (node) module.exports = api;
+  root.FHMundoBestiasLaminas2 = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (B, L) {
   'use strict';
   const {sin, cos, abs, min, max, sqrt, sign, PI} = Math, TAU = PI * 2, {clamp, ease, mix, arc} = B;
@@ -743,4 +745,5 @@
   reg('giant-wolf-spider', SPIDER, 'Araña lobo gigante', .82, .8, 2.4, 5.2, {atacar: pounce(90, 14), golpe: flinch(55), caer: BUG_FALL});
   reg('giant-fire-beetle', BEETLE, 'Escarabajo de fuego', .88, .6, 1.5, 4.4, BEETLE_ACTS);
   reg('giant-centipede', CENTIPEDE, 'Ciempiés gigante', .75, .7, 1.5, 4.8, CENTIPEDE_ACTS);
+  return {spl, hull, ball, tuft, patch, mark, gem};
 });

@@ -138,6 +138,13 @@
   };
 
   B.register('giant-rat', {name: 'Rata gigante', height: .52, radius: .6, speed: 1.5, view: 4.8, actions: RAT_ACTS, make: o => make(RAT, o)});
+  /* Skin: rata de fuego. La misma malla, carbón y brasa, con llamas por el lomo y la cola (cada una se puede apagar). */
+  const flame = (nombre, hueso, x, y, z, alto, caida = .1) => ({nombre, hueso, forma: 'llama', en: [x, y, z], alto, ancho: alto * .3, caida, color: '#ff7a14', centro: '#ffe066'});
+  const K = RAT.coat;
+  B.skins('giant-rat', {fuego: {brillo: .1,
+    colores: {[K.fur]: '#3b2622', [K.dark]: '#1d1214', [K.belly]: '#d9561f', [K.muzzle]: '#5c2a1c', [K.nose]: '#ff8a30', [K.eye]: '#ffe23a', [K.claw]: '#ffd27a', [K.ear]: '#ff8a24', [K.tongue]: '#ff5a2a', [K.tail]: '#e85a1a', [K.paw]: '#c8481c'},
+    extra: [flame('llama_cabeza', 'cabeza', 0, .40, .30, .15), flame('llama_nuca', 'cuello', .02, .37, .19, .18), flame('llama_pecho', 'pecho', -.03, .40, .08, .24), flame('llama_lomo', 'lomo', .03, .44, -.07, .30),
+      flame('llama_anca', 'pelvis', -.02, .44, -.20, .27), flame('llama_izq', 'lomo', .11, .38, -.12, .17), flame('llama_der', 'lomo', -.11, .38, -.02, .17), flame('llama_cola', 'cola_4', 0, .04, -.80, .16, .3)]}});
   B.register('brown-bear', {name: 'Oso pardo', height: 1.5, radius: 1.3, speed: 2, actions: BEAR_ACTS, make: o => make(BEAR, o)});
   B.register('black-bear', {name: 'Oso negro', height: 1.02, radius: .9, speed: 2, view: 6.4, actions: BEAR_ACTS, make: o => make(BLACK, {...o, size: (o.size || 1) * .68})});
 });

@@ -100,7 +100,7 @@
     function lowest(l) { let y = 1e9; for (let i = 0; i < l.m.n; i++) { move(l.m, i, one, 0); y = min(y, one[1]); } return y; }
     function bake(l) { const o = l.soft.array; for (let i = 0; i < l.m.n; i++) move(l.m, i, o, i * 3); l.soft.needsUpdate = true; l.geo.computeBoundingSphere(); }
     const dispose = () => { for (const l of lods) l.geo.dispose(); for (const m of mats) m.dispose(); skeleton.dispose?.(); };
-    return {node, group, bones: list, lods, pose, lowest, bake, dispose};
+    return {node, group, bones: list, rest, lods, pose, lowest, bake, dispose};
   }
 
   /* ---- piezas de movimiento. */
@@ -174,10 +174,100 @@
 
   /* ---- la criatura: quién es, qué gesto trae y con cuánto detalle se dibuja. */
   const KINDS = new Map(), register = (kind, def) => { KINDS.set(kind, def); };
+
+  /* ---- cuerpos que viven en varios archivos. El juego pide un archivo por criatura; si el cuerpo necesita otros, los pide él mismo.
+   * needs = [[archivo, criatura que ese archivo apunta], …], en orden. later(): apunta un nombre cuyo cuerpo está en otro archivo. */
+  const HOME = typeof document === 'object' && document.currentScript?.src || '', asked = new Map();
+  const STILL = {atacar: {T: 1.2, hit: .5, at: () => ({})}, golpe: {T: .6, hit: 0, at: () => ({})}, caer: {T: 1.8, hit: 0, stays: true, at: () => ({})}};
+  const later = (kind, meta, needs) => { if (!KINDS.has(kind) || KINDS.get(kind).later) KINDS.set(kind, {actions: STILL, ...meta, needs, later: true}); };
+  const missing = def => (def.needs || []).filter(([, k]) => !KINDS.has(k) || KINDS.get(k).later);
+  function fetchFile(file) {
+    if (!asked.has(file)) asked.set(file, new Promise((ok, no) => { const el = document.createElement('script'); el.src = HOME.replace('-cuerpo.js', '-' + file + '.js'); el.onload = ok; el.onerror = () => { asked.delete(file); el.remove(); no(new Error('No se pudo cargar el cuerpo: ' + file)); }; document.head.append(el); }));
+    return asked.get(file);
+  }
+  // Mientras llegan los archivos hay un hueco con la misma forma; al llegar, el cuerpo se cuelga dentro.
+  function pending(def, make, ready) {
+    const node = new THREE.Group(), holder = new THREE.Group(), body = {node, group: holder, tris: [0, 0], step(dt, s) { real?.step(dt, s); fit(); }, dispose() { gone = true; real?.dispose(); }};
+    let real = null, gone = false, grown = 1; node.add(holder);
+    const fit = () => { const k = holder.scale.x; if (real && k !== grown && k > 0) { real.group.scale.multiplyScalar(k / grown); grown = k; } };
+    if (!HOME) throw new Error('Falta cargar: ' + missing(def).map(n => n[0]).join(', '));
+    missing(def).reduce((p, [file]) => p.then(() => fetchFile(file)), Promise.resolve()).then(() => { if (gone) return; real = make(); node.add(real.node); body.rig = real.rig; body.tris = real.tris; ready(); }).catch(e => console.error('[Lumen bestias]', e));
+    return body;
+  }
+
+  /* ---- skins: otro color, otro brillo, otra talla y piezas que se prenden o apagan, sin volver a modelar.
+   * skin = {colores: {'#de': '#a'}, brillo: 0 a 1, piezas: {nombre: true/false}, size, extra: [{hueso, forma, en, alto, ancho, color}]}
+   * Un cuerpo declara sus piezas sueltas en def.piezas = {nombre: {hueso, on, make(M)}}; se dibujan en metros, en la pose de descanso.
+   * Las skins con nombre se guardan por criatura: skins(kind, {nombre: skin}) y create({kind, skin: 'nombre'}). */
+  const SKINS = new Map(), skins = (kind, table) => { SKINS.set(kind, {...SKINS.get(kind), ...table}); };
+  // La forma de adorno que cualquier cuerpo puede llevar: pico, llama, cristal o bola.
+  function shape(M, bone, q) {
+    const [x, y, z] = q.en, h = q.alto ?? .15, w = q.ancho ?? h * .35, c = q.color || '#ffb020', lean = q.caida ?? 0;
+    if (q.forma === 'bola') M.ball(bone, q.en, [w, h / 2, w], 6, 3, c, {ink: .6});
+    else if (q.forma === 'cristal') M.loft(bone, [[x, y, z, w * .6, w * .6], [x, y + h * .6, z - lean * h * .6, w, w], [x, y + h, z - lean * h, .004, .004]], 5, c, {ink: .6});
+    else if (q.forma === 'llama') { M.loft(bone, [[x, y - h * .08, z, w * .6, w * .6], [x, y + h * .22, z - h * .05, w, w * .8], [x + w * .35, y + h * .62, z - h * (.12 + lean), w * .42, w * .4], [x - w * .2, y + h, z - h * (.28 + lean), .003, .003]], 5, c, {ink: 0}); M.loft(bone, [[x, y, z + w * .35, w * .3, w * .3], [x, y + h * .25, z + w * .35, w * .52, w * .46], [x + w * .1, y + h * .62, z + w * .2 - h * lean, .003, .003]], 4, q.centro || '#ffe680', {ink: 0}); }
+    else M.loft(bone, [[x, y, z, w, w], [x, y + h, z - lean * h, .004, .004]], q.lados || 4, c, {ink: .6});
+  }
+  function geometry(m, flat, at) {
+    const geo = new THREE.BufferGeometry(), A = (a, n) => new THREE.BufferAttribute(a, n), pos = new Float32Array(m.pos);
+    for (let i = 0; i < m.n; i++) for (let k = 0; k < 3; k++) pos[i * 3 + k] -= at[k];
+    geo.setIndex(A(m.index, 1)); geo.setAttribute('position', A(pos, 3)); geo.setAttribute('normal', A(m.normal, 3)); geo.setAttribute('color', A(colors(m, flat), 3)); return geo;
+  }
+  // Cuelga las piezas de sus huesos. Devuelve {nombre: {mallas, prender(bool), vivo}}.
+  function dress(body, def, skin, flat) {
+    const rig = body.rig, out = {}, own = [], mat = new THREE.MeshBasicMaterial({vertexColors: true}), ink = new THREE.MeshBasicMaterial({color: 0x120c0a, side: THREE.BackSide});
+    const bone = name => { const i = rig?.bones.findIndex(b => b.name === name) ?? -1; return i < 0 ? {node: body.group || body.node.children[0] || body.node, at: [0, 0, 0]} : {node: rig.bones[i], at: rig.rest[i]}; };
+    const hang = (name, on, list) => {
+      const meshes = [];
+      for (const [hueso, draw, vivo] of list) {
+        const M = builder({facet: true}); draw(M, 0); const m = M.done(), b = bone(hueso), geo = geometry(m, flat, b.at), mesh = new THREE.Mesh(geo, mat); own.push(geo); mesh.frustumCulled = false; mesh.visible = on; mesh.userData.vivo = vivo; b.node.add(mesh); meshes.push(mesh);
+        // el contorno, como el del cuerpo (en Vista sencilla los cuerpos no lo llevan)
+        if (!flat) { const g = geo.clone(), p = g.attributes.position, n = g.attributes.normal; for (let i = 0; i < p.count; i++) p.setXYZ(i, p.getX(i) + n.getX(i) * .006, p.getY(i) + n.getY(i) * .006, p.getZ(i) + n.getZ(i) * .006); const rim = new THREE.Mesh(g, ink); own.push(g); rim.frustumCulled = false; mesh.add(rim); }
+      }
+      out[name] = {meshes, on, prender(v) { this.on = !!v; for (const o of meshes) o.visible = !!v; }};
+    };
+    for (const [name, P] of Object.entries(def.piezas || {})) hang(name, skin?.piezas?.[name] ?? !!P.on, [].concat(P).map(p => [p.hueso, M => p.make(M, 0), p.vivo]));
+    (skin?.extra || []).forEach((q, i) => hang(q.nombre || 'extra_' + i, true, [[q.hueso, M => shape(M, 0, q), q.forma === 'llama']]));
+    return {piezas: out, dispose() { for (const g of own) g.dispose(); mat.dispose(); ink.dispose(); }};
+  }
+  /* Repinta. Cada color de la skin se busca por su tono: las caras planas traen el mismo color un poco más claro u oscuro, y eso se respeta. */
+  function painter(body, flat) {
+    const saved = new Map();
+    return skin => {
+      for (const [geo, original] of saved) geo.setAttribute('color', original);
+      const table = []; const lin = hex => { const c = new THREE.Color(hex); if (!flat) c.convertSRGBToLinear(); return [c.r, c.g, c.b]; };
+      // los cuerpos "sobrios" apagan su paleta al armarla: se busca también así
+      const sober = hex => { const c = new THREE.Color(hex), h = {}; c.getHSL(h); c.setHSL(h.h, h.s * .55, h.l * (h.l > .7 ? .82 : .9)); return '#' + c.getHexString(); };
+      for (const [from, to] of Object.entries(skin?.colores || {})) for (const f of [from, sober(from)]) { const v = lin(f); table.push({v, n: hypot(...v) || 1e-6, to: lin(to)}); }
+      const gloss = skin?.brillo || 0; if (!table.length && !gloss) return;
+      const seen = new Set();
+      body.node.traverse(o => {
+        const geo = o.geometry; if (!o.isMesh || !geo?.attributes.color || seen.has(geo)) return; seen.add(geo);
+        if (!saved.has(geo)) saved.set(geo, geo.attributes.color);
+        const src = saved.get(geo), a = new Float32Array(src.array), nm = geo.attributes.normal?.array, memo = new Map();
+        for (let i = 0; i < a.length; i += 3) {
+          const r = a[i], g = a[i + 1], b = a[i + 2], key = r + ',' + g + ',' + b; let hit = memo.get(key);
+          if (hit === undefined) {
+            const len = hypot(r, g, b); hit = null; let best = .0009;
+            if (len > 1e-6) for (const t of table) { const k = len / t.n; if (k < .42 || k > 1.6) continue; const d = (r / len - t.v[0] / t.n) ** 2 + (g / len - t.v[1] / t.n) ** 2 + (b / len - t.v[2] / t.n) ** 2 + (k - 1) ** 2 * .0006; if (d < best) { best = d; hit = [t.to[0] * k, t.to[1] * k, t.to[2] * k]; } }
+            memo.set(key, hit);
+          }
+          if (hit) { a[i] = hit[0]; a[i + 1] = hit[1]; a[i + 2] = hit[2]; }
+          if (gloss && nm) { const d = max(0, nm[i] * .45 + nm[i + 1] * .80 + nm[i + 2] * .39), w = gloss * (.12 + .6 * d * d * d * d); for (let k = 0; k < 3; k++) a[i + k] += (1 - min(1, a[i + k])) * w; }
+        }
+        geo.setAttribute('color', new THREE.BufferAttribute(a, 3));
+      });
+    };
+  }
   function create(o) {
-    const def = KINDS.get(o.kind); if (!def) throw new RangeError('Criatura sin cuerpo: ' + o.kind);
-    const r = luck(o.seed ?? o.kind), flat = !!o.flat, floorAt = o.floorAt || (() => 0), body = def.make({...o, flat, r, floorAt, size: o.size || 1});
-    const live = [], P = {}, me = {kind: o.kind, node: body.node, height: def.height * (o.size || 1), radius: def.radius * (o.size || 1), speed: 0, lod: 0, armed: false, sheath: null, down: false, doing: 'quieto', gestures: ['quieto', 'caminar', ...Object.keys(def.actions)]};
+    let def = KINDS.get(o.kind); if (!def) throw new RangeError('Criatura sin cuerpo: ' + o.kind);
+    const named = n => { const s = typeof n === 'string' ? SKINS.get(o.kind)?.[n] : n; if (n && !s) throw new RangeError('Skin desconocida: ' + o.kind + ' / ' + n); return s || null; };
+    let skin = named(o.skin);
+    const r = luck(o.seed ?? o.kind), flat = !!o.flat, floorAt = o.floorAt || (() => 0), size = (o.size || 1) * (skin?.size || 1), build = () => (def = KINDS.get(o.kind)).make({...o, flat, r, floorAt, size});
+    let worn = {piezas: {}, dispose() {}};
+    const body = missing(def).length ? pending(def, build, () => { for (const a of live) a.g = def.actions[a.name] || a.g; paint(skin); worn = dress(body, def, skin, flat); }) : build();
+    const paint = painter(body, flat); if (!missing(def).length) { paint(skin); worn = dress(body, def, skin, flat); }
+    const live = [], P = {}, me = {kind: o.kind, node: body.node, height: def.height * size, radius: def.radius * size, speed: 0, lod: 0, armed: false, sheath: null, down: false, doing: 'quieto', gestures: ['quieto', 'caminar', ...Object.keys(def.actions)]};
     let t = r() * 30, px = null, pz = 0, pyaw = 0, vx = 0, vz = 0, vyaw = 0, due = 0;
     me.play = name => {
       if (name === 'levantar') { for (const a of live) a.out = true; me.down = false; return true; }
@@ -204,9 +294,15 @@
       const jumped = px === null || hypot(s.x - px, s.z - pz) > 2.5; if (jumped) { px = s.x; pz = s.z; pyaw = s.yaw; vx = vz = vyaw = 0; }
       const k = dt > 0 ? 1 - Math.exp(-dt * 14) : 0; if (dt > 0) { vx += ((s.x - px) / dt - vx) * k; vz += ((s.z - pz) / dt - vz) * k; vyaw += (turn(pyaw, s.yaw) / dt - vyaw) * k; } px = s.x; pz = s.z; pyaw = s.yaw; me.speed = hypot(vx, vz);
       me.lod = far > (me.lod ? 11 : 13) ? 1 : 0;
+      for (const name in worn.piezas) for (const m of worn.piezas[name].meshes) if (m.userData.vivo) { const k = sin(t * 13 + m.id) * .5 + sin(t * 7.3 + m.id * 2); m.scale.set(1, 1 + k * .012, 1); }
       body.step(dt, {x: s.x, z: s.z, yaw: s.yaw, y: s.y, techo: s.techo, posado: s.posado, t, jumped, v: me.speed, vx, vz, spin: vyaw, g: mixup(dt), down: me.down, lod: me.lod, far, acting: live.length > 0});
     };
-    me.reset = () => { px = null; }; me.pose = P; me.parts = body; me.dispose = () => { body.node.parent?.remove(body.node); body.dispose(); }; return me;
+    me.reset = () => { px = null; }; me.pose = P; me.parts = body; me.dispose = () => { body.node.parent?.remove(body.node); worn.dispose(); body.dispose(); };
+    // Cambiar de ropa en caliente: la talla solo se fija al crear.
+    me.vestir = next => { skin = named(next); for (const name in worn.piezas) for (const m of worn.piezas[name].meshes) m.parent?.remove(m); worn.dispose(); paint(skin); worn = dress(body, def, skin, flat); return true; };
+    me.pieza = (name, on = true) => { const q = worn.piezas[name]; if (!q) return false; q.prender(on); return true; };
+    me.piezas = () => Object.fromEntries(Object.entries(worn.piezas).map(([k, v]) => [k, v.on]));
+    return me;
   }
-  return {create, register, builder, skinned, rigged, skeleton, settler, stepper, frame, chain, ik, curve, lay, V, colors, luck, clamp, ease, mix, arc, turn, kinds: () => [...KINDS.keys()], def: k => KINDS.get(k)};
+  return {create, register, later, skins, skinList: k => Object.keys(SKINS.get(k) || {}), builder, skinned, rigged, skeleton, settler, stepper, frame, chain, ik, curve, lay, V, colors, luck, clamp, ease, mix, arc, turn, kinds: () => [...KINDS.keys()], def: k => KINDS.get(k)};
 });

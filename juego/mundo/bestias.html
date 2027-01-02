@@ -24,7 +24,7 @@ button[aria-pressed=true]{background:#efc38c;color:#1b2026}
 <script src="fh-mundo-bestias-insectos.js"></script>
 <script src="fh-mundo-bestias-enjambres.js"></script>
 <script src="fh-mundo-bestias-laminas.js"></script>
-<script src="fh-mundo-bestias-laminas2.js"></script>
+<script src="fh-mundo-bestias-laminas2.js"></script><script src="fh-mundo-bestias-laminas3.js"></script>
 <script src="fh-mundo-bestias-mimico.js"></script>
 <script>
 const Q=new URLSearchParams(location.search),Bestias=FHMundoBestiasCuerpo,scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(30,1,.1,100);
@@ -37,7 +37,7 @@ const part=(w,h,d,y,x=0)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),g
 part(.16,.82,.18,.41,-.11);part(.16,.82,.18,.41,.11);part(.46,.62,.24,1.13);part(.26,.27,.26,1.60);scene.add(person);
 let rig=null,walking=false,yaw=0,dist=0,angle=.75,clock=new THREE.Clock();
 const cam={r:10,h:1.1};
-function choose(kind){rig&&rig.dispose();rig=Bestias.create({kind,pieza:Q.get('pieza')||undefined,seed:'muestra',flat:!!renderer.isSoftRenderer});scene.add(rig.node);const d=Bestias.def(kind);document.querySelector('#name').textContent=d.name;cam.h=d.look??d.height*.42;cam.r=d.view||4.6+d.height*1.7;person.position.set(-(d.radius+.9),0,0);
+function choose(kind){rig&&rig.dispose();rig=Bestias.create({kind,pieza:Q.get('pieza')||undefined,seed:'muestra',skin:Q.get('skin')||undefined,flat:!!renderer.isSoftRenderer});scene.add(rig.node);const d=Bestias.def(kind);document.querySelector('#name').textContent=d.name;cam.h=d.look??d.height*.42;cam.r=d.view||4.6+d.height*1.7;person.position.set(-(d.radius+.9),0,0);
  document.querySelector('#info').textContent=rig.parts.tris[0]+' triángulos de cerca · '+rig.parts.tris[1]+' de lejos'+(renderer.isSoftRenderer?' · Vista sencilla':'');press('#kinds',kind);}
 const press=(row,id)=>document.querySelectorAll(row+' button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.id===id));
 const button=(row,id,label,fn)=>{const b=document.createElement('button');b.textContent=label;b.dataset.id=id;b.onclick=fn;document.querySelector(row).append(b);};

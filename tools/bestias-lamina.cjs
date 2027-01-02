@@ -1,13 +1,13 @@
 'use strict';
 // Lámina de una criatura: de frente, de lado, tres cuartos y en movimiento. Usa juego/mundo/bestias.html.
-// node tools/bestias-lamina.cjs <id> <salida.png> [simple]
+// node tools/bestias-lamina.cjs <id> <salida.png> [simple | skin=fuego]
 const path = require('node:path'), fs = require('node:fs'), {chromium} = require('playwright');
 const [kind = 'giant-spider', out = kind + '.png', mode] = process.argv.slice(2);
 (async () => {
   const browser = await chromium.launch({args: ['--allow-file-access-from-files', '--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']});
   const page = await browser.newPage({viewport: {width: 400, height: 300}, deviceScaleFactor: 2}), errors = [];
   page.on('pageerror', e => errors.push(e.message)); page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
-  await page.goto('file://' + path.resolve(__dirname, '../juego/mundo/bestias.html') + '?lamina&k=' + kind + (mode ? '&simple' : ''));
+  await page.goto('file://' + path.resolve(__dirname, '../juego/mundo/bestias.html') + '?lamina&k=' + kind + (mode ? '&' + mode : ''));
   await page.addStyleTag({content: 'header,footer{display:none}'});
   const shots = await page.evaluate(async () => {
     const H = rig.parts.tris, d = Bestias.def(rig.kind), out = [];
